@@ -1,75 +1,40 @@
-# React + TypeScript + Vite
+# StockManager — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Interface React, TypeScript et Vite pour la V1 de StockManager. Les styles sont écrits en CSS classique, sans framework CSS.
 
-Currently, two official plugins are available:
+## Démarrage
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Le compte de démonstration s’ouvre depuis `/connexion`. Les données sont des exemples stockés en mémoire pendant la session ; le panier de vente est conservé dans le stockage de session du navigateur. Les actions locales sont identifiées comme démonstration et ne créent aucune écriture métier sur le serveur.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Vérifications
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm run lint
+npm run build
 ```
+
+## Connexion API
+
+Copier `.env.example` vers `.env.local` puis renseigner l’URL de l’API dans `VITE_API_BASE_URL`. Les appels Axios partagés et les services génériques de lecture, création et mise à jour sont dans `src/services/`.
+
+Le backend présent dans le dépôt ne déclare actuellement que la route Django `/admin/`. Il ne fournit pas de routes REST métier ni d’authentification consommable par ce frontend. L’interface reste donc en mode démonstration, même si `VITE_API_BASE_URL` est défini ; les modules API doivent être raccordés après livraison des endpoints.
+
+### Endpoints métier à fournir
+
+- Authentification, session, permissions, utilisateurs et journal d’activité.
+- Entreprise, magasins, paramètres et sauvegardes.
+- Produits, catégories, unités et import de catalogue.
+- Stock par magasin, lots, inventaires et transferts en deux étapes.
+- Fournisseurs, commandes, réceptions et retours.
+- Ventes, devis, factures, avoirs, retours et impressions A4 / ticket.
+- Sessions de caisse, mouvements, comptages et clôtures.
+- Clients, plafonds, créances, dettes, paiements et rapprochements.
+- Dépenses, tableaux de bord, rapports et exports autorisés.
+- Notifications, alertes et canaux de livraison.
+
+L’autorisation doit rester contrôlée côté serveur pour chaque opération ; masquer un bouton ne constitue pas un contrôle d’accès.

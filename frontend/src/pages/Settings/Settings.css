@@ -1,0 +1,238 @@
+.settings-demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -7px 0 15px;
+  color: #78879a;
+  font-size: 10px;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 195px minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.settings-tabs {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: #fff;
+}
+
+.settings-tabs button {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: #718095;
+  text-align: left;
+  background: transparent;
+  font-size: 11px;
+}
+
+.settings-tabs button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.settings-tabs button.settings-tab--active {
+  color: var(--color-navy);
+  background: #edf4fa;
+  font-weight: 650;
+}
+
+.settings-form {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+}
+
+.settings-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 17px;
+}
+
+.settings-section-heading h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.settings-section-heading p {
+  margin: 4px 0 0;
+  color: #8a97a8;
+  font-size: 10px;
+}
+
+.settings-section-heading > svg {
+  width: 19px;
+  height: 19px;
+  color: var(--color-blue);
+}
+
+.settings-subsection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 13px;
+  border: 1px solid #eef1f5;
+  border-radius: 9px;
+  background: #fafbfd;
+}
+
+.settings-subsection > div {
+  display: grid;
+  gap: 3px;
+}
+
+.settings-subsection strong {
+  color: #4a5d74;
+  font-size: 11px;
+}
+
+.settings-subsection span {
+  color: #8a97a8;
+  font-size: 9px;
+}
+
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  width: 37px;
+  height: 21px;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.toggle-switch input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+
+.toggle-switch > span {
+  width: 100%;
+  border-radius: 20px;
+  background: #cbd4df;
+  transition: background 130ms ease;
+}
+
+.toggle-switch > span::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(2, 16, 36, 0.2);
+  content: "";
+  transition: transform 130ms ease;
+}
+
+.toggle-switch input:checked + span {
+  background: var(--color-blue);
+}
+
+.toggle-switch input:checked + span::after {
+  transform: translateX(16px);
+}
+
+.settings-narrow {
+  max-width: 220px;
+  margin-top: 12px;
+}
+
+.settings-caution,
+.settings-security-note {
+  margin: 13px 0 0;
+  color: #9a702c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.settings-security-note {
+  display: flex;
+  gap: 8px;
+  padding: 11px;
+  border-radius: 8px;
+  background: #fff8e9;
+}
+
+.settings-security-note svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.settings-status {
+  padding: 4px 7px;
+  border-radius: 20px;
+  color: #8d6a2a !important;
+  background: #fff2d6;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.settings-save {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 15px;
+  border-top: 1px solid #eef1f5;
+}
+
+.settings-save > span {
+  color: #929eac;
+  font-size: 9px;
+}
+
+@media (max-width: 700px) {
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-tabs {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .settings-tabs button {
+    justify-content: center;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 500px) {
+  .settings-tabs button {
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 3px;
+  }
+
+  .settings-form {
+    padding: 14px;
+  }
+
+  .settings-save {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

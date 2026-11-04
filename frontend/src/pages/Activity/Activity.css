@@ -1,0 +1,18 @@
+.activity-filter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: #74839a;
+  font-size: 11px;
+}
+
+.activity-filter select {
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: #46586e;
+  background: #fff;
+}
