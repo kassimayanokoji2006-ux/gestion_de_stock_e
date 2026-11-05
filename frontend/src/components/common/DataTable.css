@@ -1,7 +1,7 @@
 .data-table-shell {
   overflow: hidden;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: #fff;
   box-shadow: var(--shadow-card);
 }
@@ -17,12 +17,12 @@
 }
 
 .data-table th {
-  height: 43px;
-  padding: 0 14px;
+  height: 48px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--color-border);
   color: #77869a;
-  background: #fafbfd;
-  font-size: 10px;
+  background: #f8fafc;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -30,11 +30,11 @@
 }
 
 .data-table td {
-  height: 57px;
-  padding: 10px 14px;
+  height: 62px;
+  padding: 11px 16px;
   border-bottom: 1px solid #f0f2f5;
   color: #526277;
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -43,7 +43,7 @@
 }
 
 .data-table tbody tr:hover {
-  background: #fbfcfe;
+  background: #f8fafc;
 }
 
 .data-table tbody .table-row--selected,
@@ -98,12 +98,12 @@
 
 .table-row-action {
   display: inline-grid;
-  width: 27px;
-  height: 27px;
+  width: 32px;
+  height: 32px;
   margin: 0 2px;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   color: #8391a2;
   background: transparent;
 }
@@ -115,8 +115,8 @@
 }
 
 .table-row-action svg {
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
 }
 
 .table-empty-cell {
@@ -136,7 +136,7 @@
 
 .table-empty-cell span {
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .table-footer {

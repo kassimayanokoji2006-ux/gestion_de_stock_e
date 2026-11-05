@@ -2,6 +2,14 @@ body {
   background: var(--color-canvas);
 }
 
+body,
+button,
+input,
+select,
+textarea {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
 a {
   color: inherit;
   text-decoration: none;
@@ -16,8 +24,13 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgba(84, 131, 179, 0.28);
+  outline: 3px solid rgba(55, 107, 165, 0.32);
   outline-offset: 2px;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {

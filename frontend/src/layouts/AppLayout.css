@@ -13,23 +13,23 @@
 
 .app-content {
   min-width: 0;
-  padding: 29px 30px 42px;
+  padding: 34px 36px 48px;
 }
 
 .content-container {
-  width: min(100%, 1500px);
+  width: min(100%, 1560px);
   margin: 0 auto;
 }
 
 .store-selection-note {
   margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid #e8d9ad;
-  border-radius: 9px;
-  color: #725d2e;
-  background: #fffaf0;
-  font-size: 11px;
-  line-height: 1.5;
+  padding: 13px 15px;
+  border: 1px solid #eed9ac;
+  border-radius: var(--radius-sm);
+  color: #725a28;
+  background: #fff9ec;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .route-loading {
@@ -37,7 +37,7 @@
   min-height: 220px;
   place-items: center;
   color: #78879a;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 @media (max-width: 980px) {
@@ -49,6 +49,6 @@
 
 @media (max-width: 640px) {
   .app-content {
-    padding: 22px 14px 32px;
+    padding: 24px 16px 36px;
   }
 }

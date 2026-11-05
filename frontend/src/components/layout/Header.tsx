@@ -1,13 +1,34 @@
 import { Bell, ChevronDown, Menu, Search } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useApp } from '../../contexts/useApp'
 import { ALL_STORES } from '../../data/demoData'
 import Button from '../common/Button'
 import './Header.css'
 
+const pageTitles: Record<string, string> = {
+  '/': 'Tableau de bord',
+  '/sales': 'Ventes',
+  '/cash': 'Caisse',
+  '/purchases': 'Achats',
+  '/stock': 'Stocks & inventaires',
+  '/products': 'Produits',
+  '/customers': 'Clients',
+  '/suppliers': 'Fournisseurs',
+  '/receivables': 'Dettes & créances',
+  '/payments': 'Paiements',
+  '/expenses': 'Dépenses',
+  '/reports': 'Rapports',
+  '/notifications': 'Notifications',
+  '/stores': 'Entreprise & magasins',
+  '/users': 'Utilisateurs & droits',
+  '/activity': 'Journal d’activité',
+  '/settings': 'Paramètres',
+}
+
 export default function Header() {
   const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut, currentAccount, isOwner, switchDemoAccount } = useApp()
+  const location = useLocation()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const unread = resources.notifications.filter((item) => item.status === 'Non lue')
@@ -29,7 +50,11 @@ export default function Header() {
     <header className="topbar">
       <div className="topbar-left">
         <button type="button" className="mobile-menu-button" aria-label="Ouvrir le menu" onClick={() => setSidebarOpen(true)}><Menu /></button>
-        <div className="breadcrumb"><span>Entreprise Ravaka</span><b>/</b><strong>Gestion commerciale</strong></div>
+        <div className="breadcrumb">
+          <span>{activeStore || 'Aucun magasin sélectionné'}</span>
+          <b>/</b>
+          <strong>{pageTitles[location.pathname] ?? 'Gestion commerciale'}</strong>
+        </div>
       </div>
       <div className="topbar-tools">
         <label className="topbar-store">
@@ -44,9 +69,13 @@ export default function Header() {
           </select>
           <ChevronDown aria-hidden="true" />
         </label>
-        <button type="button" className="topbar-search" aria-label="Rechercher dans les modules" onClick={() => {
-          document.querySelector<HTMLInputElement>('.search-field input')?.focus()
-          notify('Recherche', 'Utilisez la recherche disponible sur la page en cours.', 'info')
+        <button type="button" className="topbar-search" aria-label="Rechercher dans les données" onClick={() => {
+          const searchField = document.querySelector<HTMLInputElement>('.search-field input')
+          if (searchField) {
+            searchField.focus()
+            return
+          }
+          notify('Recherche des données', 'La recherche est disponible dans les pages de données. Choisissez un module dans le menu.', 'info')
         }}><Search /></button>
         <div className="header-popover-anchor">
           <button type="button" className="topbar-icon-button" aria-label={`Notifications (${unread.length} non lues)`} aria-expanded={notificationsOpen} onClick={() => {

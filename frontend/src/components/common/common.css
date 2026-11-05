@@ -30,21 +30,28 @@
 .resource-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 11px;
+  margin-bottom: 16px;
 }
 
 .search-field,
 .filter-field {
   display: flex;
-  height: 39px;
+  height: 42px;
   align-items: center;
   gap: 8px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 9px;
+  border-radius: 10px;
   color: #8592a4;
   background: #fff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.search-field:focus-within,
+.filter-field:focus-within {
+  border-color: #9ab4ce;
+  box-shadow: 0 0 0 3px rgba(55, 107, 165, 0.1);
 }
 
 .search-field {
@@ -66,7 +73,7 @@
   outline: 0;
   color: #45566c;
   background: transparent;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .search-field button {
@@ -83,7 +90,7 @@
 .results-count {
   margin-left: auto;
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -99,7 +106,7 @@
   flex-direction: column;
   gap: 6px;
   color: #526277;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -112,15 +119,16 @@
 .form-field select,
 .form-field textarea {
   width: 100%;
-  min-height: 39px;
-  padding: 9px 10px;
-  border: 1px solid #e1e7ef;
-  border-radius: 8px;
+  min-height: 43px;
+  padding: 10px 12px;
+  border: 1px solid #dfe6ee;
+  border-radius: 9px;
   outline: none;
   color: var(--color-ink);
   background: #fff;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 450;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .form-field textarea {
@@ -130,8 +138,8 @@
 .form-field input:focus,
 .form-field select:focus,
 .form-field textarea:focus {
-  border-color: #8aa8c7;
-  box-shadow: 0 0 0 3px rgba(84, 131, 179, 0.12);
+  border-color: #8ba9c8;
+  box-shadow: 0 0 0 3px rgba(55, 107, 165, 0.12);
 }
 
 .form-field--full,
@@ -160,9 +168,9 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 13px;
+  padding: 14px;
   border: 1px solid var(--color-border);
-  border-radius: 11px;
+  border-radius: 12px;
   background: #fff;
   box-shadow: var(--shadow-float);
 }
@@ -186,12 +194,12 @@
 
 .toast strong {
   color: var(--color-ink);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .toast span {
   color: var(--color-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .toast button {

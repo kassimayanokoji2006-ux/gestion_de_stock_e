@@ -1,14 +1,14 @@
 .button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 42px;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 
 .button:hover:not(:disabled) {
@@ -24,18 +24,20 @@
 }
 
 .button--small {
-  min-height: 34px;
-  padding: 0 11px;
+  min-height: 36px;
+  padding: 0 12px;
   font-size: 12px;
 }
 
 .button--primary {
   color: #fff;
-  background: var(--color-navy);
+  background: #245c98;
+  box-shadow: 0 2px 4px rgba(27, 74, 124, 0.15);
 }
 
 .button--primary:hover:not(:disabled) {
-  background: var(--color-night);
+  background: #194879;
+  box-shadow: 0 5px 12px rgba(27, 74, 124, 0.18);
 }
 
 .button--secondary {
@@ -45,7 +47,7 @@
 }
 
 .button--secondary:hover:not(:disabled) {
-  border-color: #b7c8dc;
+  border-color: #bdcbd9;
   background: #f9fbfe;
 }
 
@@ -67,4 +69,9 @@
 .button svg {
   width: 16px;
   height: 16px;
+}
+
+.button:focus-visible {
+  outline: 3px solid rgba(55, 107, 165, 0.3);
+  outline-offset: 2px;
 }

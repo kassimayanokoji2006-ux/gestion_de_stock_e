@@ -1,6 +1,6 @@
 body {
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 h1,
@@ -17,7 +17,7 @@ h3,
 h4 {
   color: var(--color-night);
   font-weight: 650;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.03em;
 }
 
 button,
@@ -29,5 +29,6 @@ textarea {
 }
 
 ::placeholder {
-  color: #9aa6b5;
+  color: #8997a8;
+  opacity: 1;
 }

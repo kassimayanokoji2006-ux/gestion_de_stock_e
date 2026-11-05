@@ -4,7 +4,6 @@ import {
   Bell,
   Boxes,
   Building2,
-  ChevronDown,
   CircleDollarSign,
   ClipboardList,
   CreditCard,
@@ -69,7 +68,7 @@ const groups = [
 ]
 
 export default function Sidebar() {
-  const { sidebarOpen, setSidebarOpen, resources, isOwner, hasPermission } = useApp()
+  const { sidebarOpen, setSidebarOpen, resources, isOwner, hasPermission, activeStore, currentAccount } = useApp()
   const unreadCount = resources.notifications.filter((item) => item.status === 'Non lue').length
 
   return (
@@ -82,8 +81,10 @@ export default function Sidebar() {
         </NavLink>
         <div className="sidebar-workspace">
           <div className="workspace-icon"><Store aria-hidden="true" /></div>
-          <div className="workspace-copy"><strong>Entreprise Ravaka</strong><span>Compte propriétaire</span></div>
-          <ChevronDown aria-hidden="true" />
+          <div className="workspace-copy">
+            <strong>{activeStore || 'Aucun magasin sélectionné'}</strong>
+            <span>{String(currentAccount.accountType)} · Contexte actif</span>
+          </div>
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
           {groups.map((group) => {

@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 0 30px;
+  padding: 0 36px;
   border-bottom: 1px solid var(--color-border);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
@@ -21,7 +21,7 @@
 }
 
 .topbar-tools {
-  gap: 13px;
+  gap: 11px;
 }
 
 .breadcrumb {
@@ -29,7 +29,7 @@
   align-items: center;
   gap: 9px;
   color: #8a97a8;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -46,22 +46,22 @@
 .topbar-store {
   position: relative;
   display: flex;
-  height: 37px;
+  height: 40px;
   align-items: center;
   padding: 0 9px 0 11px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
 }
 
 .topbar-store select {
-  width: 157px;
+  width: 174px;
   appearance: none;
   border: 0;
   outline: 0;
   color: #4d5e73;
   background: transparent;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -76,11 +76,11 @@
 .topbar-icon-button {
   position: relative;
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   place-items: center;
   border: 1px solid var(--color-border);
-  border-radius: 9px;
+  border-radius: 10px;
   color: #65768a;
   background: #fff;
 }
@@ -147,13 +147,13 @@
 
 .profile-copy strong {
   color: #394b60;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 
 .profile-copy small {
   color: #8c99a9;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .profile-button > svg {
@@ -190,13 +190,13 @@
 
 .popover-heading strong {
   color: var(--color-ink);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .popover-heading span,
 .popover-heading a {
   color: var(--color-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .popover-heading a {
@@ -237,13 +237,13 @@
 
 .popover-notice strong {
   color: #46586e;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
 .popover-notice small {
   color: #96a1af;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .popover-footer {
@@ -251,7 +251,7 @@
   padding: 12px;
   color: var(--color-blue);
   background: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -267,7 +267,7 @@
 
 .profile-popover strong {
   color: var(--color-ink);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .profile-popover > span {
@@ -286,7 +286,7 @@
   display: grid;
   gap: 5px;
   color: var(--color-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .account-demo-switch select {
@@ -297,7 +297,7 @@
   border-radius: 7px;
   color: var(--color-ink);
   background: #fff;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .mobile-menu-button {
@@ -306,13 +306,13 @@
 
 @media (max-width: 980px) {
   .topbar {
-    padding: 0 20px;
+    padding: 0 24px;
   }
 
   .mobile-menu-button {
     display: grid;
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     margin-right: 10px;
     place-items: center;
     border: 1px solid var(--color-border);
@@ -331,7 +331,7 @@
   .topbar {
     height: 64px;
     gap: 8px;
-    padding: 0 12px;
+    padding: 0 14px;
   }
 
   .topbar-tools {
@@ -356,7 +356,7 @@
   }
 
   .topbar-store select {
-    width: 108px;
+    width: 116px;
     font-size: 10px;
   }
 
