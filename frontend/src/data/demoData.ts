@@ -10,9 +10,9 @@ export const initialResources: Record<ResourceKey, DemoRecord[]> = {
     { id: 'P-0996', code: 'P-0996', name: 'Câble électrique 2,5 mm²', category: 'Électricité', stock: 63, unit: 'mètre', price: 3200, purchaseCost: 2100, status: 'Actif' },
   ],
   stores: [
-    { id: 'MAG-01', name: 'Magasin Analakely', type: 'Point de vente', manager: 'Rado R.', location: 'Antananarivo', status: 'Actif' },
-    { id: 'MAG-02', name: 'Dépôt Ivato', type: 'Dépôt', manager: 'Mialy N.', location: 'Antananarivo', status: 'Actif' },
-    { id: 'MAG-03', name: 'Magasin Toamasina', type: 'Point de vente', manager: 'Hery T.', location: 'Toamasina', status: 'Actif' },
+    { id: 'MAG-01', name: 'Magasin Analakely', manager: 'Rado R.', location: 'Antananarivo', status: 'Actif' },
+    { id: 'MAG-02', name: 'Magasin Ivato', manager: 'Mialy N.', location: 'Antananarivo', status: 'Actif' },
+    { id: 'MAG-03', name: 'Magasin Toamasina', manager: 'Hery T.', location: 'Toamasina', status: 'Actif' },
   ],
   suppliers: [
     { id: 'FOU-018', name: 'Bati Distribution', contact: '034 12 345 67', purchases: 18, balance: 2450000, status: 'À jour' },
@@ -30,12 +30,12 @@ export const initialResources: Record<ResourceKey, DemoRecord[]> = {
     { id: 'FAC-2026-124', customer: 'Construction Mamy', seller: 'Rado R.', store: 'Magasin Analakely', total: 1260000, date: '03/11/2026, 16:22', method: 'Crédit', status: 'En cours' },
   ],
   purchases: [
-    { id: 'ACH-2026-041', supplier: 'Bati Distribution', date: '04/11/2026', store: 'Dépôt Ivato', amount: 5840000, status: 'Reçu' },
+    { id: 'ACH-2026-041', supplier: 'Bati Distribution', date: '04/11/2026', store: 'Magasin Ivato', amount: 5840000, status: 'Reçu' },
     { id: 'ACH-2026-040', supplier: 'Quincaillerie Centrale', date: '03/11/2026', store: 'Magasin Analakely', amount: 1275000, status: 'En attente' },
-    { id: 'ACH-2026-039', supplier: 'Matériaux du Port', date: '02/11/2026', store: 'Dépôt Ivato', amount: 3620000, status: 'Partiel' },
+    { id: 'ACH-2026-039', supplier: 'Matériaux du Port', date: '02/11/2026', store: 'Magasin Ivato', amount: 3620000, status: 'Partiel' },
   ],
   stock: [
-    { id: 'MVT-5812', product: 'Ciment Portland 50 kg', type: 'Réception', quantity: 60, store: 'Dépôt Ivato', date: '04/11/2026', status: 'Validé' },
+    { id: 'MVT-5812', product: 'Ciment Portland 50 kg', type: 'Réception', quantity: 60, store: 'Magasin Ivato', date: '04/11/2026', status: 'Validé' },
     { id: 'MVT-5811', product: 'Tôle galvanisée 2 m', type: 'Transfert', quantity: -24, store: 'Magasin Analakely', date: '04/11/2026', status: 'En transit' },
     { id: 'MVT-5808', product: 'Clous 70 mm', type: 'Ajustement', quantity: -2, store: 'Magasin Analakely', date: '03/11/2026', status: 'À valider' },
   ],
@@ -50,7 +50,7 @@ export const initialResources: Record<ResourceKey, DemoRecord[]> = {
     { id: 'PAY-0908', party: 'Matériaux du Port', method: 'Virement', reference: 'VIR-2501', amount: 1200000, date: '03/11/2026', status: 'Confirmé' },
   ],
   expenses: [
-    { id: 'DEP-2026-087', category: 'Transport', description: 'Livraison dépôt — Analakely', amount: 180000, method: 'Espèces', date: '04/11/2026', status: 'Validée' },
+    { id: 'DEP-2026-087', category: 'Transport', description: 'Livraison de marchandises — Analakely', amount: 180000, method: 'Espèces', date: '04/11/2026', status: 'Validée' },
     { id: 'DEP-2026-086', category: 'Électricité', description: 'Facture JIRAMA — octobre', amount: 285000, method: 'MVola', date: '03/11/2026', status: 'En attente' },
     { id: 'DEP-2026-084', category: 'Loyer', description: 'Magasin Analakely — novembre', amount: 1200000, method: 'Virement', date: '01/11/2026', status: 'Validée' },
   ],
@@ -62,7 +62,7 @@ export const initialResources: Record<ResourceKey, DemoRecord[]> = {
   ],
   users: [
     { id: 'USR-001', name: 'Rado R.', email: 'rado@stockmanager.mg', accountType: 'Propriétaire', profile: '—', storeIds: '', stores: 'Tous les magasins', permissions: '*', lastSeen: 'En ligne', status: 'Actif' },
-    { id: 'USR-002', name: 'Mialy N.', email: 'mialy@stockmanager.mg', accountType: 'Utilisateur', profile: 'Magasinier', storeIds: 'MAG-02', stores: 'Dépôt Ivato', permissions: 'Réceptions et mouvements de stock,Achats et fournisseurs', lastSeen: 'Aujourd’hui', status: 'Actif' },
+    { id: 'USR-002', name: 'Mialy N.', email: 'mialy@stockmanager.mg', accountType: 'Utilisateur', profile: 'Magasinier', storeIds: 'MAG-02', stores: 'Magasin Ivato', permissions: 'Réceptions et mouvements de stock,Achats et fournisseurs', lastSeen: 'Aujourd’hui', status: 'Actif' },
     { id: 'USR-003', name: 'Hery T.', email: 'hery@stockmanager.mg', accountType: 'Utilisateur', profile: 'Caissier', storeIds: 'MAG-03', stores: 'Magasin Toamasina', permissions: 'Vendre,Ouvrir et clôturer sa caisse,Consulter clients et crédit', discountLimit: 5, lastSeen: 'Hier', status: 'Actif' },
   ],
   activity: [

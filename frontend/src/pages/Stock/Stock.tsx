@@ -29,7 +29,7 @@ export default function Stock() {
   const [movementType, setMovementType] = useState('Entrée')
   const [quantity, setQuantity] = useState('')
   const [reason, setReason] = useState('')
-  const [destination, setDestination] = useState(() => activeStore === 'Dépôt Ivato' ? 'Magasin Analakely' : 'Dépôt Ivato')
+  const [destination, setDestination] = useState('')
   const [countedQuantity, setCountedQuantity] = useState('')
   const [search, setSearch] = useState('')
   const product = resources.products.find((item) => item.id === productId)
@@ -42,6 +42,9 @@ export default function Stock() {
     store.name !== activeStore &&
     (isOwner || assignedStoreIds.includes(store.id))
   ))
+  const selectedDestination = transferDestinations.some((store) => store.name === destination)
+    ? destination
+    : String(transferDestinations[0]?.name ?? '')
 
   const visibleMovements = useMemo(() => resources.stock.filter((item) => {
     const matchesStore = activeStore === ALL_STORES || item.store === activeStore || item.destination === activeStore
@@ -147,14 +150,14 @@ export default function Stock() {
       return
     }
     if (Number(quantity) > Number(product.stock)) {
-      notify('Stock insuffisant', `Quantité globale de démonstration : ${product.stock}.`, 'error')
+      notify('Stock insuffisant', `Quantité disponible dans ${activeStore} : ${product.stock}.`, 'error')
       return
     }
-    if (destination === activeStore) {
+    if (selectedDestination === activeStore) {
       notify('Magasin destinataire invalide', 'Choisissez une destination différente du magasin de départ.', 'error')
       return
     }
-    if (!transferDestinations.some((store) => store.name === destination)) {
+    if (!transferDestinations.some((store) => store.name === selectedDestination)) {
       notify('Magasin destinataire non attribué', 'Le compte doit être affecté au magasin de destination pour y transférer du stock.', 'error')
       return
     }
@@ -168,7 +171,7 @@ export default function Stock() {
       type: 'Transfert',
       quantity: -Number(quantity),
       store: activeStore === 'Tous les magasins' ? 'Magasin Analakely' : activeStore,
-      destination,
+      destination: selectedDestination,
       reason: reason.trim(),
       date,
       status: 'En transit',
@@ -180,9 +183,9 @@ export default function Stock() {
       productCode: String(product.code),
       type: 'Transfert',
       quantity: Number(quantity),
-      store: destination,
+      store: selectedDestination,
       source: activeStore,
-      destination,
+      destination: selectedDestination,
       reason: reason.trim(),
       date,
       status: 'En transit',
@@ -236,7 +239,7 @@ export default function Stock() {
   return (
     <div className="stock-page">
       <PageHeading eyebrow="Inventaires & mouvements" title="Gestion des stocks" description="Contrôlez les quantités, les écarts et les transferts de marchandises." actions={<Button icon={<Plus />} disabled={!activeStore || activeStore === ALL_STORES || (!canReceive && !canAdjust)} onClick={() => showDialog('movement')}>Nouveau mouvement</Button>} />
-      <div className="stock-demo-banner"><span className="demo-dot" /> Stocks de démonstration indépendants pour {activeStore}.</div>
+      <div className="stock-demo-banner"><span className="demo-dot" /> Chaque magasin a son propre stock. Les transferts déplacent des articles entre magasins.</div>
       <section className="stats-grid stock-stats">
         <StatCard label="Références suivies" value={String(resources.products.length)} detail="Catalogue de démonstration" icon={Package} tone="blue" />
         <StatCard label="Stock bas ou en rupture" value={String(lowStock)} detail="À réapprovisionner" icon={ArrowDownLeft} tone="amber" />
@@ -281,7 +284,7 @@ export default function Stock() {
         <form className="form-grid" onSubmit={shipTransfer}>
           <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(event) => setProductId(event.target.value)}>{resources.products.map((item) => <option value={item.id} key={item.id}>{String(item.name)} · {item.stock} {String(item.unit)} disponibles</option>)}</select></label>
           <label className="form-field"><span>Magasin de départ</span><input value={activeStore === ALL_STORES ? '—' : activeStore} readOnly /></label>
-          <label className="form-field"><span>Destination *</span><select value={destination} onChange={(event) => setDestination(event.target.value)}>{transferDestinations.map((store) => <option key={store.id}>{String(store.name)}</option>)}</select></label>
+          <label className="form-field"><span>Magasin destinataire *</span><select value={selectedDestination} onChange={(event) => setDestination(event.target.value)}>{transferDestinations.map((store) => <option key={store.id}>{String(store.name)}</option>)}</select></label>
           <label className="form-field"><span>Quantité expédiée *</span><input type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="form-field"><span>Motif *</span><input required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <div className="stock-api-note form-field--full">Le transfert modifie uniquement les données de démonstration des magasins concernés.</div>

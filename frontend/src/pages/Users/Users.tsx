@@ -224,7 +224,7 @@ export default function Users() {
                   {activeStores.map((store) => (
                     <label key={store.id}>
                       <input type="checkbox" checked={selectedStoreIds.includes(store.id)} onChange={() => toggleStore(store.id)} />
-                      <span>{String(store.name)} · {String(store.type)}</span>
+                      <span>{String(store.name)}</span>
                     </label>
                   ))}
                 </div>}

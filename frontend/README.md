@@ -11,6 +11,8 @@ npm run dev
 
 Le compte de démonstration s’ouvre depuis `/connexion`. Les données sont des exemples stockés en mémoire pendant la session ; le panier de vente est conservé dans le stockage de session du navigateur. Les actions locales sont identifiées comme démonstration et ne créent aucune écriture métier sur le serveur.
 
+Chaque magasin possède son propre stock dans les données de démonstration. Les achats et réceptions alimentent le magasin sélectionné ; un transfert sort du magasin d’origine puis n’entre dans le magasin destinataire qu’après confirmation de réception. Il n’existe pas de dépôt distinct.
+
 ## Vérifications
 
 ```bash

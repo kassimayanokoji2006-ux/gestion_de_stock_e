@@ -72,7 +72,7 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
     if (config.key === 'stores') {
       const name = String(record.name ?? '').trim().toLocaleLowerCase('fr')
       if (resources.stores.some((store) => String(store.name).trim().toLocaleLowerCase('fr') === name && store.id !== editingRecord?.id)) {
-        notify('Nom de magasin déjà utilisé', 'Choisissez un nom distinct pour chaque magasin ou dépôt.', 'error')
+        notify('Nom de magasin déjà utilisé', 'Choisissez un nom distinct pour chaque magasin.', 'error')
         return
       }
     }

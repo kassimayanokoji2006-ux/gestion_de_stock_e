@@ -5,6 +5,7 @@ import DataTable from '../../components/common/DataTable'
 import Modal from '../../components/common/Modal'
 import PageHeading from '../../components/common/PageHeading'
 import { useApp } from '../../contexts/useApp'
+import { ALL_STORES } from '../../data/demoData'
 import type { DemoRecord } from '../../types'
 import { formatMoney } from '../../utils/format'
 import './Purchases.css'
@@ -24,7 +25,9 @@ export default function Purchases() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [supplier, setSupplier] = useState(String(resources.suppliers[0]?.name ?? ''))
   const [productId, setProductId] = useState(String(resources.products[0]?.id ?? ''))
-  const [store, setStore] = useState(activeStore === 'Tous les magasins' ? 'Magasin Analakely' : activeStore)
+  const [selectedStore, setSelectedStore] = useState(() => activeStore === ALL_STORES
+    ? String(resources.stores.find((item) => item.status === 'Actif')?.name ?? '')
+    : activeStore)
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [quantity, setQuantity] = useState('')
   const [unitCost, setUnitCost] = useState('')
@@ -33,7 +36,19 @@ export default function Purchases() {
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
   const [paymentReference, setPaymentReference] = useState('')
 
-  const product = resources.products.find((item) => item.id === productId)
+  const availableStores = resources.stores.filter((item) => (
+    item.status === 'Actif' && (activeStore === ALL_STORES || item.name === activeStore)
+  ))
+  const store = activeStore === ALL_STORES
+    ? availableStores.some((item) => item.name === selectedStore)
+      ? selectedStore
+      : String(availableStores[0]?.name ?? '')
+    : activeStore
+  const storeProducts = resources.products.filter((item) => item.store === store)
+  const selectedProductId = storeProducts.some((item) => item.id === productId)
+    ? productId
+    : String(storeProducts[0]?.id ?? '')
+  const product = storeProducts.find((item) => item.id === selectedProductId)
   const total = quantity && unitCost ? (Number(quantity) * Number(unitCost)) + Number(shippingCost || 0) : 0
   const amountDue = Math.max(0, total - Number(paidNow || 0))
   const filteredPurchases = useMemo(() => resources.purchases.filter((item) => activeStore === 'Tous les magasins' || item.store === activeStore), [resources.purchases, activeStore])
@@ -41,7 +56,7 @@ export default function Purchases() {
   function receivePurchase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const invoice = invoiceNumber.trim()
-    if (!supplier || !product || !invoice || !Number.isInteger(Number(quantity)) || Number(quantity) <= 0 || !Number.isInteger(Number(unitCost)) || Number(unitCost) <= 0) {
+    if (!store || !supplier || !product || !invoice || !Number.isInteger(Number(quantity)) || Number(quantity) <= 0 || !Number.isInteger(Number(unitCost)) || Number(unitCost) <= 0) {
       notify('Vérifiez les champs', 'Le produit, le fournisseur, le numéro de facture, la quantité et le prix unitaire sont obligatoires.', 'error')
       return
     }
@@ -105,7 +120,7 @@ export default function Purchases() {
     addRecord('purchases', purchase)
 
     if (amountDue > 0) {
-      const supplierRecord = resources.suppliers.find((item) => item.name === supplier)
+      const supplierRecord = resources.suppliers.find((item) => item.name === supplier && item.store === store)
       if (supplierRecord) {
         updateRecord('suppliers', {
           ...supplierRecord,
@@ -151,8 +166,14 @@ export default function Purchases() {
         <form className="form-grid" onSubmit={receivePurchase}>
           <label className="form-field"><span>Fournisseur *</span><select required value={supplier} onChange={(event) => setSupplier(event.target.value)}>{resources.suppliers.map((item) => <option key={item.id}>{String(item.name)}</option>)}</select></label>
           <label className="form-field"><span>Facture fournisseur *</span><input required value={invoiceNumber} onChange={(event) => setInvoiceNumber(event.target.value)} /></label>
-          <label className="form-field"><span>Produit réceptionné *</span><select required value={productId} onChange={(event) => setProductId(event.target.value)}>{resources.products.map((item) => <option key={item.id} value={item.id}>{String(item.name)}</option>)}</select></label>
-          <label className="form-field"><span>Magasin de réception *</span><select value={store} onChange={(event) => setStore(event.target.value)}><option>Magasin Analakely</option><option>Dépôt Ivato</option><option>Magasin Toamasina</option></select></label>
+          <label className="form-field"><span>Produit réceptionné *</span><select required value={selectedProductId} onChange={(event) => setProductId(event.target.value)}>{storeProducts.map((item) => <option key={item.id} value={item.id}>{String(item.name)} · {item.stock} {String(item.unit)}</option>)}</select></label>
+          <label className="form-field"><span>Magasin de réception *</span>{activeStore === ALL_STORES
+            ? <select required value={store} onChange={(event) => {
+              const nextStore = event.target.value
+              setSelectedStore(nextStore)
+              setProductId(String(resources.products.find((item) => item.store === nextStore)?.id ?? ''))
+            }}>{availableStores.map((item) => <option key={item.id} value={String(item.name)}>{String(item.name)}</option>)}</select>
+            : <input value={store} readOnly />}</label>
           <label className="form-field"><span>Quantité reçue *</span><input type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="form-field"><span>Coût d’achat unitaire (Ar) *</span><input type="number" min="1" step="1" required value={unitCost} onChange={(event) => setUnitCost(event.target.value)} /></label>
           <label className="form-field"><span>Transport (Ar)</span><input type="number" min="0" value={shippingCost} onChange={(event) => setShippingCost(event.target.value)} /></label>
