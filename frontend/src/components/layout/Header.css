@@ -282,6 +282,24 @@
   font-size: 11px;
 }
 
+.account-demo-switch {
+  display: grid;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.account-demo-switch select {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: var(--color-ink);
+  background: #fff;
+  font-size: 10px;
+}
+
 .mobile-menu-button {
   display: none;
 }

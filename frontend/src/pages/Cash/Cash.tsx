@@ -10,18 +10,37 @@ import { formatMoney } from '../../utils/format'
 import './Cash.css'
 
 export default function Cash() {
-  const { cashSessionOpen, cashOpeningAmount, startCashSession, closeCashSession, activeStore, notify } = useApp()
+  const { cashSessionOpen, cashOpeningAmount, cashMovements, resources, startCashSession, closeCashSession, addCashMovement, activeStore, notify } = useApp()
   const [dialog, setDialog] = useState<'open' | 'close' | 'movement' | null>(null)
   const [openingAmount, setOpeningAmount] = useState('')
   const [countedAmount, setCountedAmount] = useState('')
   const [movementType, setMovementType] = useState<'Entrée' | 'Sortie'>('Entrée')
   const [movementAmount, setMovementAmount] = useState('')
   const [movementReason, setMovementReason] = useState('')
-  const [movements, setMovements] = useState<Array<{ id: string; type: string; amount: number; reason: string; time: string }>>([])
-  const expectedCash = cashOpeningAmount + 286000 + movements.reduce((total, item) => total + (item.type === 'Entrée' ? item.amount : -item.amount), 0)
+  const cashSales = resources.sales
+    .filter((sale) => sale.method === 'Espèces')
+    .reduce((total, sale) => total + Number(sale.total), 0)
+  const paymentTotals = resources.payments.reduce((totals, payment) => {
+    const method = String(payment.method)
+    if (method === 'Espèces') totals.cash += Number(payment.amount)
+    else if (['MVola', 'Orange Money', 'Airtel Money'].includes(method)) totals.mobile += Number(payment.amount)
+    else totals.bank += Number(payment.amount)
+    return totals
+  }, { cash: 0, mobile: 0, bank: 0 })
+  const paymentTotal = paymentTotals.cash + paymentTotals.mobile + paymentTotals.bank
+  const paymentMethods = [
+    { label: 'Espèces', amount: paymentTotals.cash, tone: 'cash' },
+    { label: 'Mobile money', amount: paymentTotals.mobile, tone: 'mobile' },
+    { label: 'Banque', amount: paymentTotals.bank, tone: 'bank' },
+  ]
+  const expectedCash = cashOpeningAmount + cashSales + cashMovements.reduce((total, item) => total + (item.type === 'Entrée' ? item.amount : -item.amount), 0)
 
   function openSession(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!activeStore || activeStore === 'Tous les magasins') {
+      notify('Magasin requis', 'Sélectionnez un magasin précis avant d’ouvrir une caisse.', 'error')
+      return
+    }
     const amount = Number(openingAmount)
     if (!Number.isFinite(amount) || amount < 0) return
     startCashSession(amount)
@@ -45,13 +64,13 @@ export default function Cash() {
     event.preventDefault()
     const amount = Number(movementAmount)
     if (!movementReason.trim() || !Number.isFinite(amount) || amount <= 0) return
-    setMovements((current) => [{
+    addCashMovement({
       id: `MVT-${Date.now()}`,
       type: movementType,
       amount,
       reason: movementReason.trim(),
       time: new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date()),
-    }, ...current])
+    })
     setDialog(null)
     setMovementAmount('')
     setMovementReason('')
@@ -61,7 +80,7 @@ export default function Cash() {
   return (
     <div className="cash-page">
       <PageHeading eyebrow="Espèces & écarts" title="Gestion de la caisse" description={`Suivez l’ouverture, les mouvements et la clôture — ${activeStore}.`} actions={<Button variant="secondary" icon={<Printer />} onClick={() => window.print()}>Imprimer le rapport</Button>} />
-      <div className="cash-demo-banner"><span className="demo-dot" /> Session et chiffres de caisse simulés pour la démonstration.</div>
+      <div className="cash-demo-banner"><span className="demo-dot" /> Caisse indépendante pour {activeStore} · données de démonstration locales.</div>
       <section className="stats-grid cash-stats">
         <StatCard label="État de session" value={cashSessionOpen ? 'Ouverte' : 'Fermée'} detail={cashSessionOpen ? 'Ouverte par Rado R.' : 'Aucune session en cours'} icon={Wallet} tone={cashSessionOpen ? 'green' : 'blue'} />
         <StatCard label="Fond de caisse" value={formatMoney(cashOpeningAmount)} detail={cashSessionOpen ? 'Montant saisi à l’ouverture' : 'En attente d’ouverture'} icon={Banknote} tone="sky" />
@@ -86,23 +105,28 @@ export default function Cash() {
           ) : (
             <div className="cash-closed-state">
               <span><Wallet /></span><strong>Aucune session ouverte</strong><p>Ouvrez une session pour démarrer les ventes au détail.</p>
-              <Button onClick={() => setDialog('open')}>Ouvrir la caisse</Button>
+              <Button disabled={!activeStore || activeStore === 'Tous les magasins'} onClick={() => setDialog('open')}>Ouvrir la caisse</Button>
+              {activeStore === 'Tous les magasins' && <p>Sélectionnez un magasin précis pour ouvrir sa caisse.</p>}
             </div>
           )}
         </article>
         <article className="cash-panel cash-method-panel">
           <div className="cash-panel-heading"><div><h2>Encaissements du jour</h2><p>Exemples par mode de paiement</p></div></div>
-          <div className="cash-method-row"><span><i className="cash-method-dot cash-method-dot--cash" />Espèces</span><strong>2 146 000 Ar</strong><small>72%</small></div>
-          <div className="cash-method-row"><span><i className="cash-method-dot cash-method-dot--mobile" />Mobile money</span><strong>628 000 Ar</strong><small>21%</small></div>
-          <div className="cash-method-row"><span><i className="cash-method-dot cash-method-dot--bank" />Banque</span><strong>214 000 Ar</strong><small>7%</small></div>
-          <div className="cash-method-total"><span>Total indicatif</span><strong>2 988 000 Ar</strong></div>
+          {paymentMethods.map((method) => (
+            <div className="cash-method-row" key={method.label}>
+              <span><i className={`cash-method-dot cash-method-dot--${method.tone}`} />{method.label}</span>
+              <strong>{formatMoney(method.amount)}</strong>
+              <small>{paymentTotal > 0 ? Math.round((method.amount / paymentTotal) * 100) : 0}%</small>
+            </div>
+          ))}
+          <div className="cash-method-total"><span>Total indicatif</span><strong>{formatMoney(paymentTotal)}</strong></div>
           <p className="cash-method-note">Le mobile money et la banque sont suivis hors du solde espèces.</p>
         </article>
       </section>
       <section className="cash-panel cash-movements">
         <div className="cash-panel-heading"><div><h2>Mouvements de caisse</h2><p>Opérations ajoutées dans cette session</p></div></div>
         <div className="cash-movement-head"><span>HEURE</span><span>MOUVEMENT</span><span>MOTIF</span><span>MONTANT</span><span>STATUT</span></div>
-        {movements.length === 0 ? <div className="cash-empty">Aucune entrée ou sortie manuelle pour cette session.</div> : movements.map((movement) => (
+        {cashMovements.length === 0 ? <div className="cash-empty">Aucune entrée ou sortie manuelle pour cette session.</div> : cashMovements.map((movement) => (
           <div className="cash-movement-row" key={movement.id}>
             <span>{movement.time}</span><span className={movement.type === 'Entrée' ? 'cash-in' : 'cash-out'}>{movement.type === 'Entrée' ? <ArrowDownLeft /> : <ArrowUpRight />}{movement.type}</span><span>{movement.reason}</span><strong>{movement.type === 'Entrée' ? '+' : '−'}{formatMoney(movement.amount)}</strong><StatusBadge status="Validé" />
           </div>

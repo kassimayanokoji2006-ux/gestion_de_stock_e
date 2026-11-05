@@ -14,6 +14,7 @@ export const resourceConfigs: Record<Exclude<ResourceKey, 'users' | 'activity' |
       { key: 'code', label: 'Code' },
       { key: 'name', label: 'Désignation' },
       { key: 'category', label: 'Catégorie' },
+      { key: 'store', label: 'Magasin' },
       { key: 'stock', label: 'Quantité' },
       { key: 'price', label: 'Prix de détail' },
       { key: 'status', label: 'Statut' },

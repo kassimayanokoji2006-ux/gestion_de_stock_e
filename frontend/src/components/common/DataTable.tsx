@@ -10,6 +10,8 @@ type Props = {
   emptyDescription?: string
   onEdit?: (row: DemoRecord) => void
   onArchive?: (row: DemoRecord) => void
+  canEditRow?: (row: DemoRecord) => boolean
+  canArchiveRow?: (row: DemoRecord) => boolean
 }
 
 function formatCell(key: string, value: string | number | boolean | undefined) {
@@ -22,7 +24,7 @@ function formatCell(key: string, value: string | number | boolean | undefined) {
   return String(value)
 }
 
-export default function DataTable({ columns, rows, emptyTitle = 'Aucun résultat', emptyDescription = 'Modifiez les filtres ou créez une nouvelle entrée.', onEdit, onArchive }: Props) {
+export default function DataTable({ columns, rows, emptyTitle = 'Aucun résultat', emptyDescription = 'Modifiez les filtres ou créez une nouvelle entrée.', onEdit, onArchive, canEditRow, canArchiveRow }: Props) {
   const [sortKey, setSortKey] = useState('')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
   const [page, setPage] = useState(1)
@@ -96,8 +98,8 @@ export default function DataTable({ columns, rows, emptyTitle = 'Aucun résultat
                   </td>
                 ))}
                 {(onEdit || onArchive) && <td className="table-actions-cell">
-                  {onEdit && <button type="button" className="table-row-action" aria-label={`Modifier ${String(row.name ?? row.id)}`} onClick={() => onEdit(row)}><Pencil /></button>}
-                  {onArchive && <button type="button" className="table-row-action" aria-label={`${row.status === 'Inactif' ? 'Réactiver' : 'Désactiver'} ${String(row.name ?? row.id)}`} onClick={() => onArchive(row)}><Archive /></button>}
+                  {onEdit && (canEditRow?.(row) ?? true) && <button type="button" className="table-row-action" aria-label={`Modifier ${String(row.name ?? row.id)}`} onClick={() => onEdit(row)}><Pencil /></button>}
+                  {onArchive && (canArchiveRow?.(row) ?? true) && <button type="button" className="table-row-action" aria-label={`${row.status === 'Inactif' ? 'Réactiver' : 'Désactiver'} ${String(row.name ?? row.id)}`} onClick={() => onArchive(row)}><Archive /></button>}
                 </td>}
               </tr>
             ))}

@@ -27,7 +27,7 @@ function daysPastDue(date: string) {
 }
 
 export default function Receivables() {
-  const { resources, addRecord, updateRecord, notify } = useApp()
+  const { resources, addRecord, updateRecord, notify, hasPermission, isOwner } = useApp()
   const [filter, setFilter] = useState('Toutes')
   const [dialogRecord, setDialogRecord] = useState<Receivable | null>(null)
   const [action, setAction] = useState<'payment' | 'writeoff' | 'dispute' | null>(null)
@@ -37,6 +37,7 @@ export default function Receivables() {
   const [reason, setReason] = useState('')
 
   const receivables = resources.receivables as Receivable[]
+  const canManageCredit = isOwner || hasPermission('Gérer clients et crédit')
   const openReceivables = receivables.filter((item) => item.status !== 'Litige' && item.status !== 'Abandonnée' && item.paid < item.amount)
   const lateTotal = openReceivables.filter((item) => daysPastDue(item.dueDate) > 0).reduce((sum, item) => sum + item.amount - item.paid, 0)
   const outstandingTotal = openReceivables.reduce((sum, item) => sum + item.amount - item.paid, 0)
@@ -61,6 +62,10 @@ export default function Receivables() {
 
   function applyPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!canManageCredit) {
+      notify('Permission insuffisante', 'Votre compte peut consulter les créances, mais pas enregistrer un paiement.', 'error')
+      return
+    }
     if (!dialogRecord) return
     const paymentAmount = Number(amount)
     const remaining = dialogRecord.amount - dialogRecord.paid
@@ -104,6 +109,10 @@ export default function Receivables() {
 
   function applyWriteoff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!isOwner) {
+      notify('Action réservée au propriétaire', 'Seul le propriétaire peut abandonner une créance.', 'error')
+      return
+    }
     if (!dialogRecord || !reason.trim()) return
     if (!window.confirm(`Confirmer l’abandon local du solde de ${formatMoney(dialogRecord.amount - dialogRecord.paid)} pour ${dialogRecord.customer} ?`)) return
     const balance = Number(dialogRecord.amount) - Number(dialogRecord.paid)
@@ -123,6 +132,10 @@ export default function Receivables() {
   }
 
   function toggleDispute(receivable: Receivable) {
+    if (!canManageCredit) {
+      notify('Permission insuffisante', 'Votre compte ne peut pas modifier le statut des créances.', 'error')
+      return
+    }
     const status = receivable.status === 'Litige' ? 'En cours' : 'Litige'
     updateRecord('receivables', { ...receivable, status })
     notify(status === 'Litige' ? 'Créance mise en litige' : 'Litige clôturé', 'L’action reste locale à la démonstration.', 'success')
@@ -170,12 +183,12 @@ export default function Receivables() {
             <StatusBadge status={item.status} />
             <span className="receivable-actions">
               {remaining > 0 && item.status !== 'Litige' && item.status !== 'Abandonnée' && <>
-                <button type="button" aria-label={`Saisir un paiement pour ${item.id}`} title="Saisir un paiement" onClick={() => startAction(item, 'payment')}><Wallet /></button>
+                {canManageCredit && <button type="button" aria-label={`Saisir un paiement pour ${item.id}`} title="Saisir un paiement" onClick={() => startAction(item, 'payment')}><Wallet /></button>}
                 <button type="button" aria-label={`Préparer une relance pour ${item.id}`} title="Préparer une relance WhatsApp" onClick={() => reminderUrl(item)}><MessageCircle /></button>
-                <button type="button" aria-label={`Signaler un litige pour ${item.id}`} title="Signaler un litige" onClick={() => toggleDispute(item)}><AlertTriangle /></button>
-                <button type="button" aria-label={`Abandonner la créance ${item.id}`} title="Abandonner (propriétaire)" onClick={() => startAction(item, 'writeoff')}><Scale /></button>
+                {canManageCredit && <button type="button" aria-label={`Signaler un litige pour ${item.id}`} title="Signaler un litige" onClick={() => toggleDispute(item)}><AlertTriangle /></button>}
+                {isOwner && <button type="button" aria-label={`Abandonner la créance ${item.id}`} title="Abandonner (propriétaire)" onClick={() => startAction(item, 'writeoff')}><Scale /></button>}
               </>}
-              {item.status === 'Litige' && <button type="button" title="Clôturer le litige" aria-label={`Clôturer le litige ${item.id}`} onClick={() => toggleDispute(item)}><Plus /></button>}
+              {item.status === 'Litige' && canManageCredit && <button type="button" title="Clôturer le litige" aria-label={`Clôturer le litige ${item.id}`} onClick={() => toggleDispute(item)}><Plus /></button>}
               {remaining <= 0 && <span>—</span>}
             </span>
           </div>

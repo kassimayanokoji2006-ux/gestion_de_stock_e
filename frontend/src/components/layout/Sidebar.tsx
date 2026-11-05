@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useApp } from '../../contexts/useApp'
+import { pagePermissions } from '../../utils/pagePermissions'
 import './Sidebar.css'
 
 const groups = [
@@ -68,7 +69,7 @@ const groups = [
 ]
 
 export default function Sidebar() {
-  const { sidebarOpen, setSidebarOpen, resources } = useApp()
+  const { sidebarOpen, setSidebarOpen, resources, isOwner, hasPermission } = useApp()
   const unreadCount = resources.notifications.filter((item) => item.status === 'Non lue').length
 
   return (
@@ -85,10 +86,18 @@ export default function Sidebar() {
           <ChevronDown aria-hidden="true" />
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
-          {groups.map((group) => (
+          {groups.map((group) => {
+            const links = group.links.filter(({ to }) => {
+              const permission = pagePermissions[to]
+              if (permission === undefined) return true
+              if (permission === 'owner') return isOwner
+              return hasPermission(permission)
+            })
+            if (links.length === 0) return null
+            return (
             <section className="nav-group" key={group.label}>
               <span className="nav-group-label">{group.label}</span>
-              {group.links.map(({ to, label, icon: Icon }) => (
+              {links.map(({ to, label, icon: Icon }) => (
                 <NavLink
                   key={to}
                   to={to}
@@ -102,7 +111,8 @@ export default function Sidebar() {
                 </NavLink>
               ))}
             </section>
-          ))}
+            )
+          })}
         </nav>
         <div className="sidebar-footer">
           <div className="sidebar-help"><span className="help-mark">?</span><span><strong>Besoin d’aide ?</strong><small>Parlez à notre équipe</small></span><ArrowLeftRight /></div>

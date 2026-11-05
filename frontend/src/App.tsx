@@ -4,6 +4,8 @@ import './components/common/common.css'
 import './layouts/AppLayout.css'
 import AppLayout from './layouts/AppLayout'
 import { useApp } from './contexts/useApp'
+import type { PagePermission } from './utils/pagePermissions'
+import { pagePermissions } from './utils/pagePermissions'
 
 const Login = lazy(() => import('./pages/Login/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'))
@@ -29,28 +31,47 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return signedIn ? children : <Navigate to="/connexion" replace />
 }
 
+function PermissionGate({ children, requirement }: { children: ReactNode; requirement?: PagePermission }) {
+  const { isOwner, hasPermission } = useApp()
+  const allowed = requirement === undefined || (requirement === 'owner'
+    ? isOwner
+    : hasPermission(requirement))
+
+  if (allowed) return children
+  return (
+    <section className="access-denied" role="alert">
+      <h1>Accès non autorisé</h1>
+      <p>Votre compte ne dispose pas des permissions nécessaires pour consulter cette page.</p>
+    </section>
+  )
+}
+
+function permitted(path: string, element: ReactNode) {
+  return <PermissionGate requirement={pagePermissions[path]}>{element}</PermissionGate>
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/connexion" element={<Suspense fallback={<div className="route-loading">Ouverture de StockManager…</div>}><Login /></Suspense>} />
       <Route path="/" element={<ProtectedRoute><AppLayout /></ProtectedRoute>}>
         <Route index element={<Dashboard />} />
-        <Route path="sales" element={<Sales />} />
-        <Route path="cash" element={<Cash />} />
-        <Route path="products" element={<Products />} />
-        <Route path="stock" element={<Stock />} />
-        <Route path="purchases" element={<Purchases />} />
-        <Route path="suppliers" element={<Suppliers />} />
-        <Route path="customers" element={<Customers />} />
-        <Route path="receivables" element={<Receivables />} />
-        <Route path="payments" element={<Payments />} />
-        <Route path="expenses" element={<Expenses />} />
-        <Route path="reports" element={<Reports />} />
-        <Route path="notifications" element={<Notifications />} />
-        <Route path="stores" element={<Stores />} />
-        <Route path="users" element={<Users />} />
-        <Route path="activity" element={<Activity />} />
-        <Route path="settings" element={<Settings />} />
+        <Route path="sales" element={permitted('/sales', <Sales />)} />
+        <Route path="cash" element={permitted('/cash', <Cash />)} />
+        <Route path="products" element={permitted('/products', <Products />)} />
+        <Route path="stock" element={permitted('/stock', <Stock />)} />
+        <Route path="purchases" element={permitted('/purchases', <Purchases />)} />
+        <Route path="suppliers" element={permitted('/suppliers', <Suppliers />)} />
+        <Route path="customers" element={permitted('/customers', <Customers />)} />
+        <Route path="receivables" element={permitted('/receivables', <Receivables />)} />
+        <Route path="payments" element={permitted('/payments', <Payments />)} />
+        <Route path="expenses" element={permitted('/expenses', <Expenses />)} />
+        <Route path="reports" element={permitted('/reports', <Reports />)} />
+        <Route path="notifications" element={permitted('/notifications', <Notifications />)} />
+        <Route path="stores" element={permitted('/stores', <Stores />)} />
+        <Route path="users" element={permitted('/users', <Users />)} />
+        <Route path="activity" element={permitted('/activity', <Activity />)} />
+        <Route path="settings" element={permitted('/settings', <Settings />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

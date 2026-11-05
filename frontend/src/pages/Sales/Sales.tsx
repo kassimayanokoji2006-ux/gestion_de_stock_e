@@ -6,6 +6,7 @@ import PageHeading from '../../components/common/PageHeading'
 import Modal from '../../components/common/Modal'
 import StatusBadge from '../../components/common/StatusBadge'
 import { useApp } from '../../contexts/useApp'
+import { ALL_STORES } from '../../data/demoData'
 import type { DemoRecord } from '../../types'
 import { formatMoney } from '../../utils/format'
 import './Sales.css'
@@ -32,9 +33,9 @@ function isCartItem(value: unknown): value is CartItem {
     typeof item.quantity === 'number'
 }
 
-function readSavedCart() {
+function readSavedCart(store: string) {
   try {
-    const savedCart = sessionStorage.getItem('stockmanager-demo-cart')
+    const savedCart = sessionStorage.getItem(`stockmanager-demo-cart:${encodeURIComponent(store)}`)
     if (!savedCart) return { items: [] as CartItem[], warning: '' }
     const parsed: unknown = JSON.parse(savedCart)
     if (!Array.isArray(parsed) || !parsed.every(isCartItem)) {
@@ -52,7 +53,7 @@ function readSavedCart() {
 export default function Sales() {
   const { resources, activeStore, cashSessionOpen, addRecord, updateRecord, notify } = useApp()
   const [query, setQuery] = useState('')
-  const [savedCart] = useState(readSavedCart)
+  const [savedCart] = useState(() => readSavedCart(activeStore))
   const [cart, setCart] = useState<CartItem[]>(savedCart.items)
   const [cartWarning, setCartWarning] = useState(savedCart.warning)
   const [customer, setCustomer] = useState('Haja R.')
@@ -63,11 +64,12 @@ export default function Sales() {
   const [submitting, setSubmitting] = useState(false)
   const checkoutLock = useRef(false)
   const storageWarningShown = useRef(false)
+  const cartStorageKey = `stockmanager-demo-cart:${encodeURIComponent(activeStore)}`
 
   function commitCart(nextCart: CartItem[]) {
     setCart(nextCart)
     try {
-      sessionStorage.setItem('stockmanager-demo-cart', JSON.stringify(nextCart))
+      sessionStorage.setItem(cartStorageKey, JSON.stringify(nextCart))
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Le navigateur n’a pas pu sauvegarder le panier temporaire.'
       setCartWarning(message)
@@ -89,7 +91,7 @@ export default function Sales() {
   const creditBalance = Number(selectedCustomer?.balance ?? 0)
   const creditLimit = Number(selectedCustomer?.creditLimit ?? 0)
   const creditBlocked = selectedCustomer?.status === 'En retard' || creditLimit <= creditBalance || total > creditLimit - creditBalance
-  const canCheckout = cart.length > 0 && !submitting && (saleType === 'Gros' || cashSessionOpen) &&
+  const canCheckout = Boolean(activeStore) && activeStore !== ALL_STORES && cart.length > 0 && !submitting && (saleType === 'Gros' || cashSessionOpen) &&
     (paymentMethod !== 'Crédit' || !creditBlocked)
 
   function addProduct(productId: string) {
@@ -138,6 +140,10 @@ export default function Sales() {
 
   function checkout() {
     if (checkoutLock.current || !canCheckout) return
+    if (activeStore === ALL_STORES) {
+      notify('Magasin requis', 'Sélectionnez un magasin précis avant de valider la vente.', 'error')
+      return
+    }
     if (paymentMethod === 'Crédit' && (!selectedCustomer || customer === 'Client comptoir' || creditBlocked)) {
       notify('Crédit indisponible', 'Choisissez un client admissible disposant d’un plafond suffisant.', 'error')
       return
@@ -149,7 +155,8 @@ export default function Sales() {
 
     checkoutLock.current = true
     setSubmitting(true)
-    const saleId = `FAC-DEMO-${String(resources.sales.length + 1).padStart(3, '0')}`
+    const storeCode = activeStore.replace(/[^A-Z0-9]/gi, '').slice(0, 3).toUpperCase()
+    const saleId = `FAC-DEMO-${storeCode}-${String(resources.sales.length + 1).padStart(3, '0')}`
     const sale: DemoRecord = {
       id: saleId,
       customer,
@@ -190,6 +197,7 @@ export default function Sales() {
       {!cashSessionOpen && saleType === 'Détail' && (
         <div className="cash-required-banner"><span>Une session de caisse doit être ouverte pour valider une vente au détail.</span><Link to="/cash">Ouvrir la caisse <ArrowRight /></Link></div>
       )}
+      {activeStore === ALL_STORES && <div className="cash-required-banner"><span>Choisissez un magasin précis pour créer une vente.</span></div>}
       {cartWarning && <div className="cart-storage-warning">Le panier temporaire n’a pas pu être conservé : {cartWarning}</div>}
       <div className="sales-workspace">
         <section className="sales-product-panel">

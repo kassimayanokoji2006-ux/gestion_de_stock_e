@@ -21,6 +21,17 @@
   margin: 0 auto;
 }
 
+.store-selection-note {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e8d9ad;
+  border-radius: 9px;
+  color: #725d2e;
+  background: #fffaf0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .route-loading {
   display: grid;
   min-height: 220px;

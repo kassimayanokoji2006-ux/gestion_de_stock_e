@@ -61,9 +61,9 @@ export const initialResources: Record<ResourceKey, DemoRecord[]> = {
     { id: 'ALT-011', title: 'Écart de stock à valider', detail: 'Clous 70 mm · Magasin Analakely', date: 'Hier, 14:05', status: 'Non lue' },
   ],
   users: [
-    { id: 'USR-001', name: 'Rado R.', email: 'rado@stockmanager.mg', profile: 'Propriétaire', stores: 'Tous les magasins', lastSeen: 'En ligne', status: 'Actif' },
-    { id: 'USR-002', name: 'Mialy N.', email: 'mialy@stockmanager.mg', profile: 'Magasinier', stores: 'Dépôt Ivato', lastSeen: 'Aujourd’hui', status: 'Actif' },
-    { id: 'USR-003', name: 'Hery T.', email: 'hery@stockmanager.mg', profile: 'Caissier', stores: 'Magasin Toamasina', lastSeen: 'Hier', status: 'Actif' },
+    { id: 'USR-001', name: 'Rado R.', email: 'rado@stockmanager.mg', accountType: 'Propriétaire', profile: '—', storeIds: '', stores: 'Tous les magasins', permissions: '*', lastSeen: 'En ligne', status: 'Actif' },
+    { id: 'USR-002', name: 'Mialy N.', email: 'mialy@stockmanager.mg', accountType: 'Utilisateur', profile: 'Magasinier', storeIds: 'MAG-02', stores: 'Dépôt Ivato', permissions: 'Réceptions et mouvements de stock,Achats et fournisseurs', lastSeen: 'Aujourd’hui', status: 'Actif' },
+    { id: 'USR-003', name: 'Hery T.', email: 'hery@stockmanager.mg', accountType: 'Utilisateur', profile: 'Caissier', storeIds: 'MAG-03', stores: 'Magasin Toamasina', permissions: 'Vendre,Ouvrir et clôturer sa caisse,Consulter clients et crédit', discountLimit: 5, lastSeen: 'Hier', status: 'Actif' },
   ],
   activity: [
     { id: 'ACT-881', actor: 'Rado R.', action: 'Mise à jour du prix', detail: 'Ciment Portland 50 kg · 37 000 → 38 500 Ar', date: 'Aujourd’hui, 09:32', status: 'Traçable' },
@@ -81,3 +81,86 @@ export const dashboardSales = [
   { day: 'Sam', sales: 4680000, purchases: 2920000 },
   { day: 'Dim', sales: 2150000, purchases: 1210000 },
 ]
+
+export const ALL_STORES = 'Tous les magasins'
+export const demoStoreNames = initialResources.stores.map((store) => String(store.name))
+
+const resourceKeys: ResourceKey[] = [
+  'products',
+  'stores',
+  'suppliers',
+  'customers',
+  'sales',
+  'purchases',
+  'stock',
+  'receivables',
+  'payments',
+  'expenses',
+  'notifications',
+  'users',
+  'activity',
+]
+
+const storeProfiles = [
+  { suffix: 'ANA', valueFactor: 1, stockOffsets: [0, 0, 0, 0, 0, 0] },
+  { suffix: 'IVA', valueFactor: 0.72, stockOffsets: [26, -4, 40, 5, 8, 10] },
+  { suffix: 'TOA', valueFactor: 0.88, stockOffsets: [-18, 3, -50, 0, 4, -21] },
+]
+
+export function createStoreResources(storeName: string, storeIndex: number): Record<ResourceKey, DemoRecord[]> {
+  const profileIndex = storeIndex % storeProfiles.length
+  const template = storeProfiles[profileIndex]
+  const cycle = Math.floor(storeIndex / storeProfiles.length)
+  const profile = {
+    ...template,
+    valueFactor: Math.max(0.55, template.valueFactor * (1 - cycle * 0.06)),
+    stockOffsets: template.stockOffsets.map((offset, index) => (
+      offset + (cycle > 0 ? ((storeIndex + 1) * (index + 3)) % 17 - 8 : 0)
+    )),
+  }
+  const suffix = storeIndex < storeProfiles.length ? profile.suffix : `MAG${storeIndex + 1}`
+  const scopedResources = {} as Record<ResourceKey, DemoRecord[]>
+
+  for (const key of resourceKeys) {
+    if (key === 'stores') {
+      scopedResources[key] = initialResources[key]
+      continue
+    }
+    if (key === 'users') {
+      scopedResources[key] = []
+      continue
+    }
+
+    scopedResources[key] = initialResources[key].map((record, index) => {
+      const scopedRecord: DemoRecord = {
+        ...record,
+        id: `${record.id}-${suffix}`,
+        store: storeName,
+      }
+
+      if (key === 'products') {
+        const stock = Math.max(0, Number(record.stock) + (profile.stockOffsets[index] ?? 0))
+        scopedRecord.stock = stock
+        scopedRecord.status = stock === 0 ? 'Rupture' : stock <= 12 ? 'Stock bas' : 'Actif'
+      } else {
+        for (const field of ['amount', 'total', 'balance', 'paid', 'price', 'purchaseCost', 'creditLimit', 'quantity']) {
+          if (typeof scopedRecord[field] === 'number') {
+            scopedRecord[field] = Math.round(Number(scopedRecord[field]) * profile.valueFactor)
+          }
+        }
+      }
+
+      return scopedRecord
+    })
+  }
+
+  return scopedResources
+}
+
+export const initialResourcesByStore = demoStoreNames.reduce<Record<string, Record<ResourceKey, DemoRecord[]>>>(
+  (resources, storeName, index) => {
+    resources[storeName] = createStoreResources(storeName, index)
+    return resources
+  },
+  {},
+)

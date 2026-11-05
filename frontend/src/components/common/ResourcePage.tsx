@@ -1,6 +1,7 @@
 import { Download, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useApp } from '../../contexts/useApp'
+import { ALL_STORES } from '../../data/demoData'
 import type { DemoRecord, ResourceConfig } from '../../types'
 import { downloadCsv, downloadXlsx } from '../../utils/spreadsheet'
 import Button from './Button'
@@ -12,19 +13,21 @@ type Props = {
   config: ResourceConfig
   pageClass?: string
   canAdd?: boolean
+  canEdit?: boolean
   filterRows?: (row: DemoRecord) => boolean
   selectedStatus?: string
   onStatusChange?: (status: string) => void
   extraActions?: ReactNode
 }
 
-export default function ResourcePage({ config, pageClass = '', canAdd = true, filterRows, selectedStatus, onStatusChange, extraActions }: Props) {
+export default function ResourcePage({ config, pageClass = '', canAdd = true, canEdit = true, filterRows, selectedStatus, onStatusChange, extraActions }: Props) {
   const { resources, addRecord, updateRecord, notify, activeStore } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<DemoRecord | null>(null)
   const rows = resources[config.key]
+  const canEditInScope = (Boolean(activeStore) && activeStore !== ALL_STORES) || config.key === 'stores'
 
   const statusOptions = useMemo(() => [
     'Tous les statuts',
@@ -59,6 +62,20 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, fi
       const value = String(formData.get(field.name) ?? '').trim()
       return [field.name, field.type === 'number' && value !== '' ? Number(value) : value]
     })) as Omit<DemoRecord, 'id'>
+    if (config.key === 'products') {
+      const code = String(record.code ?? '').toLocaleLowerCase('fr')
+      if (resources.products.some((item) => String(item.code).toLocaleLowerCase('fr') === code && item.id !== editingRecord?.id)) {
+        notify('Code produit déjà utilisé', 'Le code produit doit rester unique pour toute l’entreprise.', 'error')
+        return
+      }
+    }
+    if (config.key === 'stores') {
+      const name = String(record.name ?? '').trim().toLocaleLowerCase('fr')
+      if (resources.stores.some((store) => String(store.name).trim().toLocaleLowerCase('fr') === name && store.id !== editingRecord?.id)) {
+        notify('Nom de magasin déjà utilisé', 'Choisissez un nom distinct pour chaque magasin ou dépôt.', 'error')
+        return
+      }
+    }
     if (editingRecord) {
       updateRecord(config.key, { ...editingRecord, ...record, id: editingRecord.id, status: typeof record.status === 'string' ? record.status : editingRecord.status })
       notify('Modification de démonstration', 'Les changements restent dans cette session uniquement ; aucune API métier n’est connectée.', 'success')
@@ -77,6 +94,10 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, fi
   }
 
   function toggleActive(record: DemoRecord) {
+    if (config.key === 'stores' && record.status === 'Actif' && rows.filter((item) => item.status === 'Actif').length <= 1) {
+      notify('Dernier magasin actif', 'L’entreprise doit conserver au moins un magasin actif.', 'error')
+      return
+    }
     const status = record.status === 'Inactif' ? 'Actif' : 'Inactif'
     updateRecord(config.key, { ...record, status })
     notify(status === 'Inactif' ? 'Entrée désactivée en démo' : 'Entrée réactivée en démo', 'Aucune donnée n’a été supprimée ; cet état est uniquement local.', 'success')
@@ -95,16 +116,18 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, fi
         description={config.description}
         actions={
           <>
-            {extraActions}
+            {canEditInScope && extraActions}
             <Button variant="secondary" icon={<Download />} onClick={exportCsv}>Exporter CSV</Button>
             <Button variant="secondary" icon={<Download />} onClick={exportExcel}>Exporter Excel</Button>
-            {canAdd && <Button icon={<Plus />} onClick={() => openEditor()}>{config.addLabel}</Button>}
+            {canAdd && canEditInScope && <Button icon={<Plus />} onClick={() => openEditor()}>{config.addLabel}</Button>}
           </>
         }
       />
       <div className="demo-banner">
         <span className="demo-dot" />
-        Données de démonstration · opérations locales non envoyées au serveur
+        {activeStore === ALL_STORES
+          ? 'Vue consolidée des données de démonstration · sélectionnez un magasin pour modifier ses données.'
+          : `Données de démonstration · ${activeStore} · opérations locales non envoyées au serveur`}
       </div>
       <div className="resource-toolbar">
         <label className="search-field">
@@ -125,8 +148,8 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, fi
       <DataTable
         columns={config.columns}
         rows={filteredRows}
-        onEdit={config.editable === false ? undefined : openEditor}
-        onArchive={config.deactivatable ? toggleActive : undefined}
+        onEdit={config.editable === false || !canEditInScope || !canEdit ? undefined : openEditor}
+        onArchive={config.deactivatable && canEditInScope && canEdit ? toggleActive : undefined}
       />
       {isModalOpen && (
         <Modal title={editingRecord ? `Modifier ${config.title.toLocaleLowerCase('fr')}` : config.addLabel} description="Formulaire de démonstration — les données restent dans cette session." onClose={() => {

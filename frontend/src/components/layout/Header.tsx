@@ -2,14 +2,20 @@ import { Bell, ChevronDown, Menu, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../../contexts/useApp'
+import { ALL_STORES } from '../../data/demoData'
 import Button from '../common/Button'
 import './Header.css'
 
 export default function Header() {
-  const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut } = useApp()
+  const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut, currentAccount, isOwner, switchDemoAccount } = useApp()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const unread = resources.notifications.filter((item) => item.status === 'Non lue')
+  const assignedStoreIds = String(currentAccount.storeIds ?? '').split(',').filter(Boolean)
+  const availableStores = resources.stores.filter((store) => (
+    store.status === 'Actif' && (isOwner || assignedStoreIds.includes(store.id))
+  ))
+  const initials = String(currentAccount.name ?? 'U').split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()
 
   function markAllRead() {
     resources.notifications.filter((item) => item.status === 'Non lue').forEach((item) => {
@@ -32,10 +38,9 @@ export default function Header() {
             setActiveStore(event.target.value)
             notify('Magasin sélectionné', `Contexte de démonstration : ${event.target.value}.`, 'info')
           }}>
-            <option>Magasin Analakely</option>
-            <option>Dépôt Ivato</option>
-            <option>Magasin Toamasina</option>
-            <option>Tous les magasins</option>
+            {!activeStore && <option value="" disabled>Choisir un magasin</option>}
+            {availableStores.map((store) => <option key={store.id}>{String(store.name)}</option>)}
+            {isOwner && <option>{ALL_STORES}</option>}
           </select>
           <ChevronDown aria-hidden="true" />
         </label>
@@ -69,15 +74,27 @@ export default function Header() {
             setProfileOpen((open) => !open)
             setNotificationsOpen(false)
           }}>
-            <span className="avatar">RR</span>
-            <span className="profile-copy"><strong>Rado R.</strong><small>Propriétaire</small></span>
+            <span className="avatar">{initials}</span>
+            <span className="profile-copy"><strong>{String(currentAccount.name)}</strong><small>{String(currentAccount.accountType)}</small></span>
             <ChevronDown />
           </button>
           {profileOpen && (
             <div className="header-popover profile-popover">
-              <strong>Compte de démonstration</strong>
-              <span>Aucune authentification serveur connectée</span>
-              <Link to="/settings" onClick={() => setProfileOpen(false)}>Paramètres du compte</Link>
+              <strong>Aperçu des comptes de démonstration</strong>
+              <label className="account-demo-switch">
+                <span>Compte actif</span>
+                <select value={String(currentAccount.id)} onChange={(event) => {
+                  switchDemoAccount(event.target.value)
+                  const account = resources.users.find((item) => item.id === event.target.value)
+                  notify('Compte de démonstration', `Aperçu de ${String(account?.name ?? 'cet utilisateur')}. Aucun contrôle d’accès serveur n’est appliqué.`, 'info')
+                  setProfileOpen(false)
+                }}>
+                  {resources.users.filter((item) => item.status === 'Actif').map((item) => (
+                    <option key={item.id} value={item.id}>{String(item.name)} · {String(item.accountType)}</option>
+                  ))}
+                </select>
+              </label>
+              {isOwner && <Link to="/settings" onClick={() => setProfileOpen(false)}>Paramètres de l’entreprise</Link>}
               <Button variant="ghost" size="small" onClick={() => {
                 signOut()
                 setProfileOpen(false)

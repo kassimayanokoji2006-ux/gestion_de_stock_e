@@ -15,37 +15,47 @@ import {
 } from 'recharts'
 import Button from '../../components/common/Button'
 import PageHeading from '../../components/common/PageHeading'
-import { dashboardSales } from '../../data/demoData'
+import { ALL_STORES, dashboardSales, initialResources } from '../../data/demoData'
 import { useApp } from '../../contexts/useApp'
 import { formatMoney } from '../../utils/format'
 import { downloadCsv, downloadXlsx } from '../../utils/spreadsheet'
 import './Reports.css'
 
-const stockDistribution = [
-  { name: 'Matériaux', value: 42 },
-  { name: 'Quincaillerie', value: 28 },
-  { name: 'Peinture', value: 19 },
-  { name: 'Autres', value: 11 },
-]
-
 const colors = ['#052659', '#5483b3', '#7da0c4', '#c1e8ff']
 
 export default function Reports() {
-  const { resources, notify } = useApp()
+  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify } = useApp()
   const [period, setPeriod] = useState('Cette semaine')
-  const [store, setStore] = useState('Tous les magasins')
+  const assignedStoreIds = String(currentAccount.storeIds ?? '').split(',').filter(Boolean)
+  const allowedStores = resources.stores.filter((store) => (
+    store.status === 'Actif' && (isOwner || assignedStoreIds.includes(store.id))
+  ))
   const rawData = period === 'Cette semaine'
     ? dashboardSales
     : dashboardSales.map((point, index) => ({ ...point, sales: Math.round(point.sales * (0.7 + index * 0.055)) }))
-  const storeShare = store === 'Magasin Analakely' ? 0.48 : store === 'Dépôt Ivato' ? 0.31 : store === 'Magasin Toamasina' ? 0.21 : 1
-  const data = rawData.map((item) => ({ ...item, sales: Math.round(item.sales * storeShare), purchases: Math.round(item.purchases * storeShare) }))
-  const totalSales = useMemo(() => resources.sales
-    .filter((item) => store === 'Tous les magasins' || item.store === store)
-    .reduce((sum, item) => sum + Number(item.total), 0), [resources.sales, store])
+  const totalSales = useMemo(() => resources.sales.reduce((sum, item) => sum + Number(item.total), 0), [resources.sales])
+  const totalPurchases = resources.purchases.reduce((sum, item) => sum + Number(item.amount), 0)
+  const salesScale = totalSales / initialResources.sales.reduce((sum, item) => sum + Number(item.total), 0)
+  const purchaseScale = totalPurchases / initialResources.purchases.reduce((sum, item) => sum + Number(item.amount), 0)
+  const data = rawData.map((item) => ({
+    ...item,
+    sales: Math.round(item.sales * salesScale),
+    purchases: Math.round(item.purchases * purchaseScale),
+  }))
+  const categoryTotals = resources.products.reduce<Record<string, number>>((totals, product) => {
+    const category = String(product.category ?? 'Autres')
+    totals[category] = (totals[category] ?? 0) + Number(product.stock)
+    return totals
+  }, {})
+  const stockTotal = Object.values(categoryTotals).reduce((sum, quantity) => sum + quantity, 0)
+  const stockDistribution = Object.entries(categoryTotals).map(([name, quantity]) => ({
+    name,
+    value: stockTotal > 0 ? Math.round((quantity / stockTotal) * 100) : 0,
+  }))
 
   function exportReport() {
     const reportRows = [
-      ['Magasin', store],
+      ['Magasin', activeStore],
       ['Période', period],
       ['Ventes de démonstration', String(totalSales)],
       ['Créances de démonstration', String(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))],
@@ -56,7 +66,7 @@ export default function Reports() {
 
   function exportExcel() {
     const reportRows = [
-      ['Magasin', store],
+      ['Magasin', activeStore],
       ['Période', period],
       ['Ventes de démonstration', String(totalSales)],
       ['Créances de démonstration', String(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))],
@@ -71,7 +81,7 @@ export default function Reports() {
       <div className="report-demo-banner"><span className="demo-dot" /> Données d’exemple — chiffres indicatifs, non issus du serveur.</div>
       <div className="report-filters">
         <label><span>Période</span><select value={period} onChange={(event) => setPeriod(event.target.value)}><option>Cette semaine</option><option>30 derniers jours</option></select></label>
-        <label><span>Magasin</span><select value={store} onChange={(event) => setStore(event.target.value)}><option>Tous les magasins</option><option>Magasin Analakely</option><option>Dépôt Ivato</option><option>Magasin Toamasina</option></select></label>
+        <label><span>Magasin</span><select value={activeStore} onChange={(event) => setActiveStore(event.target.value)}>{!activeStore && <option value="" disabled>Choisir un magasin</option>}{allowedStores.map((store) => <option key={store.id}>{String(store.name)}</option>)}{isOwner && <option>{ALL_STORES}</option>}</select></label>
       </div>
       <section className="report-summary">
         <article><span>Ventes (exemple)</span><strong>{formatMoney(totalSales)}</strong><small>Factures présentes dans la démo</small></article>
@@ -102,7 +112,7 @@ export default function Reports() {
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={stockDistribution} dataKey="value" nameKey="name" innerRadius={48} outerRadius={72} paddingAngle={3}>
-                  {stockDistribution.map((item, index) => <Cell key={item.name} fill={colors[index]} />)}
+                  {stockDistribution.map((item, index) => <Cell key={item.name} fill={colors[index % colors.length]} />)}
                 </Pie>
                 <Tooltip formatter={(value) => [`${value}%`, 'Part']} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 9 }} />
