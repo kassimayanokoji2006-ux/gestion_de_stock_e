@@ -18,6 +18,9 @@ export type CashMovement = {
 
 export type AppContextValue = {
   resources: Record<ResourceKey, DemoRecord[]>
+  companyResources: Record<ResourceKey, DemoRecord[]>
+  openCashSessionCount: number
+  openCashStores: string[]
   activeStore: string
   setActiveStore: (store: string) => void
   currentAccount: DemoRecord

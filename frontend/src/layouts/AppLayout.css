@@ -14,6 +14,9 @@
 .app-content {
   min-width: 0;
   padding: 34px 36px 48px;
+  background:
+    radial-gradient(ellipse at 95% 0, rgba(193, 232, 255, 0.14), transparent 32rem),
+    transparent;
 }
 
 .content-container {
@@ -38,6 +41,20 @@
   place-items: center;
   color: #78879a;
   font-size: 13px;
+}
+
+.route-loading::before {
+  width: 22px;
+  height: 22px;
+  border: 2px solid #dce8f3;
+  border-top-color: var(--color-blue);
+  border-radius: 50%;
+  animation: route-spin 700ms linear infinite;
+  content: "";
+}
+
+@keyframes route-spin {
+  to { transform: rotate(360deg); }
 }
 
 @media (max-width: 980px) {

@@ -8,7 +8,7 @@
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+  transition: background var(--transition-ui), border-color var(--transition-ui), color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
 }
 
 .button:hover:not(:disabled) {
@@ -31,13 +31,13 @@
 
 .button--primary {
   color: #fff;
-  background: #245c98;
-  box-shadow: 0 2px 4px rgba(27, 74, 124, 0.15);
+  background: var(--color-navy);
+  box-shadow: 0 3px 8px rgba(5, 38, 89, 0.16);
 }
 
 .button--primary:hover:not(:disabled) {
-  background: #194879;
-  box-shadow: 0 5px 12px rgba(27, 74, 124, 0.18);
+  background: #07346f;
+  box-shadow: 0 7px 16px rgba(5, 38, 89, 0.2);
 }
 
 .button--secondary {
@@ -72,6 +72,10 @@
 }
 
 .button:focus-visible {
-  outline: 3px solid rgba(55, 107, 165, 0.3);
+  outline: 3px solid rgba(84, 131, 179, 0.3);
   outline-offset: 2px;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
 }

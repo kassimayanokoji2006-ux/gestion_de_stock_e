@@ -26,12 +26,14 @@ import {
   YAxis,
 } from 'recharts'
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useState, type ChangeEvent } from 'react'
 import PageHeading from '../../components/common/PageHeading'
 import StatCard from '../../components/common/StatCard'
 import StatusBadge from '../../components/common/StatusBadge'
 import Button from '../../components/common/Button'
-import { dashboardSales, initialResources } from '../../data/demoData'
+import Modal from '../../components/common/Modal'
+import { ALL_STORES, dashboardSales, initialResources } from '../../data/demoData'
+import type { DemoRecord } from '../../types'
 import { useApp } from '../../contexts/useApp'
 import { formatMoney } from '../../utils/format'
 import './Dashboard.css'
@@ -45,25 +47,47 @@ const topProducts = [
   { name: 'Tuyau PVC 100 mm', count: 18 },
 ]
 
+type DashboardDetail = 'sales' | 'stock' | 'receivables' | 'cash'
+
 export default function Dashboard() {
-  const { resources, activeStore, currentAccount, cashSessionOpen, notify } = useApp()
+  const { resources, companyResources, activeStore, currentAccount, isOwner, cashSessionOpen, openCashSessionCount, openCashStores, notify } = useApp()
   const [period, setPeriod] = useState('7 derniers jours')
-  const sales = resources.sales
+  const [selectedDashboardStore, setSelectedDashboardStore] = useState(ALL_STORES)
+  const [detail, setDetail] = useState<DashboardDetail | null>(null)
+  const dashboardStore = isOwner ? selectedDashboardStore : activeStore
+  const dashboardScope = isOwner && dashboardStore === ALL_STORES
+    ? 'toute votre entreprise'
+    : dashboardStore || 'votre compte'
+  const scopeRecords = (records: DemoRecord[]) => !isOwner || dashboardStore === ALL_STORES
+    ? records
+    : records.filter((record) => record.store === dashboardStore)
+  const dashboardStores = isOwner ? companyResources.stores : resources.stores
+  const sales = scopeRecords(isOwner ? companyResources.sales : resources.sales)
+  const purchases = scopeRecords(isOwner ? companyResources.purchases : resources.purchases)
+  const products = scopeRecords(isOwner ? companyResources.products : resources.products)
+  const receivables = scopeRecords(isOwner ? companyResources.receivables : resources.receivables)
   const salesTotal = sales.reduce((sum, sale) => sum + Number(sale.total), 0)
-  const purchaseTotal = resources.purchases.reduce((sum, purchase) => sum + Number(purchase.amount), 0)
-  const inventoryTotal = resources.products.reduce((sum, product) => sum + Number(product.stock), 0)
-  const receivablesTotal = resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0)
+  const purchaseTotal = purchases.reduce((sum, purchase) => sum + Number(purchase.amount), 0)
+  const inventoryTotal = products.reduce((sum, product) => sum + Number(product.stock), 0)
+  const receivablesTotal = receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0)
   const salesScale = salesTotal / initialResources.sales.reduce((sum, sale) => sum + Number(sale.total), 0)
   const purchaseScale = purchaseTotal / initialResources.purchases.reduce((sum, purchase) => sum + Number(purchase.amount), 0)
-  const lowStock = resources.products.filter((product) => product.status === 'Stock bas' || product.status === 'Rupture')
-  const salesByStore = resources.stores.map((store, index) => ({
-    name: String(store.name),
-    amount: sales.filter((sale) => sale.store === store.name).reduce((sum, sale) => sum + Number(sale.total), 0),
-    color: storeColors[index % storeColors.length],
-  }))
-  const storeSales = activeStore === 'Tous les magasins'
+  const lowStock = products.filter((product) => product.status === 'Stock bas' || product.status === 'Rupture')
+  const stockDetailProducts = [...products].sort((first, second) => {
+    const firstPriority = first.status === 'Rupture' ? 0 : first.status === 'Stock bas' ? 1 : 2
+    const secondPriority = second.status === 'Rupture' ? 0 : second.status === 'Stock bas' ? 1 : 2
+    return firstPriority - secondPriority
+  })
+  const salesByStore = dashboardStores
+    .filter((store) => dashboardStore === ALL_STORES || store.name === dashboardStore)
+    .map((store, index) => ({
+      name: String(store.name),
+      amount: sales.filter((sale) => sale.store === store.name).reduce((sum, sale) => sum + Number(sale.total), 0),
+      color: storeColors[index % storeColors.length],
+    }))
+  const storeSales = isOwner || dashboardStore === ALL_STORES
     ? salesByStore
-    : salesByStore.filter((store) => store.name === activeStore).map((store) => ({ ...store, amount: salesTotal }))
+    : salesByStore.map((store) => ({ ...store, amount: salesTotal }))
   const storeSalesTotal = storeSales.reduce((sum, store) => sum + store.amount, 0)
   const storeSalesShares = storeSales.map((store) => ({
     ...store,
@@ -77,22 +101,100 @@ export default function Dashboard() {
       purchases: Math.round(item.purchases * purchaseScale * periodFactor),
     }
   })
+  const activeStoreCount = dashboardStores.filter((store) => store.status === 'Actif').length
+  const selectedStoreCashOpen = openCashStores.includes(dashboardStore)
+  const dashboardOpenCashCount = isOwner && dashboardStore !== ALL_STORES
+    ? Number(selectedStoreCashOpen)
+    : openCashSessionCount
+  const dueReceivables = receivables.filter((record) => Number(record.amount) > Number(record.paid))
+  const detailTitle: Record<DashboardDetail, string> = {
+    sales: 'Détail des ventes',
+    stock: 'Alertes de stock',
+    receivables: 'Créances à recevoir',
+    cash: 'État des caisses',
+  }
+  const detailRoute: Record<DashboardDetail, string> = {
+    sales: '/sales',
+    stock: '/stock',
+    receivables: '/receivables',
+    cash: '/cash',
+  }
+  const cashStores = dashboardStores.filter((store) => (
+    dashboardStore === ALL_STORES || store.name === dashboardStore
+  ))
+  const cashDetailStores = isOwner
+    ? cashStores
+    : cashStores.filter((store) => store.name === activeStore)
+
+  function selectDashboardStore(event: ChangeEvent<HTMLSelectElement>) {
+    setSelectedDashboardStore(event.target.value)
+  }
 
   return (
     <div className="dashboard-page">
       <PageHeading
         eyebrow="Mardi 4 novembre 2026"
         title={`Bonjour ${String(currentAccount.name)} 👋`}
-        description={`Voici un aperçu de l’activité de ${activeStore === 'Tous les magasins' ? 'votre entreprise' : activeStore || 'votre compte'}.`}
-        actions={<Button icon={<Plus />} onClick={() => notify('Nouvelle opération', 'Choisissez un module dans la navigation pour lancer une opération de démonstration.', 'info')}>Nouvelle opération</Button>}
+        description={`Voici un aperçu de l’activité de ${dashboardScope}.`}
+        actions={<>
+          {isOwner && <label className="dashboard-store-filter"><span>Vue du tableau de bord</span><select value={selectedDashboardStore} onChange={selectDashboardStore}><option value={ALL_STORES}>Tous les magasins</option>{dashboardStores.filter((store) => store.status === 'Actif').map((store) => <option key={store.id} value={String(store.name)}>{String(store.name)}</option>)}</select></label>}
+          <Button icon={<Plus />} onClick={() => notify('Nouvelle opération', 'Choisissez un module dans la navigation pour lancer une opération de démonstration.', 'info')}>Nouvelle opération</Button>
+        </>}
       />
       <div className="dashboard-demo-note"><span className="demo-dot" /> Données de démonstration — ces chiffres ne proviennent pas du serveur métier.</div>
       <section className="stats-grid" aria-label="Indicateurs clés">
-        <StatCard label="Ventes enregistrées" value={formatMoney(salesTotal)} detail={`${sales.length} facture(s) dans ${activeStore}`} icon={CircleDollarSign} tone="blue" />
-        <StatCard label="Articles en stock" value={new Intl.NumberFormat('fr-FR').format(inventoryTotal)} detail={`dans ${activeStore}`} icon={Boxes} tone="sky" />
-        <StatCard label="Créances à recevoir" value={formatMoney(receivablesTotal)} detail={`${resources.receivables.length} facture(s) de crédit`} icon={CreditCard} tone="amber" />
-        <StatCard label="État de la caisse" value={cashSessionOpen ? 'Ouverte' : 'Fermée'} detail={cashSessionOpen ? 'Session de ce magasin' : 'Aucune session ouverte'} icon={Wallet} tone={cashSessionOpen ? 'green' : 'blue'} />
+        <StatCard label="Ventes enregistrées" value={formatMoney(salesTotal)} detail={`${sales.length} facture(s) · ${dashboardScope}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
+        <StatCard label="Articles en stock" value={new Intl.NumberFormat('fr-FR').format(inventoryTotal)} detail={`dans ${dashboardScope}`} icon={Boxes} tone="sky" onClick={() => setDetail('stock')} />
+        <StatCard label="Créances à recevoir" value={formatMoney(receivablesTotal)} detail={`${dueReceivables.length} facture(s) en cours`} icon={CreditCard} tone="amber" onClick={() => setDetail('receivables')} />
+        <StatCard label={isOwner && dashboardStore === ALL_STORES ? 'Caisses ouvertes' : 'État de la caisse'} value={isOwner && dashboardStore === ALL_STORES ? String(dashboardOpenCashCount) : (isOwner ? selectedStoreCashOpen : cashSessionOpen) ? 'Ouverte' : 'Fermée'} detail={isOwner && dashboardStore === ALL_STORES ? `sur ${activeStoreCount} magasins actifs` : (isOwner ? selectedStoreCashOpen : cashSessionOpen) ? `Session de ${dashboardStore}` : 'Aucune session ouverte'} icon={Wallet} tone={dashboardOpenCashCount > 0 ? 'green' : 'blue'} onClick={() => setDetail('cash')} />
       </section>
+
+      {detail && <Modal title={detailTitle[detail]} description={`Informations pour ${dashboardScope}. Ces données sont des exemples de démonstration.`} onClose={() => setDetail(null)} wide>
+        {detail === 'sales' && <div className="dashboard-detail">
+          <div className="dashboard-detail-summary"><span>{sales.length} facture(s)</span><strong>{formatMoney(salesTotal)}</strong></div>
+          {sales.length === 0 ? <p className="dashboard-detail-empty">Aucune vente enregistrée pour cette vue.</p> : <div className="dashboard-detail-list">
+            {sales.slice(0, 10).map((sale) => <div className="dashboard-detail-row" key={sale.id}>
+              <span><strong>{String(sale.id)}</strong><small>{String(sale.date)} · {String(sale.customer)}{isOwner && dashboardStore === ALL_STORES ? ` · ${String(sale.store)}` : ''}</small></span>
+              <span className="dashboard-detail-value">{formatMoney(Number(sale.total))}<StatusBadge status={String(sale.status)} /></span>
+            </div>)}
+          </div>}
+        </div>}
+        {detail === 'stock' && <div className="dashboard-detail">
+          <div className="dashboard-detail-summary"><span>{products.length} référence(s) suivie(s) · {lowStock.length} alerte(s)</span><strong>{new Intl.NumberFormat('fr-FR').format(inventoryTotal)} article(s)</strong></div>
+          {products.length === 0 ? <p className="dashboard-detail-empty">Aucun produit enregistré pour cette vue.</p> : <div className="dashboard-detail-list">
+            {stockDetailProducts.slice(0, 12).map((product) => <div className="dashboard-detail-row" key={product.id}>
+              <span><strong>{String(product.name)}</strong><small>{String(product.category)} · {isOwner && dashboardStore === ALL_STORES ? `${String(product.store)} · ` : ''}{Number(product.stock)} {String(product.unit)} disponible(s)</small></span>
+              <StatusBadge status={String(product.status)} />
+            </div>)}
+          </div>}
+        </div>}
+        {detail === 'receivables' && <div className="dashboard-detail">
+          <div className="dashboard-detail-summary"><span>{dueReceivables.length} créance(s) non réglée(s)</span><strong>{formatMoney(receivablesTotal)}</strong></div>
+          {dueReceivables.length === 0 ? <p className="dashboard-detail-empty">Aucune créance à recevoir pour cette vue.</p> : <div className="dashboard-detail-list">
+            {dueReceivables.slice(0, 12).map((receivable) => <div className="dashboard-detail-row" key={receivable.id}>
+              <span><strong>{String(receivable.customer)}</strong><small>{String(receivable.id)} · Échéance : {String(receivable.dueDate)}</small></span>
+              <span className="dashboard-detail-value">{formatMoney(Number(receivable.amount) - Number(receivable.paid))}<StatusBadge status={String(receivable.status)} /></span>
+            </div>)}
+          </div>}
+        </div>}
+        {detail === 'cash' && <div className="dashboard-detail">
+          <div className="dashboard-detail-summary"><span>{dashboardStore === ALL_STORES ? `${activeStoreCount} magasin(s) actif(s)` : dashboardScope}</span><strong>{dashboardStore === ALL_STORES ? `${dashboardOpenCashCount} ouverte(s)` : selectedStoreCashOpen || (!isOwner && cashSessionOpen) ? 'Ouverte' : 'Fermée'}</strong></div>
+          <div className="dashboard-detail-list">
+            {cashDetailStores.map((store) => {
+              const isOpen = isOwner ? openCashStores.includes(String(store.name)) : cashSessionOpen
+              return <div className="dashboard-detail-row" key={store.id}>
+                <span><strong>{String(store.name)}</strong><small>{String(store.location ?? '')}{store.manager ? ` · Responsable : ${String(store.manager)}` : ''}</small></span>
+                <StatusBadge status={isOpen ? 'Ouverte' : 'Fermée'} />
+              </div>
+            })}
+            {cashDetailStores.length === 0 && <p className="dashboard-detail-empty">Aucun magasin disponible pour cette vue.</p>}
+          </div>
+        </div>}
+        <div className="dashboard-detail-actions">
+          <Button variant="secondary" type="button" onClick={() => setDetail(null)}>Fermer</Button>
+          <Link className="button button--primary button--medium" to={detailRoute[detail]} onClick={() => setDetail(null)}>Ouvrir le module</Link>
+        </div>
+      </Modal>}
 
       <section className="dashboard-grid">
         <article className="panel sales-chart-panel">
@@ -147,12 +249,13 @@ export default function Dashboard() {
         </article>
 
         <article className="panel recent-sales-panel">
-          <div className="panel-heading"><div><h2>Ventes récentes</h2><p>Les dernières opérations enregistrées</p></div><Link to="/sales">Voir les ventes <ArrowRight /></Link></div>
+          <div className="panel-heading"><div><h2>Ventes récentes</h2><p>{isOwner ? 'Dernières opérations · tous magasins' : 'Les dernières opérations enregistrées'}</p></div><Link to="/sales">Voir les ventes <ArrowRight /></Link></div>
           <div className="recent-sales-table">
-            <div className="mini-table-head"><span>FACTURE</span><span>CLIENT</span><span>MONTANT</span><span>STATUT</span></div>
+            <div className={`mini-table-head ${isOwner ? 'mini-table-head--admin' : ''}`}><span>FACTURE</span>{isOwner && <span>MAGASIN</span>}<span>CLIENT</span><span>MONTANT</span><span>STATUT</span></div>
             {sales.slice(0, 4).map((sale) => (
-              <div className="mini-table-row" key={sale.id}>
+              <div className={`mini-table-row ${isOwner ? 'mini-table-row--admin' : ''}`} key={sale.id}>
                 <strong>{String(sale.id)}</strong>
+                {isOwner && <span>{String(sale.store)}</span>}
                 <span>{String(sale.customer)}</span>
                 <b>{formatMoney(Number(sale.total))}</b>
                 <StatusBadge status={String(sale.status)} />
@@ -167,7 +270,7 @@ export default function Dashboard() {
             {lowStock.map((product) => (
               <div className="stock-alert-item" key={product.id}>
                 <span className={`stock-alert-icon ${product.status === 'Rupture' ? 'stock-alert-icon--empty' : ''}`}><Package /></span>
-                <span className="stock-alert-copy"><strong>{String(product.name)}</strong><small>{String(product.category)}</small></span>
+                <span className="stock-alert-copy"><strong>{String(product.name)}</strong><small>{isOwner ? `${String(product.store)} · ` : ''}{String(product.category)}</small></span>
                 <span className="stock-alert-amount">{Number(product.stock)} {String(product.unit)}</span>
                 <StatusBadge status={String(product.status)} />
               </div>

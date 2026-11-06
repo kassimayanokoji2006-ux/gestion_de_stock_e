@@ -7,18 +7,24 @@ type Props = {
   trend?: string
   tone?: 'blue' | 'sky' | 'green' | 'amber'
   icon: LucideIcon
+  onClick?: () => void
 }
 
-export default function StatCard({ label, value, detail, trend, tone = 'blue', icon: Icon }: Props) {
-  return (
-    <article className="stat-card">
-      <div className={`stat-icon stat-icon--${tone}`}><Icon aria-hidden="true" /></div>
-      <span className="stat-label">{label}</span>
-      <strong className="stat-value">{value}</strong>
-      <div className="stat-foot">
-        {trend && <span className={`stat-trend ${trend.startsWith('-') ? 'stat-trend--down' : ''}`}>{trend}</span>}
-        <span>{detail}</span>
-      </div>
-    </article>
-  )
+export default function StatCard({ label, value, detail, trend, tone = 'blue', icon: Icon, onClick }: Props) {
+  const content = <>
+    <span className={`stat-icon stat-icon--${tone}`}><Icon aria-hidden="true" /></span>
+    <span className="stat-label">{label}</span>
+    <strong className="stat-value">{value}</strong>
+    <span className="stat-foot">
+      {trend && <span className={`stat-trend ${trend.startsWith('-') ? 'stat-trend--down' : ''}`}>{trend}</span>}
+      <span>{detail}</span>
+    </span>
+    {onClick && <span className="stat-card-hint">Voir le détail <span aria-hidden="true">→</span></span>}
+  </>
+
+  if (onClick) {
+    return <button type="button" className="stat-card stat-card--interactive" aria-label={`${label}: ${value}. Afficher les détails.`} onClick={onClick}>{content}</button>
+  }
+
+  return <article className="stat-card">{content}</article>
 }

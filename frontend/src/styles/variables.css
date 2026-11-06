@@ -1,21 +1,21 @@
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
-  color: #17283e;
-  background: #f5f7fb;
+  color: #021024;
+  background: #f5f8fc;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  --color-night: #11243b;
-  --color-navy: #163252;
-  --color-blue: #376ba5;
-  --color-blue-soft: #7599bd;
-  --color-sky: #c8e5fa;
-  --color-ink: #25384f;
-  --color-muted: #6d7d91;
-  --color-border: #e3e9f0;
+  --color-night: #021024;
+  --color-navy: #052659;
+  --color-blue: #5483b3;
+  --color-blue-soft: #7da0c4;
+  --color-sky: #c1e8ff;
+  --color-ink: #243a55;
+  --color-muted: #687b91;
+  --color-border: #e1e9f2;
   --color-surface: #ffffff;
-  --color-canvas: #f5f7fb;
+  --color-canvas: #f5f8fc;
   --color-success: #218263;
   --color-success-bg: #e9f6f0;
   --color-warning: #9c691b;
@@ -27,6 +27,8 @@
   --radius-sm: 9px;
   --radius-md: 14px;
   --radius-lg: 18px;
-  --shadow-card: 0 2px 6px rgba(17, 36, 59, 0.025), 0 10px 28px rgba(17, 36, 59, 0.035);
-  --shadow-float: 0 18px 48px rgba(17, 36, 59, 0.16);
+  --shadow-card: 0 2px 6px rgba(2, 16, 36, 0.025), 0 12px 30px rgba(5, 38, 89, 0.045);
+  --shadow-float: 0 20px 55px rgba(2, 16, 36, 0.18);
+  --shadow-card-hover: 0 8px 18px rgba(5, 38, 89, 0.06), 0 22px 44px rgba(5, 38, 89, 0.07);
+  --transition-ui: 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }

@@ -58,6 +58,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return scopedResources
   }, [activeStore, resourcesByStore, storeRecords, users])
 
+  const companyResources = useMemo(() => {
+    const allResources = {} as Record<ResourceKey, DemoRecord[]>
+    for (const key of resourceKeys) {
+      if (key === 'stores') {
+        allResources[key] = storeRecords
+      } else if (key === 'users') {
+        allResources[key] = users
+      } else {
+        allResources[key] = Object.values(resourcesByStore).flatMap((storeResources) => storeResources[key])
+      }
+    }
+    return allResources
+  }, [resourcesByStore, storeRecords, users])
+  const openCashStores = Object.entries(cashSessions)
+    .filter(([store, session]) => session.open && storeRecords.some((record) => record.name === store && record.status === 'Actif'))
+    .map(([store]) => store)
+  const openCashSessionCount = openCashStores.length
+
   const currentAccount = users.find((user) => user.id === currentAccountId && user.status === 'Actif') ?? users[0]
   const isOwner = currentAccount.accountType === 'Propriétaire'
   const accountStoreIds = useMemo(() => new Set(String(currentAccount.storeIds ?? '').split(',').filter(Boolean)), [currentAccount.storeIds])
@@ -307,6 +325,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextValue>(() => ({
     resources,
+    companyResources,
+    openCashSessionCount,
+    openCashStores,
     activeStore,
     setActiveStore: selectActiveStore,
     currentAccount,
@@ -332,6 +353,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     addCashMovement,
   }), [
     resources,
+    companyResources,
+    openCashSessionCount,
+    openCashStores,
     activeStore,
     selectActiveStore,
     currentAccount,

@@ -139,12 +139,13 @@
   color: #c1cede;
   font-size: 12px;
   font-weight: 500;
-  transition: background 130ms ease, color 130ms ease;
+  transition: background var(--transition-ui), color var(--transition-ui), transform var(--transition-ui);
 }
 
 .nav-link:hover {
   color: #fff;
   background: rgba(255, 255, 255, 0.08);
+  transform: translateX(2px);
 }
 
 .nav-link--active,

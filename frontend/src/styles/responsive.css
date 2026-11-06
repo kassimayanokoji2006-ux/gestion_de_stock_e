@@ -6,6 +6,29 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 980px) {
+  .app-content {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-content {
+    padding-right: 15px;
+    padding-left: 15px;
+  }
+
+  .page-title {
+    font-size: clamp(23px, 7vw, 29px);
+  }
+
+  .stats-grid {
+    gap: 10px;
   }
 }
 

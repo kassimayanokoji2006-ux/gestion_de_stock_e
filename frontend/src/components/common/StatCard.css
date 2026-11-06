@@ -1,11 +1,31 @@
 .stat-card {
   position: relative;
   min-width: 0;
+  width: 100%;
   padding: 19px 19px 17px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+  transition: border-color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
+}
+
+.stat-card--interactive {
+  display: block;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.stat-card--interactive:focus-visible {
+  outline: 3px solid rgba(84, 131, 179, 0.34);
+  outline-offset: 3px;
+}
+
+.stat-card:hover {
+  border-color: #d2e0ee;
+  box-shadow: var(--shadow-card-hover);
 }
 
 .stat-icon {
@@ -15,6 +35,11 @@
   float: right;
   place-items: center;
   border-radius: 10px;
+  transition: transform var(--transition-ui);
+}
+
+.stat-card:hover .stat-icon {
+  transform: rotate(-5deg) scale(1.05);
 }
 
 .stat-icon svg {
@@ -51,6 +76,34 @@
   margin-top: 11px;
   color: #8b97a7;
   font-size: 11px;
+}
+
+.stat-foot > span:last-child {
+  min-width: 0;
+}
+
+.stat-card-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 12px;
+  color: var(--color-blue);
+  font-size: 10px;
+  font-weight: 650;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity var(--transition-ui), transform var(--transition-ui);
+}
+
+.stat-card-hint span {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.stat-card--interactive:hover .stat-card-hint,
+.stat-card--interactive:focus-visible .stat-card-hint {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .stat-trend {

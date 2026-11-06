@@ -1,5 +1,8 @@
 body {
-  background: var(--color-canvas);
+  background:
+    radial-gradient(ellipse at 86% 4%, rgba(193, 232, 255, 0.18), transparent 29rem),
+    var(--color-canvas);
+  color: var(--color-ink);
 }
 
 body,
@@ -24,7 +27,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgba(55, 107, 165, 0.32);
+  outline: 3px solid rgba(84, 131, 179, 0.34);
   outline-offset: 2px;
 }
 
@@ -36,4 +39,140 @@ a {
 ::selection {
   color: var(--color-night);
   background: var(--color-sky);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.content-container > :not(.store-selection-note) {
+  animation: page-enter 360ms both;
+}
+
+.content-container .stats-grid > *,
+.content-container .report-summary > *,
+.content-container .dashboard-grid > *,
+.content-container .reports-charts > * {
+  animation: card-enter 420ms both;
+}
+
+.content-container .stats-grid > :nth-child(2),
+.content-container .report-summary > :nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.content-container .stats-grid > :nth-child(3),
+.content-container .report-summary > :nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.content-container .stats-grid > :nth-child(4),
+.content-container .report-summary > :nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.content-container .dashboard-grid > :nth-child(2),
+.content-container .reports-charts > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.content-container .dashboard-grid > :nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.content-container .dashboard-grid > :nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.content-container .dashboard-grid > :nth-child(5) {
+  animation-delay: 150ms;
+}
+
+.content-container .dashboard-grid > :nth-child(6) {
+  animation-delay: 180ms;
+}
+
+.content-container .data-table tbody tr {
+  animation: card-enter 300ms both;
+}
+
+.content-container .data-table tbody tr:nth-child(2) { animation-delay: 25ms; }
+.content-container .data-table tbody tr:nth-child(3) { animation-delay: 50ms; }
+.content-container .data-table tbody tr:nth-child(4) { animation-delay: 75ms; }
+.content-container .data-table tbody tr:nth-child(5) { animation-delay: 100ms; }
+.content-container .data-table tbody tr:nth-child(6) { animation-delay: 125ms; }
+.content-container .data-table tbody tr:nth-child(7) { animation-delay: 150ms; }
+
+.content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article) {
+  border-color: var(--color-border);
+  box-shadow: var(--shadow-card);
+  transition: border-color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
+}
+
+.content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article):hover {
+  border-color: #d3e0ee;
+  box-shadow: var(--shadow-card-hover);
+}
+
+.content-container :is(.panel, .report-panel, [class$="-panel"]) {
+  border-radius: var(--radius-md);
+}
+
+.header-popover {
+  transform-origin: top right;
+  animation: popover-enter 160ms ease-out both;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .stat-card:hover,
+  .report-summary article:hover {
+    transform: translateY(-3px);
+  }
+}
+
+@media (max-width: 640px) {
+  .content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article):hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content-container > :not(.store-selection-note),
+  .content-container .stats-grid > *,
+  .content-container .report-summary > *,
+  .content-container .dashboard-grid > *,
+  .content-container .reports-charts > *,
+  .content-container .data-table tbody tr,
+  .header-popover {
+    animation: none !important;
+  }
 }
