@@ -1,13 +1,4 @@
-.receivables-page .page-eyebrow { color: #5483b3; }
-
-.receivables-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 15px;
-  color: #78879a;
-  font-size: 10px;
-}
+.receivables-page .page-eyebrow { color: var(--color-accent-deep); }
 
 .receivable-summary {
   display: grid;
@@ -72,7 +63,7 @@
 
 .receivable-filters button.receivable-filter--active {
   color: var(--color-navy);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
   font-weight: 650;
 }
 

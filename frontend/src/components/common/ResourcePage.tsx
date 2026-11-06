@@ -45,14 +45,14 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
   const exportRows = filteredRows.map((row) => config.columns.map((column) => row[column.key] ?? ''))
   const exportCsv = () => {
     const header = config.columns.map((column) => column.label)
-    downloadCsv(`${config.key}-demonstration.csv`, header, exportRows)
-    notify('Export de démonstration', 'Le fichier CSV contient uniquement les données affichées localement.', 'info')
+    downloadCsv(`${config.key}.csv`, header, exportRows)
+    notify('Export CSV terminé', 'Le fichier contient les données affichées dans cette session.', 'info')
   }
 
   const exportExcel = () => {
     const header = config.columns.map((column) => column.label)
-    downloadXlsx(`${config.key}-demonstration.xlsx`, header, exportRows.map((row) => row.map(String)))
-    notify('Export Excel de démonstration', 'Le classeur XLSX contient uniquement les données locales affichées.', 'info')
+    downloadXlsx(`${config.key}.xlsx`, header, exportRows.map((row) => row.map(String)))
+    notify('Export Excel terminé', 'Le classeur contient les données affichées dans cette session.', 'info')
   }
 
   function submitRecord(event: FormEvent<HTMLFormElement>) {
@@ -78,11 +78,11 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
     }
     if (editingRecord) {
       updateRecord(config.key, { ...editingRecord, ...record, id: editingRecord.id, status: typeof record.status === 'string' ? record.status : editingRecord.status })
-      notify('Modification de démonstration', 'Les changements restent dans cette session uniquement ; aucune API métier n’est connectée.', 'success')
+      notify('Modifications enregistrées', 'Les changements restent dans cette session ; le serveur métier n’est pas connecté.', 'success')
     } else {
       const id = `${config.key.toUpperCase().slice(0, 3)}-${Date.now().toString().slice(-5)}`
       addRecord(config.key, { id, ...record, status: typeof record.status === 'string' && record.status ? record.status : config.defaultStatus ?? 'Actif' })
-      notify('Ajout de démonstration', 'Cette entrée est visible dans cette session uniquement ; aucune API métier n’est connectée.', 'success')
+      notify('Entrée ajoutée', 'Cette entrée reste dans cette session ; le serveur métier n’est pas connecté.', 'success')
     }
     setIsModalOpen(false)
     setEditingRecord(null)
@@ -100,7 +100,7 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
     }
     const status = record.status === 'Inactif' ? 'Actif' : 'Inactif'
     updateRecord(config.key, { ...record, status })
-    notify(status === 'Inactif' ? 'Entrée désactivée en démo' : 'Entrée réactivée en démo', 'Aucune donnée n’a été supprimée ; cet état est uniquement local.', 'success')
+    notify(status === 'Inactif' ? 'Entrée désactivée' : 'Entrée réactivée', 'Aucune donnée n’a été supprimée ; cet état reste dans cette session.', 'success')
   }
 
   const setStatusFilterAndPage = (value: string) => {
@@ -123,12 +123,6 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
           </>
         }
       />
-      <div className="demo-banner">
-        <span className="demo-dot" />
-        {activeStore === ALL_STORES
-          ? 'Vue consolidée des données de démonstration · sélectionnez un magasin pour modifier ses données.'
-          : `Données de démonstration · ${activeStore} · opérations locales non envoyées au serveur`}
-      </div>
       <div className="resource-toolbar">
         <label className="search-field">
           <Search aria-hidden="true" />
@@ -152,7 +146,7 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
         onArchive={config.deactivatable && canEditInScope && canEdit ? toggleActive : undefined}
       />
       {isModalOpen && (
-        <Modal title={editingRecord ? `Modifier ${config.title.toLocaleLowerCase('fr')}` : config.addLabel} description="Formulaire de démonstration — les données restent dans cette session." onClose={() => {
+        <Modal title={editingRecord ? `Modifier ${config.title.toLocaleLowerCase('fr')}` : config.addLabel} description="Les modifications sont conservées dans cette session." onClose={() => {
           setIsModalOpen(false)
           setEditingRecord(null)
         }}>
@@ -177,7 +171,7 @@ export default function ResourcePage({ config, pageClass = '', canAdd = true, ca
                 setIsModalOpen(false)
                 setEditingRecord(null)
               }}>Annuler</Button>
-              <Button type="submit">{editingRecord ? 'Enregistrer en mode démo' : 'Ajouter en mode démo'}</Button>
+              <Button type="submit">{editingRecord ? 'Enregistrer' : 'Ajouter'}</Button>
             </div>
           </form>
         </Modal>

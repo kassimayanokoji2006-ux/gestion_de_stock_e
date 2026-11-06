@@ -1,13 +1,4 @@
-.stock-page .page-eyebrow { color: #5483b3; }
-
-.stock-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 15px;
-  color: #78879a;
-  font-size: 10px;
-}
+.stock-page .page-eyebrow { color: var(--color-accent-deep); }
 
 .stock-stats {
   margin-bottom: 13px;

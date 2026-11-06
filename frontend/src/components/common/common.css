@@ -9,22 +9,13 @@
   min-width: 0;
 }
 
-.demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -5px 0 16px;
-  color: #6d7f94;
-  font-size: 11px;
-}
-
-.demo-dot {
+.summary-marker {
   width: 7px;
   height: 7px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: #d29d40;
-  box-shadow: 0 0 0 3px #fff3da;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 .resource-toolbar {
@@ -106,7 +97,7 @@
   flex-direction: column;
   gap: 7px;
   color: var(--color-ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   letter-spacing: 0.005em;
 }
@@ -133,7 +124,7 @@
   outline: none;
   color: var(--color-ink);
   background-color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.45;
   transition: border-color var(--transition-ui), box-shadow var(--transition-ui), background-color var(--transition-ui), transform var(--transition-ui);
@@ -199,14 +190,14 @@
   border: 0;
   border-radius: 7px;
   color: var(--color-navy);
-  background: #eaf2fa;
+  background: var(--color-surface-soft);
   font: inherit;
   cursor: pointer;
   transition: background var(--transition-ui);
 }
 
 .form-field input[type="file"]::file-selector-button:hover {
-  background: #dceaf7;
+  background: #e5e5e5;
 }
 
 .form-field input[type="checkbox"],

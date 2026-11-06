@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   CreditCard,
   Package,
-  Plus,
   ShoppingCart,
   Truck,
   Wallet,
@@ -38,7 +37,7 @@ import { useApp } from '../../contexts/useApp'
 import { formatMoney } from '../../utils/format'
 import './Dashboard.css'
 
-const storeColors = ['#052659', '#5483b3', '#c1e8ff', '#7da0c4']
+const storeColors = ['#1B2A49', '#FCA311', '#6B7280', '#E5E5E5']
 
 const topProducts = [
   { name: 'Ciment Portland 50 kg', count: 48 },
@@ -50,7 +49,7 @@ const topProducts = [
 type DashboardDetail = 'sales' | 'stock' | 'receivables' | 'cash'
 
 export default function Dashboard() {
-  const { resources, companyResources, activeStore, currentAccount, isOwner, cashSessionOpen, openCashSessionCount, openCashStores, notify } = useApp()
+  const { resources, companyResources, activeStore, isOwner, cashSessionOpen, openCashSessionCount, openCashStores } = useApp()
   const [period, setPeriod] = useState('7 derniers jours')
   const [selectedDashboardStore, setSelectedDashboardStore] = useState(ALL_STORES)
   const [detail, setDetail] = useState<DashboardDetail | null>(null)
@@ -134,14 +133,10 @@ export default function Dashboard() {
     <div className="dashboard-page">
       <PageHeading
         eyebrow="Mardi 4 novembre 2026"
-        title={`Bonjour ${String(currentAccount.name)} 👋`}
+        title="Vue d’ensemble"
         description={`Voici un aperçu de l’activité de ${dashboardScope}.`}
-        actions={<>
-          {isOwner && <label className="dashboard-store-filter"><span>Vue du tableau de bord</span><select value={selectedDashboardStore} onChange={selectDashboardStore}><option value={ALL_STORES}>Tous les magasins</option>{dashboardStores.filter((store) => store.status === 'Actif').map((store) => <option key={store.id} value={String(store.name)}>{String(store.name)}</option>)}</select></label>}
-          <Button icon={<Plus />} onClick={() => notify('Nouvelle opération', 'Choisissez un module dans la navigation pour lancer une opération de démonstration.', 'info')}>Nouvelle opération</Button>
-        </>}
+        actions={isOwner && <label className="dashboard-store-filter"><span>Vue du tableau de bord</span><select value={selectedDashboardStore} onChange={selectDashboardStore}><option value={ALL_STORES}>Tous les magasins</option>{dashboardStores.filter((store) => store.status === 'Actif').map((store) => <option key={store.id} value={String(store.name)}>{String(store.name)}</option>)}</select></label>}
       />
-      <div className="dashboard-demo-note"><span className="demo-dot" /> Données de démonstration — ces chiffres ne proviennent pas du serveur métier.</div>
       <section className="stats-grid" aria-label="Indicateurs clés">
         <StatCard label="Ventes enregistrées" value={formatMoney(salesTotal)} detail={`${sales.length} facture(s) · ${dashboardScope}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
         <StatCard label="Articles en stock" value={new Intl.NumberFormat('fr-FR').format(inventoryTotal)} detail={`dans ${dashboardScope}`} icon={Boxes} tone="sky" onClick={() => setDetail('stock')} />
@@ -149,7 +144,7 @@ export default function Dashboard() {
         <StatCard label={isOwner && dashboardStore === ALL_STORES ? 'Caisses ouvertes' : 'État de la caisse'} value={isOwner && dashboardStore === ALL_STORES ? String(dashboardOpenCashCount) : (isOwner ? selectedStoreCashOpen : cashSessionOpen) ? 'Ouverte' : 'Fermée'} detail={isOwner && dashboardStore === ALL_STORES ? `sur ${activeStoreCount} magasins actifs` : (isOwner ? selectedStoreCashOpen : cashSessionOpen) ? `Session de ${dashboardStore}` : 'Aucune session ouverte'} icon={Wallet} tone={dashboardOpenCashCount > 0 ? 'green' : 'blue'} onClick={() => setDetail('cash')} />
       </section>
 
-      {detail && <Modal title={detailTitle[detail]} description={`Informations pour ${dashboardScope}. Ces données sont des exemples de démonstration.`} onClose={() => setDetail(null)} wide>
+      {detail && <Modal title={detailTitle[detail]} description={`Informations pour ${dashboardScope}.`} onClose={() => setDetail(null)} wide>
         {detail === 'sales' && <div className="dashboard-detail">
           <div className="dashboard-detail-summary"><span>{sales.length} facture(s)</span><strong>{formatMoney(salesTotal)}</strong></div>
           {sales.length === 0 ? <p className="dashboard-detail-empty">Aucune vente enregistrée pour cette vue.</p> : <div className="dashboard-detail-list">
@@ -216,15 +211,15 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 8, right: 4, left: -14, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5483b3" stopOpacity={0.19} /><stop offset="95%" stopColor="#5483b3" stopOpacity={0} /></linearGradient>
-                  <linearGradient id="purchasesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#c1e8ff" stopOpacity={0.56} /><stop offset="95%" stopColor="#c1e8ff" stopOpacity={0} /></linearGradient>
+                  <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#1B2A49" stopOpacity={0.16} /><stop offset="95%" stopColor="#1B2A49" stopOpacity={0} /></linearGradient>
+                  <linearGradient id="purchasesFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#FCA311" stopOpacity={0.28} /><stop offset="95%" stopColor="#FCA311" stopOpacity={0} /></linearGradient>
                 </defs>
                 <CartesianGrid vertical={false} stroke="#edf1f5" strokeDasharray="3 3" />
                 <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8b98a8', fontSize: 10 }} dy={8} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9aa5b2', fontSize: 9 }} tickFormatter={(value: number) => `${value / 1000000} M`} />
                 <Tooltip formatter={(value) => [formatMoney(Number(value)), '']} contentStyle={{ border: '1px solid #e8edf4', borderRadius: 9, fontSize: 11 }} />
-                <Area type="monotone" dataKey="sales" name="Ventes" stroke="#5483b3" strokeWidth={2.5} fill="url(#salesFill)" />
-                <Area type="monotone" dataKey="purchases" name="Achats" stroke="#9bc5e4" strokeWidth={2} fill="url(#purchasesFill)" />
+                <Area type="monotone" dataKey="sales" name="Ventes" stroke="#1B2A49" strokeWidth={2.5} fill="url(#salesFill)" />
+                <Area type="monotone" dataKey="purchases" name="Achats" stroke="#FCA311" strokeWidth={2} fill="url(#purchasesFill)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -286,7 +281,7 @@ export default function Dashboard() {
                 <XAxis type="number" hide />
                 <YAxis type="category" dataKey="name" width={142} axisLine={false} tickLine={false} tick={{ fill: '#6f7d8f', fontSize: 9 }} />
                 <Tooltip cursor={{ fill: '#f5f8fb' }} />
-                <Bar dataKey="count" name="Articles vendus" fill="#5483b3" radius={[0, 5, 5, 0]} barSize={13} />
+                <Bar dataKey="count" name="Articles vendus" fill="#1B2A49" radius={[0, 5, 5, 0]} barSize={13} />
               </BarChart>
             </ResponsiveContainer>
           </div>

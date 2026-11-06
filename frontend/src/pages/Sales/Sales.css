@@ -1,12 +1,3 @@
-.sales-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 14px;
-  color: #78879a;
-  font-size: 10px;
-}
-
 .cart-storage-warning {
   margin: -5px 0 12px;
   padding: 9px 11px;
@@ -163,7 +154,7 @@
   place-items: center;
   border-radius: 9px;
   color: var(--color-blue);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
 }
 
 .sales-product-icon svg {

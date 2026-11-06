@@ -1,13 +1,6 @@
-.purchases-page .page-eyebrow { color: #5483b3; }
+.purchases-page .page-eyebrow { color: var(--color-accent-deep); }
 
-.purchases-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 15px;
-  color: #78879a;
-  font-size: 10px;
-}
+
 
 .purchase-summary {
   display: grid;
@@ -28,7 +21,7 @@
   background: #fff;
 }
 
-.purchase-summary article > span:first-child:not(.demo-dot) {
+.purchase-summary article > span:first-child:not(.summary-marker) {
   display: grid;
   width: 32px;
   height: 32px;
@@ -36,7 +29,7 @@
   place-items: center;
   border-radius: 8px;
   color: var(--color-blue);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
 }
 
 .purchase-summary article > span svg {

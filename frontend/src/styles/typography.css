@@ -1,6 +1,6 @@
 body {
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 h1,
@@ -29,6 +29,6 @@ textarea {
 }
 
 ::placeholder {
-  color: #8997a8;
+  color: #748398;
   opacity: 1;
 }

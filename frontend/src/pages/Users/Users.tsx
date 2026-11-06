@@ -157,10 +157,10 @@ export default function Users() {
     }
     if (editingUser) {
       updateRecord('users', userRecord)
-      notify('Utilisateur modifié en démo', 'Les magasins et permissions ont été mis à jour localement. Les contrôles réels doivent être appliqués par le serveur.', 'success')
+      notify('Utilisateur modifié', 'Les magasins et permissions ont été mis à jour dans cette session. Les contrôles réels doivent être appliqués par le serveur.', 'success')
     } else {
       addRecord('users', userRecord)
-      notify('Utilisateur créé en démo', 'Aucun mot de passe ni accès serveur n’a été créé ; la gestion reste locale à cette session.', 'success')
+      notify('Utilisateur créé', 'Aucun mot de passe ni accès serveur n’a été créé ; la gestion reste locale à cette session.', 'success')
     }
     closeEditor()
   }
@@ -173,7 +173,7 @@ export default function Users() {
       : `Réactiver le compte de ${String(user.name)} ?`)) return
     const status = disabling ? 'Inactif' : 'Actif'
     updateRecord('users', { ...user, status })
-    notify(disabling ? 'Compte désactivé en démo' : 'Compte réactivé en démo', 'Le compte est conservé avec son historique.', 'success')
+    notify(disabling ? 'Compte désactivé' : 'Compte réactivé', 'Le compte est conservé avec son historique.', 'success')
   }
 
   return (
@@ -184,7 +184,6 @@ export default function Users() {
         description="Le Propriétaire administre les comptes ; chaque Utilisateur reçoit ses permissions et ses magasins."
         actions={isOwner ? <Button icon={<Plus />} onClick={() => openEditor()}>Nouvel utilisateur</Button> : undefined}
       />
-      <div className="users-demo-banner"><span className="demo-dot" /> Comptes de démonstration. La connexion, les mots de passe et les droits réels nécessitent l’API sécurisée.</div>
       <section className="users-overview">
         <article><span><UsersRound /></span><div><strong>{resources.users.filter((user) => user.accountType === 'Utilisateur').length}</strong><small>Utilisateurs</small></div></article>
         <article><span><ShieldCheck /></span><div><strong>{ownerCount}/1</strong><small>Propriétaire unique</small></div></article>
@@ -242,7 +241,7 @@ export default function Users() {
             </fieldset>
             {profile === 'Magasinier' && <p className="user-security-note">Le prix d’achat reste limité aux opérations de réception dans le modèle Magasinier.</p>}
             <p className="user-security-note">Compte nominatif : ne partagez pas le mot de passe. Le compte ne sera jamais supprimé ; désactivez-le pour conserver son historique. L’API devra créer et sécuriser les identifiants.</p>
-            <div className="form-actions"><Button variant="secondary" type="button" onClick={closeEditor}>Annuler</Button><Button type="submit">{editingUser ? 'Enregistrer les modifications' : 'Créer en mode démo'}</Button></div>
+            <div className="form-actions"><Button variant="secondary" type="button" onClick={closeEditor}>Annuler</Button><Button type="submit">{editingUser ? 'Enregistrer les modifications' : 'Créer un utilisateur'}</Button></div>
           </form>
         </Modal>
       )}

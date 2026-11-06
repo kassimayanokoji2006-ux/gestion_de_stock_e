@@ -120,7 +120,7 @@ export default function Sales() {
     if (event.key !== 'Enter') return
     const match = filteredProducts[0]
     if (match) addProduct(match.id)
-    else notify('Produit introuvable', 'Aucun article de démonstration ne correspond à cette recherche ou à ce code.', 'error')
+    else notify('Produit introuvable', 'Aucun article ne correspond à cette recherche ou à ce code.', 'error')
   }
 
   function updateQuantity(productId: string, delta: number) {
@@ -156,7 +156,7 @@ export default function Sales() {
     checkoutLock.current = true
     setSubmitting(true)
     const storeCode = activeStore.replace(/[^A-Z0-9]/gi, '').slice(0, 3).toUpperCase()
-    const saleId = `FAC-DEMO-${storeCode}-${String(resources.sales.length + 1).padStart(3, '0')}`
+    const saleId = `FAC-${storeCode}-${String(resources.sales.length + 1).padStart(3, '0')}`
     const sale: DemoRecord = {
       id: saleId,
       customer,
@@ -187,13 +187,12 @@ export default function Sales() {
     setAmountReceived('')
     setSubmitting(false)
     checkoutLock.current = false
-    notify('Vente de démonstration créée', `${saleId} · ${formatMoney(total)} · non envoyée au serveur.`, 'success')
+    notify('Vente enregistrée', `${saleId} · ${formatMoney(total)} · conservée dans cette session.`, 'success')
   }
 
   return (
     <div className="sales-page">
       <PageHeading eyebrow="Point de vente" title="Nouvelle vente" description="Scannez ou recherchez un produit pour composer la facture." actions={<Link className="sales-history-link" to="/reports">Historique des ventes <ArrowRight /></Link>} />
-      <div className="sales-demo-banner"><span className="demo-dot" /> Mode démonstration · aucune facture réelle ni impression fiscale</div>
       {!cashSessionOpen && saleType === 'Détail' && (
         <div className="cash-required-banner"><span>Une session de caisse doit être ouverte pour valider une vente au détail.</span><Link to="/cash">Ouvrir la caisse <ArrowRight /></Link></div>
       )}
@@ -238,7 +237,7 @@ export default function Sales() {
               {customers.filter((item) => saleType === 'Détail' || item.type === 'Gros').map((item) => <option key={item.id}>{String(item.name)}</option>)}
             </select>
           </label>
-          {saleType === 'Gros' && <div className="wholesale-note">Prix de gros à configurer — les exemples utilisent le prix de détail disponible.</div>}
+          {saleType === 'Gros' && <div className="wholesale-note">Prix de gros non configuré — le prix de détail est utilisé.</div>}
           <div className="sales-cart-items">
             {cart.map((item) => (
               <div className="sales-cart-item" key={item.id}>
@@ -282,35 +281,35 @@ export default function Sales() {
           <Button className="sales-checkout-button" disabled={!canCheckout} icon={<Check />} onClick={checkout}>
             {submitting ? 'Validation…' : `Valider la vente · ${formatMoney(total)}`}
           </Button>
-          <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est simulée localement.</p>
+          <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est conservée dans cette session.</p>
         </aside>
       </div>
       <section className="sales-recent">
-        <div className="sales-recent-heading"><div><h2>Ventes récentes</h2><p>Factures d’exemple et opérations créées dans cette session.</p></div><Link to="/receivables">Voir les créances <ArrowRight /></Link></div>
+        <div className="sales-recent-heading"><div><h2>Ventes récentes</h2><p>Factures et opérations créées dans cette session.</p></div><Link to="/receivables">Voir les créances <ArrowRight /></Link></div>
         <div className="sales-recent-list">
           {resources.sales.slice(0, 4).map((sale) => <div key={sale.id}><strong>{String(sale.id)}</strong><span>{String(sale.customer)}</span><span>{formatMoney(Number(sale.total))}</span><StatusBadge status={String(sale.status)} /></div>)}
         </div>
       </section>
       {receipt && (
-        <Modal title="Vente enregistrée en démonstration" description={`${String(receipt.id)} · Aucune facture officielle n’a été créée.`} onClose={() => setReceipt(null)}>
+        <Modal title="Vente enregistrée" description={`${String(receipt.id)} · Aucune facture officielle n’a été créée.`} onClose={() => setReceipt(null)}>
           <div className="receipt-preview">
-            <span>ENTREPRISE RAVAKA</span><strong>Reçu de vente (exemple)</strong>
+            <span>ENTREPRISE RAVAKA</span><strong>Aperçu du reçu de vente</strong>
             <div><span>Facture</span><b>{String(receipt.id)}</b></div>
             <div><span>Client</span><b>{String(receipt.customer)}</b></div>
             <div><span>Mode de paiement</span><b>{String(receipt.method)}</b></div>
             <div className="receipt-total"><span>Total</span><strong>{formatMoney(Number(receipt.total))}</strong></div>
-            <p>Document de démonstration sans valeur comptable.</p>
+            <p>Cet aperçu n’a pas valeur de justificatif comptable.</p>
           </div>
           <div className="receipt-print">
             <strong>ENTREPRISE RAVAKA</strong>
-            <span>REÇU DE VENTE — DÉMONSTRATION</span>
+            <span>APERÇU DU REÇU DE VENTE</span>
             <hr />
             <div>Facture : {String(receipt.id)}</div>
             <div>Client : {String(receipt.customer)}</div>
             <div>Mode : {String(receipt.method)}</div>
             <hr />
             <strong>Total : {formatMoney(Number(receipt.total))}</strong>
-            <p>Document d’exemple sans valeur comptable ou fiscale.</p>
+            <p>Cet aperçu n’a pas valeur de justificatif comptable ou fiscal.</p>
           </div>
           <div className="form-actions"><Button variant="secondary" onClick={() => setReceipt(null)}>Fermer</Button><Button icon={<Printer />} onClick={() => window.print()}>Imprimer l’aperçu</Button></div>
         </Modal>

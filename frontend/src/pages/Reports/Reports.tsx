@@ -21,7 +21,7 @@ import { formatMoney } from '../../utils/format'
 import { downloadCsv, downloadXlsx } from '../../utils/spreadsheet'
 import './Reports.css'
 
-const colors = ['#052659', '#5483b3', '#7da0c4', '#c1e8ff']
+const colors = ['#1B2A49', '#FCA311', '#6B7280', '#E5E5E5']
 
 export default function Reports() {
   const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify } = useApp()
@@ -57,37 +57,36 @@ export default function Reports() {
     const reportRows = [
       ['Magasin', activeStore],
       ['Période', period],
-      ['Ventes de démonstration', String(totalSales)],
-      ['Créances de démonstration', String(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))],
+      ['Ventes', String(totalSales)],
+      ['Créances', String(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))],
     ]
-    downloadCsv('rapport-stockmanager-demo.csv', ['Indicateur', 'Valeur'], reportRows)
-    notify('Rapport exporté', 'Export CSV local de données de démonstration. Les exports PDF/Excel métier nécessitent une API.', 'info')
+    downloadCsv('rapport-stockmanager.csv', ['Indicateur', 'Valeur'], reportRows)
+    notify('Rapport exporté', 'Le fichier CSV contient les données affichées. Les exports PDF/Excel complets nécessitent une API.', 'info')
   }
 
   function exportExcel() {
     const reportRows = [
       ['Magasin', activeStore],
       ['Période', period],
-      ['Ventes de démonstration', String(totalSales)],
-      ['Créances de démonstration', String(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))],
+      ['Ventes', String(totalSales)],
+      ['Créances', String(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))],
     ]
-    downloadXlsx('rapport-stockmanager-demo.xlsx', ['Indicateur', 'Valeur'], reportRows)
-    notify('Rapport Excel exporté', 'Classeur XLSX de démonstration. Les indicateurs comptables validés nécessitent une API.', 'info')
+    downloadXlsx('rapport-stockmanager.xlsx', ['Indicateur', 'Valeur'], reportRows)
+    notify('Rapport Excel exporté', 'Les indicateurs comptables validés nécessitent une API.', 'info')
   }
 
   return (
     <div className="reports-page">
       <PageHeading eyebrow="Analyse d’activité" title="Rapports & statistiques" description="Suivez les ventes, les stocks et les crédits de vos magasins." actions={<><Button variant="secondary" icon={<Printer />} onClick={() => window.print()}>Imprimer / PDF</Button><Button variant="secondary" icon={<Download />} onClick={exportReport}>Exporter CSV</Button><Button icon={<Download />} onClick={exportExcel}>Exporter Excel</Button></>} />
-      <div className="report-demo-banner"><span className="demo-dot" /> Données d’exemple — chiffres indicatifs, non issus du serveur.</div>
       <div className="report-filters">
         <label><span>Période</span><select value={period} onChange={(event) => setPeriod(event.target.value)}><option>Cette semaine</option><option>30 derniers jours</option></select></label>
         <label><span>Magasin</span><select value={activeStore} onChange={(event) => setActiveStore(event.target.value)}>{!activeStore && <option value="" disabled>Choisir un magasin</option>}{allowedStores.map((store) => <option key={store.id}>{String(store.name)}</option>)}{isOwner && <option>{ALL_STORES}</option>}</select></label>
       </div>
       <section className="report-summary">
-        <article><span>Ventes (exemple)</span><strong>{formatMoney(totalSales)}</strong><small>Factures présentes dans la démo</small></article>
-        <article><span>Articles suivis</span><strong>{resources.products.length}</strong><small>Références de démonstration</small></article>
+        <article><span>Ventes</span><strong>{formatMoney(totalSales)}</strong><small>Factures enregistrées</small></article>
+        <article><span>Articles suivis</span><strong>{resources.products.length}</strong><small>Références suivies</small></article>
         <article><span>Stock sous le seuil</span><strong>{resources.products.filter((item) => item.status !== 'Actif').length}</strong><small>À réapprovisionner ou vérifier</small></article>
-        <article><span>Créances restantes</span><strong>{formatMoney(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))}</strong><small>Soldes de démonstration</small></article>
+        <article><span>Créances restantes</span><strong>{formatMoney(resources.receivables.reduce((sum, item) => sum + Number(item.amount) - Number(item.paid), 0))}</strong><small>Soldes enregistrés</small></article>
       </section>
       <section className="reports-charts">
         <article className="report-panel">
@@ -100,8 +99,8 @@ export default function Reports() {
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9aa5b2', fontSize: 9 }} tickFormatter={(value: number) => `${value / 1000000}M`} />
                 <Tooltip formatter={(value) => [formatMoney(Number(value)), '']} />
                 <Legend iconType="circle" wrapperStyle={{ fontSize: 10 }} />
-                <Bar dataKey="sales" name="Ventes" fill="#5483b3" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="purchases" name="Achats" fill="#c1e8ff" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="sales" name="Ventes" fill="#1B2A49" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="purchases" name="Achats" fill="#FCA311" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

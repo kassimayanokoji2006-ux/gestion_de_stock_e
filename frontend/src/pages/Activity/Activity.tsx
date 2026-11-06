@@ -8,7 +8,7 @@ const config: ResourceConfig = {
   key: 'activity',
   title: 'Journal d’activité',
   eyebrow: 'Traçabilité',
-  description: 'Consultez les actions importantes réalisées dans l’espace de démonstration.',
+  description: 'Consultez les actions importantes réalisées dans votre espace.',
   addLabel: 'Entrée journal',
   searchPlaceholder: 'Rechercher un utilisateur ou une action…',
   columns: [

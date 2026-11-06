@@ -29,23 +29,22 @@ export default function Payments() {
 
   function verifyPayment(payment: DemoRecord) {
     updateRecord('payments', { ...payment, status: 'Confirmé', verifiedBy: 'Rado R.' })
-    notify('Paiement confirmé en démo', `${String(payment.reference)} a été marqué comme reçu localement.`, 'success')
+    notify('Paiement confirmé', `${String(payment.reference)} a été marqué comme reçu dans cette session.`, 'success')
   }
 
   return (
     <div className="payments-page">
       <PageHeading eyebrow="Encaissements & règlements" title="Paiements" description="Vérifiez les règlements mobiles et bancaires et consultez les paiements associés aux opérations." />
-      <div className="payments-demo-banner"><span className="demo-dot" /> Les références sont des exemples. Aucun transfert, encaissement ou rapprochement réel n’a lieu.</div>
       <section className="stats-grid payments-stats">
-        <StatCard label="Paiements de démonstration" value={String(resources.payments.length)} detail="Tous modes de règlement" icon={CreditCard} tone="blue" />
+        <StatCard label="Paiements enregistrés" value={String(resources.payments.length)} detail="Tous modes de règlement" icon={CreditCard} tone="blue" />
         <StatCard label="À vérifier" value={String(pending.length)} detail="Confirmation manuelle requise" icon={CircleAlert} tone="amber" />
-        <StatCard label="Confirmé (exemples)" value={formatMoney(resources.payments.filter((item) => item.status === 'Confirmé').reduce((sum, item) => sum + Number(item.amount), 0))} detail="Montants indicatifs" icon={BadgeCheck} tone="green" />
+        <StatCard label="Confirmés" value={formatMoney(resources.payments.filter((item) => item.status === 'Confirmé').reduce((sum, item) => sum + Number(item.amount), 0))} detail="Montants enregistrés" icon={BadgeCheck} tone="green" />
       </section>
       {pending.length > 0 && <section className="payment-verification">
         <div><strong>Règlements en attente de confirmation</strong><span>Confirmez uniquement après vérification auprès de l’opérateur ou de la banque.</span></div>
         {pending.map((payment) => <div className="payment-verification-row" key={payment.id}>
           <span><b>{String(payment.party)}</b><small>{String(payment.method)} · {String(payment.reference)} · {formatMoney(Number(payment.amount))}</small></span>
-          <Button size="small" variant="secondary" onClick={() => verifyPayment(payment)}>Marquer confirmé en démo</Button>
+          <Button size="small" variant="secondary" onClick={() => verifyPayment(payment)}>Marquer comme confirmé</Button>
         </div>)}
       </section>}
       <div className="payments-filters" role="group" aria-label="Filtrer les paiements">

@@ -42,7 +42,7 @@ export default function Header() {
     resources.notifications.filter((item) => item.status === 'Non lue').forEach((item) => {
       updateRecord('notifications', { ...item, status: 'Lue' })
     })
-    notify('Alertes marquées comme lues', 'Ce changement est conservé dans la session de démonstration uniquement.', 'success')
+    notify('Alertes marquées comme lues', 'Ce changement est conservé dans cette session uniquement.', 'success')
     setNotificationsOpen(false)
   }
 
@@ -61,7 +61,7 @@ export default function Header() {
           <span className="sr-only">Magasin actif</span>
           <select value={activeStore} onChange={(event) => {
             setActiveStore(event.target.value)
-            notify('Magasin sélectionné', `Contexte de démonstration : ${event.target.value}.`, 'info')
+            notify('Magasin sélectionné', event.target.value, 'info')
           }}>
             {!activeStore && <option value="" disabled>Choisir un magasin</option>}
             {availableStores.map((store) => <option key={store.id}>{String(store.name)}</option>)}
@@ -94,7 +94,7 @@ export default function Header() {
                   <span><strong>{String(item.title)}</strong><small>{String(item.date)}</small></span>
                 </Link>
               ))}
-              <button type="button" className="popover-footer" onClick={markAllRead}>Marquer comme traitées en mode démo</button>
+              <button type="button" className="popover-footer" onClick={markAllRead}>Marquer comme traitées</button>
             </div>
           )}
         </div>
@@ -109,13 +109,13 @@ export default function Header() {
           </button>
           {profileOpen && (
             <div className="header-popover profile-popover">
-              <strong>Aperçu des comptes de démonstration</strong>
+              <strong>Choisir un compte</strong>
               <label className="account-demo-switch">
                 <span>Compte actif</span>
                 <select value={String(currentAccount.id)} onChange={(event) => {
                   switchDemoAccount(event.target.value)
                   const account = resources.users.find((item) => item.id === event.target.value)
-                  notify('Compte de démonstration', `Aperçu de ${String(account?.name ?? 'cet utilisateur')}. Aucun contrôle d’accès serveur n’est appliqué.`, 'info')
+                  notify('Compte actif', String(account?.name ?? 'Utilisateur'), 'info')
                   setProfileOpen(false)
                 }}>
                   {resources.users.filter((item) => item.status === 'Actif').map((item) => (
@@ -127,7 +127,7 @@ export default function Header() {
               <Button variant="ghost" size="small" onClick={() => {
                 signOut()
                 setProfileOpen(false)
-              }}>Quitter la démonstration</Button>
+              }}>Se déconnecter</Button>
             </div>
           )}
         </div>

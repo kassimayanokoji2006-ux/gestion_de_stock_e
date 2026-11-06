@@ -28,7 +28,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #8a97a8;
+  color: #718198;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -141,7 +141,7 @@
   border: 1px solid #d5e3f0;
   border-radius: 50%;
   color: var(--color-navy);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
   font-size: 10px;
   font-weight: 750;
 }
@@ -159,8 +159,8 @@
 }
 
 .profile-copy small {
-  color: #8c99a9;
-  font-size: 10px;
+  color: #718198;
+  font-size: 11px;
 }
 
 .profile-button > svg {
@@ -233,8 +233,8 @@
 }
 
 .notice-dot--unread {
-  background: #5483b3;
-  box-shadow: 0 0 0 3px #edf5fd;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
 .popover-notice > span:last-child {

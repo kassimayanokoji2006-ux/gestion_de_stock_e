@@ -46,7 +46,7 @@ export default function Cash() {
     startCashSession(amount)
     setDialog(null)
     setOpeningAmount('')
-    notify('Ouverture de caisse (démo)', `Fond initial de ${formatMoney(amount)}. Cette session n’est pas enregistrée sur le serveur.`, 'success')
+    notify('Caisse ouverte', `Fond initial de ${formatMoney(amount)}. Cette session n’est pas enregistrée sur le serveur.`, 'success')
   }
 
   function closeSession(event: FormEvent<HTMLFormElement>) {
@@ -57,7 +57,7 @@ export default function Cash() {
     closeCashSession()
     setDialog(null)
     setCountedAmount('')
-    notify('Clôture simulée', `Écart constaté : ${formatMoney(difference)}. Résultat local de démonstration.`, difference === 0 ? 'success' : 'info')
+    notify('Caisse clôturée', `Écart constaté : ${formatMoney(difference)}. Résultat conservé dans cette session.`, difference === 0 ? 'success' : 'info')
   }
 
   function addMovement(event: FormEvent<HTMLFormElement>) {
@@ -74,17 +74,16 @@ export default function Cash() {
     setDialog(null)
     setMovementAmount('')
     setMovementReason('')
-    notify('Mouvement de caisse en démo', `${movementType} de ${formatMoney(amount)} enregistrée dans cette session uniquement.`, 'success')
+    notify('Mouvement de caisse enregistré', `${movementType} de ${formatMoney(amount)} conservée dans cette session uniquement.`, 'success')
   }
 
   return (
     <div className="cash-page">
       <PageHeading eyebrow="Espèces & écarts" title="Gestion de la caisse" description={`Suivez l’ouverture, les mouvements et la clôture — ${activeStore}.`} actions={<Button variant="secondary" icon={<Printer />} onClick={() => window.print()}>Imprimer le rapport</Button>} />
-      <div className="cash-demo-banner"><span className="demo-dot" /> Caisse indépendante pour {activeStore} · données de démonstration locales.</div>
       <section className="stats-grid cash-stats">
         <StatCard label="État de session" value={cashSessionOpen ? 'Ouverte' : 'Fermée'} detail={cashSessionOpen ? 'Ouverte par Rado R.' : 'Aucune session en cours'} icon={Wallet} tone={cashSessionOpen ? 'green' : 'blue'} />
         <StatCard label="Fond de caisse" value={formatMoney(cashOpeningAmount)} detail={cashSessionOpen ? 'Montant saisi à l’ouverture' : 'En attente d’ouverture'} icon={Banknote} tone="sky" />
-        <StatCard label="Solde théorique" value={cashSessionOpen ? formatMoney(expectedCash) : '—'} detail="Inclut des ventes d’exemple" icon={ArrowUpRight} tone="green" />
+        <StatCard label="Solde théorique" value={cashSessionOpen ? formatMoney(expectedCash) : '—'} detail="Inclut les ventes enregistrées dans la session" icon={ArrowUpRight} tone="green" />
         <StatCard label="Écart de clôture" value="À calculer" detail="Sera calculé au comptage" icon={AlertTriangle} tone="amber" />
       </section>
       <section className="cash-workspace">
@@ -93,7 +92,7 @@ export default function Cash() {
           {cashSessionOpen ? (
             <>
               <div className="cash-session-info">
-                <div><span><Clock3 />Ouverture</span><strong>Aujourd’hui · session de démonstration</strong></div>
+                <div><span><Clock3 />Ouverture</span><strong>Aujourd’hui · session de caisse</strong></div>
                 <div><span><Banknote />Fond initial</span><strong>{formatMoney(cashOpeningAmount)}</strong></div>
                 <div><span><ArrowUpRight />Espèces attendues</span><strong>{formatMoney(expectedCash)}</strong></div>
               </div>
@@ -111,7 +110,7 @@ export default function Cash() {
           )}
         </article>
         <article className="cash-panel cash-method-panel">
-          <div className="cash-panel-heading"><div><h2>Encaissements du jour</h2><p>Exemples par mode de paiement</p></div></div>
+          <div className="cash-panel-heading"><div><h2>Encaissements du jour</h2><p>Répartition par mode de paiement</p></div></div>
           {paymentMethods.map((method) => (
             <div className="cash-method-row" key={method.label}>
               <span><i className={`cash-method-dot cash-method-dot--${method.tone}`} />{method.label}</span>
@@ -132,14 +131,14 @@ export default function Cash() {
           </div>
         ))}
       </section>
-      {dialog === 'open' && <Modal title="Ouvrir la caisse" description="Le fond initial reste dans cette session de démonstration." onClose={() => setDialog(null)}>
+      {dialog === 'open' && <Modal title="Ouvrir la caisse" description="Le fond initial est conservé dans cette session." onClose={() => setDialog(null)}>
         <form className="form-grid cash-form" onSubmit={openSession}><label className="form-field form-field--full"><span>Fond de caisse initial (Ar) *</span><input type="number" min="0" required value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)} autoFocus /></label><div className="form-actions"><Button variant="secondary" type="button" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Ouvrir la session</Button></div></form>
       </Modal>}
       {dialog === 'close' && <Modal title="Clôturer la caisse" description={`Espèces théoriquement attendues : ${formatMoney(expectedCash)}.`} onClose={() => setDialog(null)}>
         <form className="form-grid cash-form" onSubmit={closeSession}><label className="form-field form-field--full"><span>Espèces comptées (Ar) *</span><input type="number" min="0" required value={countedAmount} onChange={(event) => setCountedAmount(event.target.value)} autoFocus /></label>{countedAmount !== '' && <p className={`cash-difference ${Number(countedAmount) - expectedCash === 0 ? '' : 'cash-difference--warn'}`}>Écart estimé : {formatMoney(Number(countedAmount) - expectedCash)}</p>}<div className="form-actions"><Button variant="secondary" type="button" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Clôturer et calculer l’écart</Button></div></form>
       </Modal>}
-      {dialog === 'movement' && <Modal title="Entrée ou sortie de caisse" description="Chaque mouvement exige un motif. Saisie locale de démonstration." onClose={() => setDialog(null)}>
-        <form className="form-grid cash-form" onSubmit={addMovement}><label className="form-field"><span>Type *</span><select value={movementType} onChange={(event) => setMovementType(event.target.value as 'Entrée' | 'Sortie')}><option>Entrée</option><option>Sortie</option></select></label><label className="form-field"><span>Montant (Ar) *</span><input type="number" min="1" required value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} /></label><label className="form-field form-field--full"><span>Motif *</span><input required value={movementReason} onChange={(event) => setMovementReason(event.target.value)} placeholder="Ex. achat de fournitures" /></label><div className="form-actions"><Button variant="secondary" type="button" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Enregistrer en démo</Button></div></form>
+      {dialog === 'movement' && <Modal title="Entrée ou sortie de caisse" description="Chaque mouvement exige un motif. Il reste dans cette session." onClose={() => setDialog(null)}>
+        <form className="form-grid cash-form" onSubmit={addMovement}><label className="form-field"><span>Type *</span><select value={movementType} onChange={(event) => setMovementType(event.target.value as 'Entrée' | 'Sortie')}><option>Entrée</option><option>Sortie</option></select></label><label className="form-field"><span>Montant (Ar) *</span><input type="number" min="1" required value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} /></label><label className="form-field form-field--full"><span>Motif *</span><input required value={movementReason} onChange={(event) => setMovementReason(event.target.value)} placeholder="Ex. achat de fournitures" /></label><div className="form-actions"><Button variant="secondary" type="button" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Enregistrer le mouvement</Button></div></form>
       </Modal>}
     </div>
   )

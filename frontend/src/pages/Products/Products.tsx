@@ -59,7 +59,7 @@ export default function Products() {
       }
       accepted.reverse().forEach((product) => addRecord('products', product))
       const issueSummary = issues.length > 0 ? ` ${issues.length} ligne(s) ignorée(s) : ${issues.slice(0, 3).join(' ')}` : ''
-      notify('Import de démonstration terminé', `${accepted.length} produit(s) importé(s) localement.${issueSummary}`, issues.length > 0 ? 'info' : 'success')
+      notify('Import terminé', `${accepted.length} produit(s) importé(s) dans cette session.${issueSummary}`, issues.length > 0 ? 'info' : 'success')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Le fichier n’a pas pu être lu.'
       notify('Import impossible', message, 'error')

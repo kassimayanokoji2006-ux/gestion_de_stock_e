@@ -25,8 +25,8 @@
 }
 
 .status-badge--info {
-  color: #3a6e9f;
-  background: #edf5fd;
+  color: var(--color-navy);
+  background: var(--color-surface-soft);
 }
 
 .status-badge--neutral {

@@ -70,7 +70,7 @@ export default function Purchases() {
       return
     }
     if (paymentReference.trim() && resources.payments.some((item) => item.reference === paymentReference.trim())) {
-      notify('Référence déjà utilisée', 'Cette référence figure déjà dans les paiements de démonstration.', 'error')
+      notify('Référence déjà utilisée', 'Cette référence figure déjà dans les paiements.', 'error')
       return
     }
     const duplicate = resources.purchases.some((item) =>
@@ -87,7 +87,7 @@ export default function Purchases() {
     const weightedCost = oldQuantity > 0
       ? Math.round((oldQuantity * oldCost + received * landedUnitCost) / (oldQuantity + received))
       : landedUnitCost
-    const purchaseId = `ACH-DEMO-${String(resources.purchases.length + 1).padStart(3, '0')}`
+    const purchaseId = `ACH-${String(resources.purchases.length + 1).padStart(3, '0')}`
     const date = new Intl.DateTimeFormat('fr-FR').format(new Date())
     const purchase: DemoRecord = {
       id: purchaseId,
@@ -109,7 +109,7 @@ export default function Purchases() {
       status: oldQuantity + received > 0 ? 'Actif' : 'Rupture',
     })
     addRecord('stock', {
-      id: `MVT-DEMO-${String(resources.stock.length + 1).padStart(3, '0')}`,
+      id: `MVT-${String(resources.stock.length + 1).padStart(3, '0')}`,
       product: String(product.name),
       type: 'Réception',
       quantity: received,
@@ -131,7 +131,7 @@ export default function Purchases() {
     }
     if (Number(paidNow) > 0) {
       addRecord('payments', {
-        id: `PAY-DEMO-${String(resources.payments.length + 1).padStart(3, '0')}`,
+        id: `PAY-${String(resources.payments.length + 1).padStart(3, '0')}`,
         party: supplier,
         method: paymentMethod,
         reference: paymentReference.trim() || '—',
@@ -149,20 +149,19 @@ export default function Purchases() {
     setPaidNow('')
     setPaymentMethod('Espèces')
     setPaymentReference('')
-    notify('Réception simulée', `${received} ${String(product.unit)} reçu(s). Coût moyen indicatif : ${formatMoney(weightedCost)}. Aucune API n’a été appelée.`, 'success')
+    notify('Réception enregistrée', `${received} ${String(product.unit)} reçu(s) dans cette session. Coût moyen estimé : ${formatMoney(weightedCost)}.`, 'success')
   }
 
   return (
     <div className="purchases-page">
       <PageHeading eyebrow="Approvisionnement" title="Achats & réceptions" description="Saisissez les factures fournisseurs et réceptionnez les marchandises dans le stock." actions={<Button icon={<Plus />} onClick={() => setDialogOpen(true)}>Réceptionner un achat</Button>} />
-      <div className="purchases-demo-banner"><span className="demo-dot" /> La réception, les coûts moyens et les soldes sont simulés dans cette session uniquement.</div>
       <div className="purchase-summary">
         <article><span><Truck /></span><div><strong>{filteredPurchases.length}</strong><small>Achats dans la liste</small></div></article>
-        <article><span><Plus /></span><div><strong>{formatMoney(filteredPurchases.reduce((sum, item) => sum + Number(item.amount), 0))}</strong><small>Montants d’exemple</small></div></article>
-        <article><span className="demo-dot" /><div><strong>Stock à la réception</strong><small>Le stock ne bouge qu’à la validation de la réception.</small></div></article>
+        <article><span><Plus /></span><div><strong>{formatMoney(filteredPurchases.reduce((sum, item) => sum + Number(item.amount), 0))}</strong><small>Montants des achats</small></div></article>
+        <article><span className="summary-marker" /><div><strong>Stock à la réception</strong><small>Le stock ne bouge qu’à la validation de la réception.</small></div></article>
       </div>
       <DataTable columns={columns} rows={filteredPurchases} />
-      {dialogOpen && <Modal title="Réceptionner une facture fournisseur" description="L’enregistrement met à jour le stock et le coût pondéré de démonstration." onClose={() => setDialogOpen(false)} wide>
+      {dialogOpen && <Modal title="Réceptionner une facture fournisseur" description="L’enregistrement met à jour le stock et le coût pondéré dans cette session." onClose={() => setDialogOpen(false)} wide>
         <form className="form-grid" onSubmit={receivePurchase}>
           <label className="form-field"><span>Fournisseur *</span><select required value={supplier} onChange={(event) => setSupplier(event.target.value)}>{resources.suppliers.map((item) => <option key={item.id}>{String(item.name)}</option>)}</select></label>
           <label className="form-field"><span>Facture fournisseur *</span><input required value={invoiceNumber} onChange={(event) => setInvoiceNumber(event.target.value)} /></label>
@@ -185,7 +184,7 @@ export default function Purchases() {
             <div><span>Solde fournisseur</span><strong>{formatMoney(amountDue)}</strong></div>
             <small>{product ? `Stock actuel : ${product.stock} ${String(product.unit)} · Coût moyen estimé après réception : ${formatMoney((Number(product.stock) * Number(product.purchaseCost ?? unitCost) + Number(quantity) * (Number(unitCost) + Number(shippingCost || 0) / Math.max(1, Number(quantity)))) / Math.max(1, Number(product.stock) + Number(quantity)))}` : 'Sélectionnez un produit pour estimer le coût moyen.'}</small>
           </div>
-          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>Annuler</Button><Button type="submit">Valider la réception en démo</Button></div>
+          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>Annuler</Button><Button type="submit">Valider la réception</Button></div>
         </form>
       </Modal>}
     </div>

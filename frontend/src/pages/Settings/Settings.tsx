@@ -27,13 +27,12 @@ export default function Settings() {
 
   function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    notify('Paramètres enregistrés en démo', 'Ces préférences sont locales à la session et ne modifient pas la configuration serveur.', 'success')
+    notify('Paramètres enregistrés', 'Ces préférences restent dans cette session et ne modifient pas la configuration serveur.', 'success')
   }
 
   return (
     <div className="settings-page">
       <PageHeading eyebrow="Configuration" title="Paramètres" description="Adaptez l’espace de travail à votre entreprise. Seul le propriétaire peut modifier les paramètres sensibles." />
-      <div className="settings-demo-banner"><span className="demo-dot" /> Configuration locale de démonstration — aucune valeur n’est transmise au serveur.</div>
       <div className="settings-layout">
         <nav className="settings-tabs" aria-label="Catégories de paramètres">
           {([
@@ -72,16 +71,16 @@ export default function Settings() {
             <p className="settings-caution">Le préfixe et le séquencement continus des factures doivent être validés côté API, sans trous en cas d’annulation.</p>
           </>}
           {activeTab === 'Sécurité' && <>
-            <div className="settings-section-heading"><div><h2>Accès & sécurité</h2><p>Seuils indicatifs appliqués uniquement dans cette démonstration.</p></div><ShieldCheck /></div>
+            <div className="settings-section-heading"><div><h2>Accès & sécurité</h2><p>Règles de sécurité à configurer pour votre entreprise.</p></div><ShieldCheck /></div>
             <div className="form-grid">
               <label className="form-field"><span>Remise sans validation (%)</span><input type="number" min="0" max="100" value={discountCap} onChange={(event) => setDiscountCap(event.target.value)} /></label>
               <label className="form-field"><span>Déconnexion après inactivité (minutes)</span><input type="number" min="5" value={idleMinutes} onChange={(event) => setIdleMinutes(event.target.value)} /></label>
               <label className="form-field"><span>Longueur minimale du mot de passe</span><input type="number" min="8" defaultValue="8" /></label>
               <label className="form-field"><span>Blocage après échecs de connexion</span><input value="5 tentatives" readOnly /></label>
             </div>
-            <div className="settings-security-note"><LockKeyhole /><span>Le verrouillage, les permissions et la politique de mot de passe doivent être imposés et contrôlés par le serveur. Ces contrôles ne sont pas actifs en mode démonstration.</span></div>
+            <div className="settings-security-note"><LockKeyhole /><span>Le verrouillage, les permissions et la politique de mot de passe doivent être imposés et contrôlés par le serveur. Les paramètres saisis ici ne sont pas encore appliqués côté serveur.</span></div>
           </>}
-          <div className="settings-save"><span>Enregistrement local de démonstration</span><Button icon={<Save />} type="submit">Enregistrer les modifications</Button></div>
+          <div className="settings-save"><span>Enregistrement dans cette session</span><Button icon={<Save />} type="submit">Enregistrer les modifications</Button></div>
         </form>
       </div>
     </div>

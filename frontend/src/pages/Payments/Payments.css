@@ -1,13 +1,4 @@
-.payments-page .page-eyebrow { color: #5483b3; }
-
-.payments-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 15px;
-  color: #78879a;
-  font-size: 10px;
-}
+.payments-page .page-eyebrow { color: var(--color-accent-deep); }
 
 .payments-stats {
   margin-bottom: 14px;
@@ -83,7 +74,7 @@
 
 .payments-filters button.payments-filter--active {
   color: var(--color-navy);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
   font-weight: 650;
 }
 

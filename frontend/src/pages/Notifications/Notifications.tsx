@@ -36,7 +36,7 @@ export default function Notifications() {
     resources.notifications.filter((item) => item.status === 'Non lue').forEach((item) => {
       updateRecord('notifications', { ...item, status: 'Lue' } as DemoRecord)
     })
-    notify('Alertes mises à jour', 'Le statut a été modifié dans la démonstration locale uniquement.', 'success')
+    notify('Alertes mises à jour', 'Le statut a été modifié dans cette session uniquement.', 'success')
   }
 
   return (

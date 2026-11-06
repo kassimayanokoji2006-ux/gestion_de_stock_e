@@ -86,7 +86,7 @@ export default function Stock() {
 
     updateRecord('products', { ...product, stock: nextStock, status: nextStock === 0 ? 'Rupture' : nextStock <= 12 ? 'Stock bas' : 'Actif' })
     addRecord('stock', {
-      id: `MVT-DEMO-${String(resources.stock.length + 1).padStart(3, '0')}`,
+      id: `MVT-${String(resources.stock.length + 1).padStart(3, '0')}`,
       product: String(product.name),
       type: movementType,
       quantity: delta,
@@ -98,7 +98,7 @@ export default function Stock() {
     setDialog(null)
     setQuantity('')
     setReason('')
-    notify('Mouvement enregistré en démo', 'La quantité modifiée reste locale et ne représente pas un stock serveur.', 'success')
+    notify('Mouvement enregistré', 'La quantité modifiée reste dans cette session et ne met pas à jour le serveur.', 'success')
   }
 
   function recordInventory(event: FormEvent<HTMLFormElement>) {
@@ -119,7 +119,7 @@ export default function Stock() {
     if (countDifference !== 0) {
       updateRecord('products', { ...product, stock: Number(countedQuantity), status: Number(countedQuantity) === 0 ? 'Rupture' : Number(countedQuantity) <= 12 ? 'Stock bas' : 'Actif' })
       addRecord('stock', {
-        id: `INV-DEMO-${String(resources.stock.length + 1).padStart(3, '0')}`,
+        id: `INV-${String(resources.stock.length + 1).padStart(3, '0')}`,
         product: String(product.name),
         type: 'Inventaire',
         quantity: countDifference,
@@ -132,7 +132,7 @@ export default function Stock() {
     setDialog(null)
     setReason('')
     setCountedQuantity('')
-    notify('Comptage terminé', countDifference === 0 ? 'Aucun écart constaté.' : `Écart de ${countDifference > 0 ? '+' : ''}${countDifference} enregistré en démonstration.`, 'success')
+    notify('Comptage terminé', countDifference === 0 ? 'Aucun écart constaté.' : `Écart de ${countDifference > 0 ? '+' : ''}${countDifference} enregistré.`, 'success')
   }
 
   function shipTransfer(event: FormEvent<HTMLFormElement>) {
@@ -162,7 +162,7 @@ export default function Stock() {
       return
     }
     updateRecord('products', { ...product, stock: Number(product.stock) - Number(quantity), status: Number(product.stock) - Number(quantity) === 0 ? 'Rupture' : Number(product.stock) - Number(quantity) <= 12 ? 'Stock bas' : 'Actif' })
-    const transferId = `TRF-DEMO-${String(resources.stock.length + 1).padStart(3, '0')}`
+    const transferId = `TRF-${String(resources.stock.length + 1).padStart(3, '0')}`
     const date = new Intl.DateTimeFormat('fr-FR').format(new Date())
     addRecord('stock', {
       id: transferId,
@@ -193,7 +193,7 @@ export default function Stock() {
     setDialog(null)
     setQuantity('')
     setReason('')
-    notify('Transfert expédié en démo', 'Le mouvement est en transit. La réception doit être confirmée à destination.', 'success')
+    notify('Transfert expédié', 'Le mouvement est en transit. La réception doit être confirmée à destination.', 'success')
   }
 
   function confirmTransfer(transfer: DemoRecord) {
@@ -226,7 +226,7 @@ export default function Stock() {
       date: new Intl.DateTimeFormat('fr-FR').format(new Date()),
       status: 'Validé',
     })
-    notify('Réception simulée confirmée', `Le stock de ${destinationStore} a été mis à jour en démonstration.`, 'success')
+    notify('Réception confirmée', `Le stock de ${destinationStore} a été actualisé dans cette session.`, 'success')
   }
 
   function showDialog(mode: DialogMode) {
@@ -239,9 +239,8 @@ export default function Stock() {
   return (
     <div className="stock-page">
       <PageHeading eyebrow="Inventaires & mouvements" title="Gestion des stocks" description="Contrôlez les quantités, les écarts et les transferts de marchandises." actions={<Button icon={<Plus />} disabled={!activeStore || activeStore === ALL_STORES || (!canReceive && !canAdjust)} onClick={() => showDialog('movement')}>Nouveau mouvement</Button>} />
-      <div className="stock-demo-banner"><span className="demo-dot" /> Chaque magasin a son propre stock. Les transferts déplacent des articles entre magasins.</div>
       <section className="stats-grid stock-stats">
-        <StatCard label="Références suivies" value={String(resources.products.length)} detail="Catalogue de démonstration" icon={Package} tone="blue" />
+        <StatCard label="Références suivies" value={String(resources.products.length)} detail="Produits suivis" icon={Package} tone="blue" />
         <StatCard label="Stock bas ou en rupture" value={String(lowStock)} detail="À réapprovisionner" icon={ArrowDownLeft} tone="amber" />
         <StatCard label="Mouvements affichés" value={String(visibleMovements.length)} detail="Historique local" icon={Boxes} tone="sky" />
         <StatCard label="Transferts en transit" value={String(pendingTransfers.length)} detail="Réception à confirmer" icon={ArrowLeftRight} tone="green" />
@@ -268,7 +267,7 @@ export default function Stock() {
           <label className="form-field"><span>Type *</span><select value={movementType} onChange={(event) => setMovementType(event.target.value)}>{canReceive && <option>Entrée</option>}{canAdjust && <><option>Sortie</option><option>Casse</option><option>Péremption</option><option>Ajustement</option></>}</select></label>
           <label className="form-field"><span>Quantité *</span><input type="number" step="1" min="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="form-field form-field--full"><span>Motif *</span><input required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Enregistrer en démo</Button></div>
+          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Enregistrer le mouvement</Button></div>
         </form>
       </Modal>}
       {dialog === 'inventory' && <Modal title="Compter le stock" description="L’écart n’est appliqué qu’après confirmation. Exemple local, sans validation serveur." onClose={() => setDialog(null)}>
@@ -287,8 +286,8 @@ export default function Stock() {
           <label className="form-field"><span>Magasin destinataire *</span><select value={selectedDestination} onChange={(event) => setDestination(event.target.value)}>{transferDestinations.map((store) => <option key={store.id}>{String(store.name)}</option>)}</select></label>
           <label className="form-field"><span>Quantité expédiée *</span><input type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="form-field"><span>Motif *</span><input required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-          <div className="stock-api-note form-field--full">Le transfert modifie uniquement les données de démonstration des magasins concernés.</div>
-          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Expédier en démo</Button></div>
+          <div className="stock-api-note form-field--full">Les modifications sont conservées dans cette session et ne sont pas envoyées au serveur.</div>
+          <div className="form-actions"><Button type="button" variant="secondary" onClick={() => setDialog(null)}>Annuler</Button><Button type="submit">Expédier le transfert</Button></div>
         </form>
       </Modal>}
     </div>

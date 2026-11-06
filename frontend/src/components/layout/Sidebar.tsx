@@ -1,6 +1,5 @@
 import {
   Archive,
-  ArrowLeftRight,
   Bell,
   Boxes,
   Building2,
@@ -116,7 +115,6 @@ export default function Sidebar() {
           })}
         </nav>
         <div className="sidebar-footer">
-          <div className="sidebar-help"><span className="help-mark">?</span><span><strong>Besoin d’aide ?</strong><small>Parlez à notre équipe</small></span><ArrowLeftRight /></div>
           <div className="sidebar-version">StockManager <span>V1.0</span></div>
         </div>
       </aside>

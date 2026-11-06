@@ -79,7 +79,7 @@ export default function Receivables() {
       return
     }
     if (reference && resources.payments.some((payment) => payment.reference === reference.trim())) {
-      notify('Référence déjà utilisée', 'Cette référence figure déjà dans les paiements de démonstration.', 'error')
+      notify('Référence déjà utilisée', 'Cette référence figure déjà dans les paiements.', 'error')
       return
     }
     const nextPaid = dialogRecord.paid + paymentAmount
@@ -87,7 +87,7 @@ export default function Receivables() {
     const customer = resources.customers.find((item) => item.name === dialogRecord.customer)
     if (customer) updateRecord('customers', { ...customer, balance: Math.max(0, Number(customer.balance) - paymentAmount) })
     addRecord('payments', {
-      id: `PAY-DEMO-${String(resources.payments.length + 1).padStart(3, '0')}`,
+      id: `PAY-${String(resources.payments.length + 1).padStart(3, '0')}`,
       party: dialogRecord.customer,
       method,
       reference: reference.trim() || '—',
@@ -96,7 +96,7 @@ export default function Receivables() {
       status: ['MVola', 'Orange Money', 'Airtel Money'].includes(method) ? 'À vérifier' : 'Confirmé',
     })
     addRecord('activity', {
-      id: `ACT-DEMO-${String(resources.activity.length + 1).padStart(3, '0')}`,
+      id: `ACT-${String(resources.activity.length + 1).padStart(3, '0')}`,
       actor: 'Rado R.',
       action: 'Paiement reçu',
       detail: `${dialogRecord.customer} · ${formatMoney(paymentAmount)} · ${dialogRecord.id}`,
@@ -104,7 +104,7 @@ export default function Receivables() {
       status: 'Traçable',
     })
     closeDialog()
-    notify('Paiement partiel enregistré en démo', `${formatMoney(paymentAmount)} imputés à ${dialogRecord.id}.`, 'success')
+    notify('Paiement partiel enregistré', `${formatMoney(paymentAmount)} imputés à ${dialogRecord.id} dans cette session.`, 'success')
   }
 
   function applyWriteoff(event: FormEvent<HTMLFormElement>) {
@@ -120,7 +120,7 @@ export default function Receivables() {
     const customer = resources.customers.find((item) => item.name === dialogRecord.customer)
     if (customer) updateRecord('customers', { ...customer, balance: Math.max(0, Number(customer.balance) - balance) })
     addRecord('activity', {
-      id: `ACT-DEMO-${String(resources.activity.length + 1).padStart(3, '0')}`,
+      id: `ACT-${String(resources.activity.length + 1).padStart(3, '0')}`,
       actor: 'Rado R.',
       action: 'Abandon de créance',
       detail: `${dialogRecord.id} · ${reason.trim()}`,
@@ -128,7 +128,7 @@ export default function Receivables() {
       status: 'Traçable',
     })
     closeDialog()
-    notify('Abandon simulé', 'La créance est conservée et marquée comme abandonnée dans la démo.', 'success')
+    notify('Abandon enregistré', 'La créance est conservée et marquée comme abandonnée dans cette session.', 'success')
   }
 
   function toggleDispute(receivable: Receivable) {
@@ -138,7 +138,7 @@ export default function Receivables() {
     }
     const status = receivable.status === 'Litige' ? 'En cours' : 'Litige'
     updateRecord('receivables', { ...receivable, status })
-    notify(status === 'Litige' ? 'Créance mise en litige' : 'Litige clôturé', 'L’action reste locale à la démonstration.', 'success')
+    notify(status === 'Litige' ? 'Créance mise en litige' : 'Litige clôturé', 'La modification est conservée dans cette session.', 'success')
   }
 
   function closeDialog() {
@@ -161,11 +161,10 @@ export default function Receivables() {
   return (
     <div className="receivables-page">
       <PageHeading eyebrow="Suivi du crédit" title="Dettes & créances" description="Suivez les échéances, imputez les règlements et préparez les relances clients." />
-      <div className="receivables-demo-banner"><span className="demo-dot" /> Paiements, relances et abandons sont simulés. Aucun argent ni message réel n’est envoyé.</div>
       <section className="receivable-summary">
         <article><span>Créances ouvertes</span><strong>{formatMoney(outstandingTotal)}</strong><small>{openReceivables.length} facture(s) non soldée(s)</small></article>
         <article className="receivable-summary--late"><span>Montant en retard</span><strong>{formatMoney(lateTotal)}</strong><small>{openReceivables.filter((item) => daysPastDue(item.dueDate) > 0).length} facture(s) échue(s)</small></article>
-        <article><span>Solde fournisseur</span><strong>{formatMoney(resources.suppliers.reduce((sum, item) => sum + Number(item.balance), 0))}</strong><small>Données fournisseurs de démonstration</small></article>
+        <article><span>Solde fournisseur</span><strong>{formatMoney(resources.suppliers.reduce((sum, item) => sum + Number(item.balance), 0))}</strong><small>Solde total des fournisseurs</small></article>
       </section>
       <div className="receivable-filters" role="group" aria-label="Filtrer les créances">
         {['Toutes', 'En retard', '0 à 30 jours', '31 à 60 jours', 'Plus de 60 jours', 'Litiges'].map((option) => <button type="button" className={filter === option ? 'receivable-filter--active' : ''} key={option} onClick={() => setFilter(option)}>{option}</button>)}
@@ -195,19 +194,19 @@ export default function Receivables() {
         })}
         {visibleReceivables.length === 0 && <div className="receivable-empty">Aucune créance dans cette catégorie.</div>}
       </div>
-      {dialogRecord && action === 'payment' && <Modal title={`Encaisser · ${dialogRecord.id}`} description={`Reste à payer : ${formatMoney(dialogRecord.amount - dialogRecord.paid)} · Imputation à cette facture de démonstration.`} onClose={closeDialog}>
+      {dialogRecord && action === 'payment' && <Modal title={`Encaisser · ${dialogRecord.id}`} description={`Reste à payer : ${formatMoney(dialogRecord.amount - dialogRecord.paid)} · Imputation à cette facture.`} onClose={closeDialog}>
         <form className="form-grid" onSubmit={applyPayment}>
           <label className="form-field form-field--full"><span>Montant reçu (Ar) *</span><input type="number" min="1" max={dialogRecord.amount - dialogRecord.paid} step="1" required value={amount} onChange={(event) => setAmount(event.target.value)} autoFocus /></label>
           <label className="form-field form-field--full"><span>Mode de paiement *</span><select value={method} onChange={(event) => setMethod(event.target.value)}><option>Espèces</option><option>MVola</option><option>Orange Money</option><option>Airtel Money</option><option>Virement</option><option>Chèque</option></select></label>
           {method !== 'Espèces' && <label className="form-field form-field--full"><span>Référence de transaction *</span><input required value={reference} onChange={(event) => setReference(event.target.value)} /></label>}
-          <div className="form-actions"><Button type="button" variant="secondary" onClick={closeDialog}>Annuler</Button><Button type="submit">Enregistrer le paiement en démo</Button></div>
+          <div className="form-actions"><Button type="button" variant="secondary" onClick={closeDialog}>Annuler</Button><Button type="submit">Enregistrer le paiement</Button></div>
         </form>
       </Modal>}
       {dialogRecord && action === 'writeoff' && <Modal title={`Abandonner · ${dialogRecord.id}`} description="Action réservée au propriétaire. L’historique de la créance sera conservé." onClose={closeDialog}>
         <form className="form-grid" onSubmit={applyWriteoff}>
           <div className="writeoff-warning form-field--full"><Scale />Solde concerné : {formatMoney(dialogRecord.amount - dialogRecord.paid)}. Une justification est obligatoire.</div>
           <label className="form-field form-field--full"><span>Motif de l’abandon *</span><textarea rows={3} required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-          <div className="form-actions"><Button type="button" variant="secondary" onClick={closeDialog}>Annuler</Button><Button type="submit" variant="danger">Confirmer l’abandon en démo</Button></div>
+          <div className="form-actions"><Button type="button" variant="secondary" onClick={closeDialog}>Annuler</Button><Button type="submit" variant="danger">Confirmer l’abandon</Button></div>
         </form>
       </Modal>}
     </div>

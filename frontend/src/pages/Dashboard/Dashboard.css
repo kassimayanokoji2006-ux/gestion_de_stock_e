@@ -1,21 +1,17 @@
-.dashboard-demo-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 17px;
-  color: #77869a;
-  font-size: 10px;
+.dashboard-page > .page-heading {
+  align-items: flex-start;
 }
 
 .dashboard-store-filter {
   display: grid;
   gap: 4px;
   color: var(--color-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .dashboard-store-filter select {
+  width: 100%;
   min-width: 180px;
   min-height: 36px;
   padding: 0 10px;
@@ -48,7 +44,7 @@
   border-radius: 10px;
   color: var(--color-muted);
   background: #f8fafc;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .dashboard-detail-summary strong {
@@ -151,14 +147,14 @@
 
 .panel-heading h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   letter-spacing: -0.01em;
 }
 
 .panel-heading p {
   margin: 4px 0 0;
-  color: #8995a5;
-  font-size: 10px;
+  color: #718198;
+  font-size: 12px;
 }
 
 .panel-heading > a {
@@ -166,7 +162,7 @@
   align-items: center;
   gap: 5px;
   color: var(--color-blue);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -190,8 +186,8 @@
   display: flex;
   gap: 15px;
   margin-top: 15px;
-  color: #77869a;
-  font-size: 9px;
+  color: #64758b;
+  font-size: 11px;
 }
 
 .chart-legend span {
@@ -206,8 +202,8 @@
   border-radius: 50%;
 }
 
-.legend-dot--sales { background: #5483b3; }
-.legend-dot--purchases { background: #a9d1ed; }
+.legend-dot--sales { background: var(--color-navy); }
+.legend-dot--purchases { background: var(--color-accent); }
 
 .sales-chart {
   width: 100%;
@@ -311,9 +307,9 @@
   min-height: 32px;
   padding: 0 8px;
   border-radius: 6px;
-  color: #8a97a8;
+  color: #64758b;
   background: #f7f9fc;
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
 }
@@ -322,8 +318,8 @@
   min-height: 44px;
   padding: 0 8px;
   border-bottom: 1px solid #f1f3f6;
-  color: #6b7b8e;
-  font-size: 10px;
+  color: #53677f;
+  font-size: 12px;
 }
 
 .mini-table-row:last-child {
@@ -333,7 +329,7 @@
 .mini-table-row strong,
 .mini-table-row b {
   color: #3a4d63;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -437,7 +433,7 @@
   place-items: center;
   border-radius: 7px;
   color: var(--color-blue);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
 }
 
 .quick-actions a > span svg {
@@ -483,6 +479,19 @@
 }
 
 @media (max-width: 480px) {
+  .dashboard-page > .page-heading {
+    gap: 12px;
+  }
+
+  .dashboard-page .page-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .dashboard-store-filter {
+    width: min(100%, 260px);
+  }
+
   .stats-grid {
     grid-template-columns: 1fr;
     gap: 9px;

@@ -1,12 +1,3 @@
-.cash-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -7px 0 15px;
-  color: #77869a;
-  font-size: 10px;
-}
-
 .cash-stats {
   margin-bottom: 14px;
 }
@@ -102,7 +93,7 @@
   place-items: center;
   border-radius: 12px;
   color: var(--color-blue);
-  background: #edf4fa;
+  background: var(--color-surface-soft);
 }
 
 .cash-closed-state > span svg {
@@ -155,9 +146,9 @@
   border-radius: 50%;
 }
 
-.cash-method-dot--cash { background: #052659; }
-.cash-method-dot--mobile { background: #5483b3; }
-.cash-method-dot--bank { background: #c1e8ff; }
+.cash-method-dot--cash { background: var(--color-navy); }
+.cash-method-dot--mobile { background: var(--color-accent); }
+.cash-method-dot--bank { background: #aeb5bf; }
 
 .cash-method-total {
   display: flex;
