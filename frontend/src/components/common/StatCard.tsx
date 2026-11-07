@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 
 type Props = {
   label: string
@@ -12,14 +13,18 @@ type Props = {
 
 export default function StatCard({ label, value, detail, trend, tone = 'blue', icon: Icon, onClick }: Props) {
   const content = <>
-    <span className={`stat-icon stat-icon--${tone}`}><Icon aria-hidden="true" /></span>
-    <span className="stat-label">{label}</span>
-    <strong className="stat-value">{value}</strong>
-    <span className="stat-foot">
-      {trend && <span className={`stat-trend ${trend.startsWith('-') ? 'stat-trend--down' : ''}`}>{trend}</span>}
-      <span>{detail}</span>
+    <span className="stat-card-heading">
+      <span className="stat-label">{label}</span>
+      <span className={`stat-icon stat-icon--${tone}`}><Icon aria-hidden="true" /></span>
     </span>
-    {onClick && <span className="stat-card-hint">Voir le détail <span aria-hidden="true">→</span></span>}
+    <strong className="stat-value">{value}</strong>
+    <span className="stat-card-footer">
+      <span className="stat-foot">
+        {trend && <span className={`stat-trend ${trend.startsWith('-') ? 'stat-trend--down' : ''}`}>{trend}</span>}
+        <span>{detail}</span>
+      </span>
+      {onClick && <span className="stat-card-action" aria-hidden="true"><ArrowUpRight /></span>}
+    </span>
   </>
 
   if (onClick) {

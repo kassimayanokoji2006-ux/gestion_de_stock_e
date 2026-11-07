@@ -24,9 +24,9 @@
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
 .dashboard-detail {
@@ -39,24 +39,31 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 15px;
-  border: 1px solid #e8eef5;
-  border-radius: 10px;
-  color: var(--color-muted);
-  background: #f8fafc;
+  padding: 15px 17px;
+  border: 1px solid #e2eaf3;
+  border-radius: 12px;
+  color: #64758b;
+  background: linear-gradient(110deg, #f3f7fc, #fbfcfe);
   font-size: 13px;
 }
 
 .dashboard-detail-summary strong {
   color: var(--color-night);
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 750;
+  text-align: right;
 }
 
 .dashboard-detail-list {
   display: grid;
-  max-height: 390px;
+  max-height: min(52vh, 470px);
   overflow: auto;
-  padding: 0 2px;
+  padding: 0 8px;
+  border: 1px solid #edf1f6;
+  border-radius: 12px;
+  background: #fff;
+  scrollbar-color: #cbd6e3 transparent;
+  scrollbar-width: thin;
 }
 
 .dashboard-detail-row {
@@ -65,8 +72,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 4px;
-  border-bottom: 1px solid #edf1f5;
+  padding: 13px 8px;
+  border-bottom: 1px solid #edf1f6;
+  transition: background-color var(--transition-ui);
+}
+
+.dashboard-detail-row:hover {
+  background: #f8fafd;
 }
 
 .dashboard-detail-row:last-child {
@@ -81,15 +93,15 @@
 
 .dashboard-detail-row strong {
   overflow: hidden;
-  color: #35485f;
-  font-size: 12px;
+  color: #30445e;
+  font-size: 13px;
   font-weight: 650;
   text-overflow: ellipsis;
 }
 
 .dashboard-detail-row small {
-  color: #8290a2;
-  font-size: 10px;
+  color: #7d8ca0;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -99,8 +111,8 @@
   align-items: flex-end;
   gap: 6px;
   flex-direction: column;
-  color: #344a63;
-  font-size: 12px;
+  color: #30445e;
+  font-size: 13px;
   font-weight: 650;
 }
 
@@ -118,8 +130,8 @@
   display: flex;
   justify-content: flex-end;
   gap: 9px;
-  margin-top: 20px;
-  padding-top: 15px;
+  margin-top: 18px;
+  padding-top: 16px;
   border-top: 1px solid #edf1f5;
 }
 
@@ -478,7 +490,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .dashboard-page > .page-heading {
     gap: 12px;
   }
@@ -494,11 +506,12 @@
 
   .stats-grid {
     grid-template-columns: 1fr;
-    gap: 9px;
+    gap: 11px;
   }
 
   .stat-card {
-    padding: 14px;
+    min-height: 130px;
+    padding: 15px 16px 13px;
   }
 
   .sales-chart {

@@ -7,9 +7,10 @@ type Props = {
   onClose: () => void
   children: ReactNode
   wide?: boolean
+  className?: string
 }
 
-export default function Modal({ title, description, onClose, children, wide = false }: Props) {
+export default function Modal({ title, description, onClose, children, wide = false, className = '' }: Props) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -22,7 +23,7 @@ export default function Modal({ title, description, onClose, children, wide = fa
     <div className="modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose()
     }}>
-      <section className={`modal ${wide ? 'modal--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <section className={`modal ${wide ? 'modal--wide' : ''} ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <div className="modal-header">
           <div>
             <h2 id="modal-title">{title}</h2>

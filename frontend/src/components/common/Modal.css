@@ -38,6 +38,28 @@
   width: min(100%, 760px);
 }
 
+.modal--dashboard {
+  width: min(100%, 880px);
+  max-height: min(86vh, 820px);
+  padding: 28px;
+  border-color: #e2eaf3;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #f8faff 0, #fff 150px);
+}
+
+.modal--dashboard .modal-header {
+  margin-bottom: 18px;
+  padding-bottom: 18px;
+}
+
+.modal--dashboard .modal-header h2 {
+  font-size: 23px;
+}
+
+.modal--dashboard .modal-header p {
+  font-size: 13px;
+}
+
 .modal-header {
   display: flex;
   align-items: flex-start;
@@ -107,6 +129,11 @@
     max-height: 92vh;
     padding: 23px 18px max(20px, env(safe-area-inset-bottom));
     border-radius: 18px 18px 0 0;
+  }
+
+  .modal--dashboard {
+    max-height: 92vh;
+    padding: 23px 18px max(20px, env(safe-area-inset-bottom));
   }
 
   .modal::before {

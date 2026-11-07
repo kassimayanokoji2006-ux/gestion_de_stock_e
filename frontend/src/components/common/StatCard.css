@@ -1,30 +1,35 @@
 .stat-card {
   position: relative;
+  display: grid;
   min-width: 0;
   width: 100%;
-  overflow: hidden;
-  padding: 21px 20px 19px;
-  border: 1px solid #e8e8e8;
+  min-height: 144px;
+  grid-template-rows: auto auto 1fr;
+  gap: 12px;
+  padding: 17px 18px 15px;
+  border: 1px solid #e6ebf2;
   border-radius: var(--radius-md);
-  background: linear-gradient(145deg, #fff 0%, #fff 70%, #fffaf1 100%);
+  background:
+    radial-gradient(circle at 100% 0, rgba(252, 163, 17, 0.075), transparent 42%),
+    #fff;
   box-shadow: var(--shadow-card);
-  transition: border-color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
+  text-align: left;
+  transition: border-color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui), background-color var(--transition-ui);
 }
 
 .stat-card::before {
   position: absolute;
   top: 0;
-  right: 0;
-  left: 0;
+  left: 18px;
+  width: 32px;
   height: 3px;
-  background: linear-gradient(90deg, var(--color-navy) 0%, var(--color-accent) 72%, rgba(252, 163, 17, 0.18) 100%);
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, var(--color-navy), var(--color-accent));
   content: "";
 }
 
 .stat-card--interactive {
-  display: block;
   color: inherit;
-  text-align: left;
   font: inherit;
   cursor: pointer;
 }
@@ -35,8 +40,20 @@
 }
 
 .stat-card:hover {
-  border-color: rgba(252, 163, 17, 0.4);
+  border-color: rgba(27, 42, 73, 0.22);
   box-shadow: var(--shadow-card-hover);
+}
+
+.stat-card--interactive:hover {
+  transform: translateY(-2px);
+}
+
+.stat-card-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .stat-icon {
@@ -44,9 +61,11 @@
   width: 36px;
   height: 36px;
   float: right;
+  flex: 0 0 auto;
   place-items: center;
-  border-radius: 10px;
-  transition: transform var(--transition-ui);
+  border: 1px solid rgba(27, 42, 73, 0.05);
+  border-radius: 11px;
+  transition: transform var(--transition-ui), box-shadow var(--transition-ui);
 }
 
 .stat-card:hover .stat-icon {
@@ -64,57 +83,73 @@
 .stat-icon--amber { color: var(--color-warning); background: var(--color-warning-bg); }
 
 .stat-label {
-  display: block;
-  margin: 2px 0 8px;
+  min-width: 0;
   color: var(--color-muted);
-  font-size: 13px;
-  font-weight: 550;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
 }
 
 .stat-value {
   display: block;
+  min-width: 0;
   color: var(--color-night);
-  font-size: clamp(21px, 2vw, 26px);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
+  font-size: clamp(19px, 1.75vw, 25px);
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.stat-card-footer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  align-self: end;
 }
 
 .stat-foot {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 11px;
+  min-width: 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 7px;
   color: #718198;
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .stat-foot > span:last-child {
   min-width: 0;
 }
 
-.stat-card-hint {
+.stat-card-action {
   display: flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 5px;
-  margin-top: 12px;
-  color: var(--color-blue);
-  font-size: 11px;
-  font-weight: 650;
-  opacity: 0;
-  transform: translateY(3px);
-  transition: opacity var(--transition-ui), transform var(--transition-ui);
+  justify-content: center;
+  border: 1px solid #e9edf3;
+  border-radius: 50%;
+  color: #718198;
+  background: #fff;
+  transition: color var(--transition-ui), border-color var(--transition-ui), background-color var(--transition-ui), transform var(--transition-ui);
 }
 
-.stat-card-hint span {
-  font-size: 14px;
-  line-height: 1;
+.stat-card-action svg {
+  width: 14px;
+  height: 14px;
 }
 
-.stat-card--interactive:hover .stat-card-hint,
-.stat-card--interactive:focus-visible .stat-card-hint {
-  opacity: 1;
-  transform: translateY(0);
+.stat-card--interactive:hover .stat-card-action,
+.stat-card--interactive:focus-visible .stat-card-action {
+  transform: translate(2px, -2px);
+  border-color: var(--color-navy);
+  color: #fff;
+  background: var(--color-navy);
 }
 
 .stat-trend {
