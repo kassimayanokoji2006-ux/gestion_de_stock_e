@@ -1,0 +1,256 @@
+.data-table-shell {
+  overflow: hidden;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: var(--rayon-moyen);
+  background: #fff;
+  box-shadow: var(--ombre-carte);
+}
+
+.data-table-scroll {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 700px;
+  text-align: left;
+}
+
+.data-table th {
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--couleur-bordure);
+  color: #64758b;
+  background: #f5f8fc;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.data-table td {
+  height: 62px;
+  padding: 11px 16px;
+  border-bottom: 1px solid #edf1f6;
+  color: #526277;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background: #f5f9fd;
+}
+
+.data-table tbody tr {
+  transition: background var(--transition-interface);
+}
+
+.data-table tbody .table-row--selectionne,
+.data-table tbody .table-row--selectionne:hover {
+  background: #f1f6fc;
+}
+
+.data-table td.primary-cell {
+  color: var(--couleur-encre);
+  font-weight: 600;
+}
+
+.data-table th.selection-cell,
+.data-table td.selection-cell {
+  width: 38px;
+  padding-right: 0;
+  padding-left: 16px;
+}
+
+.data-table input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--couleur-bleu-marine);
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.sort-button:hover {
+  color: var(--couleur-bleu-marine);
+}
+
+.sort-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.table-actions-heading,
+.table-actions-cell {
+  width: 65px;
+  text-align: center;
+}
+
+.table-row-action {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  margin: 0 2px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #8391a2;
+  background: transparent;
+  transition: color var(--transition-interface), background var(--transition-interface), border-color var(--transition-interface), transform var(--transition-interface);
+}
+
+.table-row-action:hover {
+  border-color: var(--couleur-bordure);
+  color: var(--couleur-bleu-marine);
+  background: #f7f9fc;
+  transform: translateY(-1px);
+}
+
+.table-row-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.table-empty-cell {
+  height: 150px !important;
+  text-align: center;
+}
+
+.table-empty-cell strong,
+.table-empty-cell span {
+  display: block;
+}
+
+.table-empty-cell strong {
+  margin-bottom: 4px;
+  color: var(--couleur-encre);
+}
+
+.table-empty-cell span {
+  color: var(--couleur-estompee);
+  font-size: 12px;
+}
+
+.table-footer {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  border-top: 1px solid var(--couleur-bordure);
+  color: var(--couleur-estompee);
+  font-size: 12px;
+}
+
+.table-footer-selection {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.table-clear-selection {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--couleur-bleu);
+  background: #f3f7fb;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.table-clear-selection:hover {
+  color: var(--couleur-bleu-marine);
+  background: #eaf1f8;
+}
+
+.table-clear-selection svg {
+  width: 13px;
+  height: 13px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pagination span {
+  margin-right: 5px;
+}
+
+.pagination button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 7px;
+  color: #64748b;
+  background: #fff;
+}
+
+.pagination button:disabled {
+  opacity: 0.45;
+}
+
+.pagination button:not(:disabled):hover {
+  color: var(--couleur-bleu-marine);
+  background: #f4f7fb;
+}
+
+.pagination button svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (max-width: 640px) {
+  .table-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    padding: 10px 12px;
+  }
+
+  .table-footer-selection,
+  .pagination {
+    width: 100%;
+  }
+
+  .table-footer-selection {
+    justify-content: space-between;
+  }
+
+  .pagination {
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .pagination span {
+    margin-right: 1px;
+  }
+
+  .pagination button {
+    width: 32px;
+    height: 32px;
+  }
+}

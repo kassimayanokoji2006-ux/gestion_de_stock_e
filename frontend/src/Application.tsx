@@ -1,0 +1,79 @@
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import './composants/commun/commun.css'
+import './dispositions/DispositionApplication.css'
+import DispositionApplication from './dispositions/DispositionApplication'
+import { useApp } from './contextes/utiliserApplication'
+import type { AutorisationPage } from './utilitaires/autorisationsPages'
+import { pagePermissions } from './utilitaires/autorisationsPages'
+
+const Connexion = lazy(() => import('./pages/Connexion/Connexion'))
+const TableauDeBord = lazy(() => import('./pages/TableauDeBord/TableauDeBord'))
+const Produits = lazy(() => import('./pages/Produits/Produits'))
+const Stock = lazy(() => import('./pages/Stock/Stock'))
+const Ventes = lazy(() => import('./pages/Ventes/Ventes'))
+const Magasins = lazy(() => import('./pages/Magasins/Magasins'))
+const Fournisseurs = lazy(() => import('./pages/Fournisseurs/Fournisseurs'))
+const Clients = lazy(() => import('./pages/Clients/Clients'))
+const Achats = lazy(() => import('./pages/Achats/Achats'))
+const Caisse = lazy(() => import('./pages/Caisse/Caisse'))
+const Creances = lazy(() => import('./pages/Creances/Creances'))
+const Paiements = lazy(() => import('./pages/Paiements/Paiements'))
+const Depenses = lazy(() => import('./pages/Depenses/Depenses'))
+const Rapports = lazy(() => import('./pages/Rapports/Rapports'))
+const Notifications = lazy(() => import('./pages/Notifications/Notifications'))
+const Utilisateurs = lazy(() => import('./pages/Utilisateurs/Utilisateurs'))
+const Parametres = lazy(() => import('./pages/Parametres/Parametres'))
+const Activite = lazy(() => import('./pages/Activite/Activite'))
+
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const { signedIn } = useApp()
+  return signedIn ? children : <Navigate to="/connexion" replace />
+}
+
+function ControleAutorisation({ children, requirement }: { children: ReactNode; requirement?: AutorisationPage }) {
+  const { isOwner, hasPermission } = useApp()
+  const autorise = requirement === undefined || (requirement === 'owner'
+    ? isOwner
+    : hasPermission(requirement))
+
+  if (autorise) return children
+  return (
+    <section className="access-denied" role="alert">
+      <h1>Accès non autorisé</h1>
+      <p>Votre compte ne dispose pas des permissions nécessaires pour consulter cette page.</p>
+    </section>
+  )
+}
+
+function autorise(chemin: string, element: ReactNode) {
+  return <ControleAutorisation requirement={pagePermissions[chemin]}>{element}</ControleAutorisation>
+}
+
+export default function Application() {
+  return (
+    <Routes>
+      <Route path="/connexion" element={<Suspense fallback={<div className="route-loading">Ouverture de StockManager…</div>}><Connexion /></Suspense>} />
+      <Route path="/" element={<ProtectedRoute><DispositionApplication /></ProtectedRoute>}>
+        <Route index element={<TableauDeBord />} />
+        <Route path="sales" element={autorise('/sales', <Ventes />)} />
+        <Route path="cash" element={autorise('/cash', <Caisse />)} />
+        <Route path="products" element={autorise('/products', <Produits />)} />
+        <Route path="stock" element={autorise('/stock', <Stock />)} />
+        <Route path="purchases" element={autorise('/purchases', <Achats />)} />
+        <Route path="suppliers" element={autorise('/suppliers', <Fournisseurs />)} />
+        <Route path="customers" element={autorise('/customers', <Clients />)} />
+        <Route path="receivables" element={autorise('/receivables', <Creances />)} />
+        <Route path="payments" element={autorise('/payments', <Paiements />)} />
+        <Route path="expenses" element={autorise('/expenses', <Depenses />)} />
+        <Route path="reports" element={autorise('/reports', <Rapports />)} />
+        <Route path="notifications" element={autorise('/notifications', <Notifications />)} />
+        <Route path="stores" element={autorise('/stores', <Magasins />)} />
+        <Route path="users" element={autorise('/users', <Utilisateurs />)} />
+        <Route path="activity" element={autorise('/activity', <Activite />)} />
+        <Route path="settings" element={autorise('/settings', <Parametres />)} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  )
+}

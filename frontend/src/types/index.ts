@@ -1,4 +1,4 @@
-export type ResourceKey =
+export type CleRessource =
   | 'products'
   | 'stores'
   | 'suppliers'
@@ -13,12 +13,12 @@ export type ResourceKey =
   | 'users'
   | 'activity'
 
-export type DemoRecord = {
+export type EnregistrementDemo = {
   id: string
-  [key: string]: string | number | boolean
+  [cle: string]: string | number | boolean
 }
 
-export type ResourceField = {
+export type ChampRessource = {
   name: string
   label: string
   type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'select' | 'textarea'
@@ -26,20 +26,20 @@ export type ResourceField = {
   options?: string[]
 }
 
-export type ResourceColumn = {
+export type ColonneRessource = {
   key: string
   label: string
 }
 
-export type ResourceConfig = {
-  key: ResourceKey
+export type ConfigurationRessource = {
+  key: CleRessource
   title: string
   description: string
   eyebrow: string
   addLabel: string
   searchPlaceholder: string
-  fields: ResourceField[]
-  columns: ResourceColumn[]
+  fields: ChampRessource[]
+  columns: ColonneRessource[]
   defaultStatus?: string
   editable?: boolean
   deactivatable?: boolean

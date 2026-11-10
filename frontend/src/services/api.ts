@@ -2,7 +2,7 @@ import axios from 'axios'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
 
-export const isDemoMode = !apiBaseUrl
+export const estDemoMode = !apiBaseUrl
 
 export const apiClient = axios.create({
   baseURL: apiBaseUrl || undefined,
@@ -10,14 +10,14 @@ export const apiClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-export const resourceService = {
-  list<T>(path: string) {
-    return apiClient.get<T[]>(path)
+export const ressourceService = {
+  list<T>(chemin: string) {
+    return apiClient.get<T[]>(chemin)
   },
-  create<T>(path: string, payload: Partial<T>) {
-    return apiClient.post<T>(path, payload)
+  create<T>(chemin: string, payload: Partial<T>) {
+    return apiClient.post<T>(chemin, payload)
   },
-  update<T>(path: string, id: string, payload: Partial<T>) {
-    return apiClient.patch<T>(`${path}${id}/`, payload)
+  update<T>(chemin: string, identifiant: string, payload: Partial<T>) {
+    return apiClient.patch<T>(`${chemin}${identifiant}/`, payload)
   },
 }

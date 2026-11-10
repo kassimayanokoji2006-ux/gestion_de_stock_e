@@ -1,0 +1,325 @@
+@import "./Bouton.css";
+@import "./TitrePage.css";
+@import "./BadgeStatut.css";
+@import "./CarteStatistique.css";
+@import "./FenetreModale.css";
+@import "./TableauDonnees.css";
+
+.resource-page {
+  min-width: 0;
+}
+
+.summary-marker {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--couleur-accent);
+  box-shadow: 0 0 0 3px var(--couleur-accent-soft);
+}
+
+.resource-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 16px;
+}
+
+.search-field,
+.filter-field {
+  display: flex;
+  height: 42px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 10px;
+  color: #8592a4;
+  background: #fff;
+  transition: border-color var(--transition-interface), box-shadow var(--transition-interface), background var(--transition-interface);
+}
+
+.search-field:focus-within,
+.filter-field:focus-within {
+  border-color: var(--couleur-bleu-soft);
+  box-shadow: 0 0 0 3px rgba(84, 131, 179, 0.12);
+}
+
+.search-field {
+  width: min(100%, 340px);
+}
+
+.search-field svg,
+.filter-field svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.search-field input,
+.filter-field select {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #45566c;
+  background: transparent;
+  font-size: 13px;
+}
+
+.search-field button {
+  padding: 0 2px;
+  color: #758397;
+  background: transparent;
+  font-size: 19px;
+}
+
+.filter-field select {
+  cursor: pointer;
+}
+
+.results-count {
+  margin-left: auto;
+  color: var(--couleur-estompee);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 16px;
+}
+
+.form-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--couleur-encre);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+}
+
+.form-field > span:first-child {
+  color: #405670;
+  line-height: 1.4;
+}
+
+.form-field em {
+  color: var(--couleur-alerte);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid #d9e3ed;
+  border-radius: 10px;
+  outline: none;
+  color: var(--couleur-encre);
+  background-color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+  transition: border-color var(--transition-interface), box-shadow var(--transition-interface), background-color var(--transition-interface), transform var(--transition-interface);
+}
+
+.form-field select {
+  appearance: none;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23687b91' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+
+.form-field textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.form-field input:hover:not(:disabled),
+.form-field select:hover:not(:disabled),
+.form-field textarea:hover:not(:disabled) {
+  border-color: #b8cadd;
+}
+
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+  border-color: var(--couleur-bleu-soft);
+  box-shadow: 0 0 0 4px rgba(84, 131, 179, 0.13), 0 2px 6px rgba(5, 38, 89, 0.05);
+  background-color: #fcfdff;
+}
+
+.form-field:focus-within > span:first-child {
+  color: var(--couleur-bleu-marine);
+}
+
+.form-field input::placeholder,
+.form-field textarea::placeholder {
+  color: #98a7b8;
+  font-weight: 400;
+}
+
+.form-field input[readonly],
+.form-field input:disabled,
+.form-field select:disabled,
+.form-field textarea:disabled {
+  border-color: #e4eaf1;
+  color: #718198;
+  background-color: #f5f8fb;
+  cursor: not-allowed;
+}
+
+.form-field input[type="file"] {
+  min-height: auto;
+  padding: 9px;
+  background: #f8fafc;
+}
+
+.form-field input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--couleur-bleu-marine);
+  background: var(--couleur-surface-soft);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--transition-interface);
+}
+
+.form-field input[type="file"]::file-selector-button:hover {
+  background: #e5e5e5;
+}
+
+.form-field input[type="checkbox"],
+.form-field input[type="radio"] {
+  width: 17px;
+  min-height: 17px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--couleur-bleu-marine);
+}
+
+.form-field--complet,
+.form-actions {
+  grid-column: 1 / -1;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 9px;
+  margin-top: 5px;
+  padding-top: 15px;
+  border-top: 1px solid #edf1f6;
+}
+
+form :is(input, select, textarea):user-invalid {
+  border-color: #d99091;
+}
+
+form :is(input, select, textarea):user-invalid:focus {
+  box-shadow: 0 0 0 4px rgba(180, 79, 82, 0.1);
+}
+
+.toast-region {
+  position: fixed;
+  z-index: 100;
+  right: 22px;
+  bottom: 20px;
+  display: grid;
+  width: min(390px, calc(100vw - 32px));
+  gap: 9px;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--ombre-flottante);
+  animation: popover-enter 220ms ease-out both;
+}
+
+.toast > svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--couleur-bleu);
+}
+
+.toast--succes > svg { color: var(--couleur-succes); }
+.toast--erreur > svg { color: var(--couleur-alerte); }
+
+.toast div {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+
+.toast strong {
+  color: var(--couleur-encre);
+  font-size: 13px;
+}
+
+.toast span {
+  color: var(--couleur-estompee);
+  font-size: 12px;
+}
+
+.toast button {
+  padding: 0;
+  color: #94a0ae;
+  background: transparent;
+}
+
+.toast button svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 640px) {
+  .resource-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .search-field {
+    width: 100%;
+  }
+
+  .filter-field {
+    flex: 1;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-field--complet,
+  .form-actions {
+    grid-column: auto;
+  }
+
+  .form-actions {
+    flex-wrap: wrap;
+    justify-content: stretch;
+  }
+
+  .form-actions .button {
+    flex: 1 1 140px;
+  }
+}

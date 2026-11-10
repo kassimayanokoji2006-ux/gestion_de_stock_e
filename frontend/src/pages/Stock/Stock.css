@@ -1,4 +1,4 @@
-.stock-page .page-eyebrow { color: var(--color-accent-deep); }
+.stock-page .page-eyebrow { color: var(--couleur-accent-deep); }
 
 .stock-stats {
   margin-bottom: 13px;
@@ -89,7 +89,7 @@
   line-height: 1.55;
 }
 
-.inventory-difference--changed {
+.inventory-difference--modifie {
   color: #916c2d;
   background: #fff7e6;
 }

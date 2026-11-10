@@ -1,8 +1,8 @@
 body {
   background:
     radial-gradient(ellipse at 86% 4%, rgba(252, 163, 17, 0.07), transparent 29rem),
-    var(--color-canvas);
-  color: var(--color-ink);
+    var(--couleur-fond);
+  color: var(--couleur-encre);
 }
 
 body,
@@ -37,8 +37,8 @@ a {
 }
 
 ::selection {
-  color: var(--color-night);
-  background: var(--color-sky);
+  color: var(--couleur-nuit);
+  background: var(--couleur-ciel);
 }
 
 @keyframes page-enter {
@@ -133,19 +133,19 @@ a {
 .content-container .data-table tbody tr:nth-child(7) { animation-delay: 150ms; }
 
 .content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article) {
-  border-color: var(--color-border);
-  box-shadow: var(--shadow-card);
+  border-color: var(--couleur-bordure);
+  box-shadow: var(--ombre-carte);
   background-image: linear-gradient(135deg, rgba(252, 163, 17, 0.025), transparent 58%);
-  transition: border-color var(--transition-ui), box-shadow var(--transition-ui), transform var(--transition-ui);
+  transition: border-color var(--transition-interface), box-shadow var(--transition-interface), transform var(--transition-interface);
 }
 
 .content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article):hover {
   border-color: rgba(252, 163, 17, 0.34);
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: var(--ombre-carte-hover);
 }
 
 .content-container :is(.panel, .report-panel, [class$="-panel"]) {
-  border-radius: var(--radius-md);
+  border-radius: var(--rayon-moyen);
 }
 
 .topbar {

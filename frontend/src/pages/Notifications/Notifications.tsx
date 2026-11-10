@@ -1,12 +1,12 @@
 import { CheckCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import ResourcePage from '../../components/common/ResourcePage'
-import Button from '../../components/common/Button'
-import { useApp } from '../../contexts/useApp'
-import type { DemoRecord, ResourceConfig } from '../../types'
+import PageRessource from '../../composants/commun/ResourcePage'
+import Bouton from '../../composants/commun/Bouton'
+import { useApp } from '../../contextes/utiliserApplication'
+import type { EnregistrementDemo, ConfigurationRessource } from '../../types'
 import './Notifications.css'
 
-const config: ResourceConfig = {
+const configuration: ConfigurationRessource = {
   key: 'notifications',
   title: 'Notifications & alertes',
   eyebrow: 'À surveiller',
@@ -30,11 +30,11 @@ export default function Notifications() {
   const { resources, updateRecord, notify } = useApp()
   const [filter, setFilter] = useState('Toutes')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
-  const unreadCount = useMemo(() => resources.notifications.filter((item) => item.status === 'Non lue').length, [resources.notifications])
+  const nonLueCompte = useMemo(() => resources.notifications.filter((article) => article.status === 'Non lue').length, [resources.notifications])
 
-  function markAllRead() {
-    resources.notifications.filter((item) => item.status === 'Non lue').forEach((item) => {
-      updateRecord('notifications', { ...item, status: 'Lue' } as DemoRecord)
+  function marquerTousLire() {
+    resources.notifications.filter((article) => article.status === 'Non lue').forEach((article) => {
+      updateRecord('notifications', { ...article, status: 'Lue' } as EnregistrementDemo)
     })
     notify('Alertes mises à jour', 'Le statut a été modifié dans cette session uniquement.', 'success')
   }
@@ -55,15 +55,15 @@ export default function Notifications() {
             >{option}</button>
           ))}
         </div>
-        <Button variant="secondary" icon={<CheckCheck />} onClick={markAllRead} disabled={unreadCount === 0}>Tout marquer comme lu</Button>
+        <Bouton variant="secondary" icon={<CheckCheck />} onClick={marquerTousLire} disabled={nonLueCompte === 0}>Tout marquer comme lu</Bouton>
       </div>
-      <ResourcePage
-        config={{ ...config, description: `${unreadCount} alerte(s) non lue(s) · ${config.description}` }}
+      <PageRessource
+        config={{ ...configuration, description: `${nonLueCompte} alerte(s) non lue(s) · ${configuration.description}` }}
         pageClass="notifications-resource"
         selectedStatus={statusFilter}
-        onStatusChange={(value) => {
-          setStatusFilter(value)
-          setFilter(value === 'Tous les statuts' ? 'Toutes' : value === 'Non lue' ? 'Non lues' : 'Lues')
+        onStatusChange={(valeur) => {
+          setStatusFilter(valeur)
+          setFilter(valeur === 'Tous les statuts' ? 'Toutes' : valeur === 'Non lue' ? 'Non lues' : 'Lues')
         }}
       />
       {filter !== 'Toutes' && <p className="notification-filter-note">Filtre sélectionné : {filter.toLocaleLowerCase('fr')}. Utilisez « Tous les statuts » dans la liste pour affiner les résultats.</p>}
