@@ -31,24 +31,26 @@
 
 .button--principal {
   color: #fff;
-  background: var(--couleur-bleu-marine);
-  box-shadow: 0 3px 8px rgba(5, 38, 89, 0.16);
+  background: var(--couleur-accent);
+  box-shadow: 0 3px 8px rgba(22, 119, 249, 0.2);
 }
 
 .button--principal:hover:not(:disabled) {
-  background: #07346f;
-  box-shadow: 0 7px 16px rgba(5, 38, 89, 0.2);
+  background: #0867E8;
+  box-shadow: 0 7px 16px rgba(22, 119, 249, 0.25);
 }
 
 .button--secondaire {
   color: var(--couleur-bleu-marine);
   border-color: var(--couleur-bordure);
   background: #fff;
+  box-shadow: 0 2px 5px rgba(5, 38, 89, 0.06);
 }
 
 .button--secondaire:hover:not(:disabled) {
-  border-color: #bdcbd9;
-  background: #f9fbfe;
+  border-color: var(--couleur-bleu-soft);
+  background: #F3F8FE;
+  box-shadow: 0 5px 14px rgba(5, 38, 89, 0.1);
 }
 
 .button--fantome {
@@ -58,12 +60,12 @@
 
 .button--fantome:hover:not(:disabled) {
   color: var(--couleur-bleu-marine);
-  background: #f2f6fa;
+  background: var(--couleur-fond-carte-bleu);
 }
 
 .button--alerte {
-  color: var(--couleur-alerte);
-  background: var(--couleur-alerte-bg);
+  color: #fff;
+  background: var(--couleur-alerte);
 }
 
 .button svg {

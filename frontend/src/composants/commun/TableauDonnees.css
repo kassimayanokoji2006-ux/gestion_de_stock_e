@@ -108,7 +108,7 @@
   place-items: center;
   border: 1px solid transparent;
   border-radius: 8px;
-  color: #8391a2;
+  color: var(--couleur-estompee);
   background: transparent;
   transition: color var(--transition-interface), background var(--transition-interface), border-color var(--transition-interface), transform var(--transition-interface);
 }

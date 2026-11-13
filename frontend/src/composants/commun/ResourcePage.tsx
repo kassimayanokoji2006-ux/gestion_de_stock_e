@@ -21,7 +21,7 @@ type Proprietes = {
 }
 
 export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
-  const { resources, addRecord, updateRecord, notify, activeStore } = useApp()
+  const { resources, companyResources, addRecord, updateRecord, notify, activeStore } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -58,13 +58,22 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   function submitEnregistrement(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const formulaireDonnees = new FormData(evenement.currentTarget)
-    const enregistrement = Object.fromEntries(config.fields.map((champ) => {
+    const champsEnregistrement = Object.fromEntries(config.fields.map((champ) => {
       const valeur = String(formulaireDonnees.get(champ.name) ?? '').trim()
       return [champ.name, champ.type === 'number' && valeur !== '' ? Number(valeur) : valeur]
-    })) as Omit<EnregistrementDemo, 'id'>
+    }))
+    const enregistrement = {
+      ...champsEnregistrement,
+      ...(config.key === 'products' && !editingRecord
+        ? { shareWithStores: formulaireDonnees.get('shareWithStores') === 'on' }
+        : {}),
+    } as Omit<EnregistrementDemo, 'id'>
     if (config.key === 'products') {
       const code = String(enregistrement.code ?? '').toLocaleLowerCase('fr')
-      if (resources.products.some((article) => String(article.code).toLocaleLowerCase('fr') === code && article.id !== editingRecord?.id)) {
+      const codeActuel = String(editingRecord?.code ?? '').toLocaleLowerCase('fr')
+      if (companyResources.products.some((article) => (
+        String(article.code).toLocaleLowerCase('fr') === code && code !== codeActuel
+      ))) {
         notify('Code produit déjà utilisé', 'Le code produit doit rester unique pour toute l’entreprise.', 'error')
         return
       }
@@ -81,7 +90,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
       notify('Modifications enregistrées', 'Les changements restent dans cette session ; le serveur métier n’est pas connecté.', 'success')
     } else {
       const identifiant = `${config.key.toUpperCase().slice(0, 3)}-${Date.now().toString().slice(-5)}`
-      addRecord(config.key, { identifiant, ...enregistrement, status: typeof enregistrement.status === 'string' && enregistrement.status ? enregistrement.status : config.defaultStatus ?? 'Actif' })
+      addRecord(config.key, { id: identifiant, ...enregistrement, status: typeof enregistrement.status === 'string' && enregistrement.status ? enregistrement.status : config.defaultStatus ?? 'Actif' })
       notify('Entrée ajoutée', 'Cette entrée reste dans cette session ; le serveur métier n’est pas connecté.', 'success')
     }
     setIsModalOpen(false)
@@ -166,6 +175,15 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
                 )}
               </label>
             ))}
+            {config.key === 'products' && !editingRecord && (
+              <label className="product-store-option">
+                <input name="shareWithStores" type="checkbox" />
+                <span>
+                  <strong>Afficher aussi dans les autres boutiques</strong>
+                  <small>Le produit sera visible dans toutes les boutiques actives ; leur stock initial sera à zéro.</small>
+                </span>
+              </label>
+            )}
             <div className="form-actions">
               <Bouton variant="secondary" type="button" onClick={() => {
                 setIsModalOpen(false)

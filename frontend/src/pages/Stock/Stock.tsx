@@ -6,7 +6,7 @@ import FenetreModale from '../../composants/commun/FenetreModale'
 import TitrePage from '../../composants/commun/TitrePage'
 import CarteStatistique from '../../composants/commun/CarteStatistique'
 import { useApp } from '../../contextes/utiliserApplication'
-import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
+import { DEPOT_CENTRAL, TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { EnregistrementDemo } from '../../types'
 import './Stock.css'
 
@@ -40,7 +40,7 @@ export default function Stock() {
   const transfertDestinations = resources.stores.filter((magasin) => (
     magasin.status === 'Actif' &&
     magasin.name !== activeStore &&
-    (isOwner || attribueMagasinIds.includes(magasin.id))
+    (isOwner || activeStore === DEPOT_CENTRAL || attribueMagasinIds.includes(magasin.id))
   ))
   const selectionneDestination = transfertDestinations.some((magasin) => magasin.name === destination)
     ? destination

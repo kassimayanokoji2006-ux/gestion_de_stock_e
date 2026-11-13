@@ -1,6 +1,6 @@
 body {
   background:
-    radial-gradient(ellipse at 86% 4%, rgba(252, 163, 17, 0.07), transparent 29rem),
+    radial-gradient(ellipse at 86% 4%, rgba(193, 232, 255, 0.32), transparent 32rem),
     var(--couleur-fond);
   color: var(--couleur-encre);
 }
@@ -135,12 +135,12 @@ a {
 .content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article) {
   border-color: var(--couleur-bordure);
   box-shadow: var(--ombre-carte);
-  background-image: linear-gradient(135deg, rgba(252, 163, 17, 0.025), transparent 58%);
+  background-image: linear-gradient(135deg, rgba(193, 232, 255, 0.12), transparent 58%);
   transition: border-color var(--transition-interface), box-shadow var(--transition-interface), transform var(--transition-interface);
 }
 
 .content-container :is(.panel, .report-panel, [class$="-panel"], [class$="-summary"] article):hover {
-  border-color: rgba(252, 163, 17, 0.34);
+  border-color: rgba(84, 131, 179, 0.35);
   box-shadow: var(--ombre-carte-hover);
 }
 

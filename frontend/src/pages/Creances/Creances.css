@@ -17,7 +17,7 @@
 }
 
 .receivable-summary article > span {
-  color: #7d8b9b;
+  color: var(--couleur-estompee);
   font-size: 10px;
 }
 
@@ -27,7 +27,7 @@
 }
 
 .receivable-summary article > small {
-  color: #929eac;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 
@@ -55,7 +55,7 @@
   min-height: 31px;
   padding: 0 10px;
   border-radius: 6px;
-  color: #78879a;
+  color: var(--couleur-estompee);
   background: transparent;
   font-size: 10px;
   white-space: nowrap;
@@ -88,7 +88,7 @@
 .receivable-table-head {
   min-height: 39px;
   border-bottom: 1px solid var(--couleur-bordure);
-  color: #8491a2;
+  color: var(--couleur-estompee);
   background: #fafbfd;
   font-size: 8px;
   font-weight: 700;
@@ -125,7 +125,7 @@
 
 .receivable-client small,
 .receivable-table-row > span:nth-child(3) small {
-  color: #8b97a6;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 
@@ -144,7 +144,7 @@
   height: 27px;
   place-items: center;
   border-radius: 6px;
-  color: #7f8ea0;
+  color: var(--couleur-estompee);
   background: transparent;
 }
 
@@ -162,7 +162,7 @@
   display: grid;
   min-height: 100px;
   place-items: center;
-  color: #8794a4;
+  color: var(--couleur-estompee);
   font-size: 11px;
 }
 

@@ -4,6 +4,7 @@ import './composants/commun/commun.css'
 import './dispositions/DispositionApplication.css'
 import DispositionApplication from './dispositions/DispositionApplication'
 import { useApp } from './contextes/utiliserApplication'
+import { DEPOT_CENTRAL } from './donnees/donneesDemo'
 import type { AutorisationPage } from './utilitaires/autorisationsPages'
 import { pagePermissions } from './utilitaires/autorisationsPages'
 
@@ -32,16 +33,20 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function ControleAutorisation({ children, requirement }: { children: ReactNode; requirement?: AutorisationPage }) {
-  const { isOwner, hasPermission } = useApp()
-  const autorise = requirement === undefined || (requirement === 'owner'
+  const { isOwner, hasPermission, activeStore } = useApp()
+  const fonctionnaliteVente = requirement === 'Vendre' || requirement === 'Ouvrir et clôturer sa caisse'
+  const autorise = !(activeStore === DEPOT_CENTRAL && fonctionnaliteVente) &&
+    (requirement === undefined || (requirement === 'owner'
     ? isOwner
-    : hasPermission(requirement))
+    : hasPermission(requirement)))
 
   if (autorise) return children
   return (
     <section className="access-denied" role="alert">
-      <h1>Accès non autorisé</h1>
-      <p>Votre compte ne dispose pas des permissions nécessaires pour consulter cette page.</p>
+      <h1>{activeStore === DEPOT_CENTRAL && fonctionnaliteVente ? 'Fonction indisponible au dépôt central' : 'Accès non autorisé'}</h1>
+      <p>{activeStore === DEPOT_CENTRAL && fonctionnaliteVente
+        ? 'Le dépôt central sert uniquement au stockage et à la distribution des marchandises. Sélectionnez un magasin pour accéder aux ventes ou à la caisse.'
+        : 'Votre compte ne dispose pas des permissions nécessaires pour consulter cette page.'}</p>
     </section>
   )
 }

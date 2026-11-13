@@ -26,7 +26,11 @@ const pageTitles: Record<string, string> = {
   '/settings': 'Paramètres',
 }
 
-export default function Entete() {
+type Proprietes = {
+  onToggleSidebar: () => void
+}
+
+export default function Entete({ onToggleSidebar }: Proprietes) {
   const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut, currentAccount, isOwner, switchDemoAccount } = useApp()
   const emplacement = useLocation()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -49,7 +53,13 @@ export default function Entete() {
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <button type="button" className="mobile-menu-button" aria-label="Ouvrir le menu" onClick={() => setSidebarOpen(true)}><Menu /></button>
+        <button type="button" className="mobile-menu-button" aria-label="Réduire ou ouvrir le menu" onClick={() => {
+          if (window.matchMedia('(max-width: 980px)').matches) {
+            setSidebarOpen(true)
+            return
+          }
+          onToggleSidebar()
+        }}><Menu /></button>
         <div className="breadcrumb">
           <span>{activeStore || 'Aucun magasin sélectionné'}</span>
           <b>/</b>

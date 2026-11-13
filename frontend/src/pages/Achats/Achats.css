@@ -52,7 +52,7 @@
 }
 
 .purchase-summary small {
-  color: #8895a4;
+  color: var(--couleur-estompee);
   font-size: 9px;
   line-height: 1.4;
 }
@@ -70,7 +70,7 @@
 .purchase-calculation > div {
   display: flex;
   justify-content: space-between;
-  color: #718095;
+  color: var(--couleur-estompee);
   font-size: 10px;
 }
 
@@ -80,7 +80,7 @@
 
 .purchase-calculation small {
   margin-top: 2px;
-  color: #8a97a8;
+  color: var(--couleur-estompee);
   font-size: 9px;
   line-height: 1.5;
 }

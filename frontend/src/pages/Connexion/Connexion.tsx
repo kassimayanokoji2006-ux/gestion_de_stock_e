@@ -39,13 +39,26 @@ export default function Connexion() {
           <h2>Découvrez StockManager</h2>
           <p className="login-description">
             {estDemoMode
-              ? 'Le serveur métier n’est pas connecté. Parcourez les écrans avec des données d’exemple.'
-              : 'L’authentification n’est pas encore intégrée. Explorez les écrans avec un compte de démonstration.'}
+              ? 'Saisissez les identifiants de votre choix pour parcourir les écrans avec des données d’exemple.'
+              : 'L’authentification n’est pas encore intégrée. Saisissez les identifiants de votre choix pour explorer la démonstration.'}
           </p>
-          <div className="login-notice" role="note">
-            Les données sont fictives. Les opérations effectuées restent dans cette session et ne sont pas envoyées au serveur.
-          </div>
-          <Bouton className="login-submit" icon={<ArrowRight aria-hidden="true" />} onClick={signInDemo}>Ouvrir la démonstration</Bouton>
+          <form className="login-form" onSubmit={(event) => {
+            event.preventDefault()
+            signInDemo()
+          }}>
+            <label className="login-field">
+              <span>Adresse e-mail</span>
+              <input type="email" name="email" autoComplete="email" placeholder="nom@exemple.com" required />
+            </label>
+            <label className="login-field">
+              <span>Mot de passe</span>
+              <input type="password" name="password" autoComplete="current-password" placeholder="Saisissez un mot de passe" required />
+            </label>
+            <div className="login-notice" role="note">
+              Mode démonstration : ces identifiants ne sont pas vérifiés ni envoyés au serveur. Les données sont fictives et les opérations restent dans cette session.
+            </div>
+            <Bouton type="submit" className="login-submit" icon={<ArrowRight aria-hidden="true" />}>Ouvrir la démonstration</Bouton>
+          </form>
           <div className="login-security"><Info aria-hidden="true" /><span>Aucun identifiant réel n’est demandé ni vérifié.</span></div>
         </div>
       </section>

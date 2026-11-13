@@ -44,7 +44,7 @@
 }
 
 .users-overview small {
-  color: #8491a2;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 
@@ -62,7 +62,7 @@
 
 .owner-reminder p {
   margin: 0;
-  color: #8491a2;
+  color: var(--couleur-estompee);
   font-size: 10px;
 }
 
@@ -75,7 +75,7 @@
 
 .users-toolbar > span {
   margin-left: auto;
-  color: #7d8b9c;
+  color: var(--couleur-estompee);
   font-size: 10px;
 }
 

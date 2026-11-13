@@ -13,6 +13,7 @@ export const initialResources: Record<CleRessource, EnregistrementDemo[]> = {
     { id: 'MAG-01', name: 'Magasin Analakely', manager: 'Rado R.', location: 'Antananarivo', status: 'Actif' },
     { id: 'MAG-02', name: 'Magasin Ivato', manager: 'Mialy N.', location: 'Antananarivo', status: 'Actif' },
     { id: 'MAG-03', name: 'Magasin Toamasina', manager: 'Hery T.', location: 'Toamasina', status: 'Actif' },
+    { id: 'MAG-04', name: 'Dépôt central', manager: 'Responsable du dépôt', location: 'Antananarivo', status: 'Actif' },
   ],
   suppliers: [
     { id: 'FOU-018', name: 'Bati Distribution', contact: '034 12 345 67', purchases: 18, balance: 2450000, status: 'À jour' },
@@ -64,6 +65,7 @@ export const initialResources: Record<CleRessource, EnregistrementDemo[]> = {
     { id: 'USR-001', name: 'Rado R.', email: 'rado@stockmanager.mg', accountType: 'Propriétaire', profile: '—', storeIds: '', stores: 'Tous les magasins', permissions: '*', lastSeen: 'En ligne', status: 'Actif' },
     { id: 'USR-002', name: 'Mialy N.', email: 'mialy@stockmanager.mg', accountType: 'Utilisateur', profile: 'Magasinier', storeIds: 'MAG-02', stores: 'Magasin Ivato', permissions: 'Réceptions et mouvements de stock,Achats et fournisseurs', lastSeen: 'Aujourd’hui', status: 'Actif' },
     { id: 'USR-003', name: 'Hery T.', email: 'hery@stockmanager.mg', accountType: 'Utilisateur', profile: 'Caissier', storeIds: 'MAG-03', stores: 'Magasin Toamasina', permissions: 'Vendre,Ouvrir et clôturer sa caisse,Consulter clients et crédit', discountLimit: 5, lastSeen: 'Hier', status: 'Actif' },
+    { id: 'USR-004', name: 'Responsable dépôt central', email: 'depot@stockmanager.mg', accountType: 'Utilisateur', profile: 'Magasinier', storeIds: 'MAG-04', stores: 'Dépôt central', permissions: 'Réceptions et mouvements de stock', lastSeen: 'En ligne', status: 'Actif' },
   ],
   activity: [
     { id: 'ACT-881', actor: 'Rado R.', action: 'Mise à jour du prix', detail: 'Ciment Portland 50 kg · 37 000 → 38 500 Ar', date: 'Aujourd’hui, 09:32', status: 'Traçable' },
@@ -83,6 +85,7 @@ export const tableauDeBordVentes = [
 ]
 
 export const TOUS_MAGASINS = 'Tous les magasins'
+export const DEPOT_CENTRAL = 'Dépôt central'
 export const demoMagasinNames = initialResources.stores.map((magasin) => String(magasin.name))
 
 const ressourceKeys: CleRessource[] = [
@@ -127,6 +130,10 @@ export function creerMagasinResources(magasinNom: string, magasinIndice: number)
       continue
     }
     if (cle === 'users') {
+      scopedResources[cle] = []
+      continue
+    }
+    if (cle === 'sales' && magasinNom === DEPOT_CENTRAL) {
       scopedResources[cle] = []
       continue
     }

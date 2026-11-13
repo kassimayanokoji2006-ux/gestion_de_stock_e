@@ -212,7 +212,13 @@ function trouverZipEntries(donnees: Uint8Array) {
     if (expandedTaille > maximumExpandedTaille) throw new Error('Un composant du fichier Excel dépasse la taille maximale autorisée.')
     expandedTotal += expandedTaille
     if (expandedTotal > maximumExpandedTaille) throw new Error('Le contenu décompressé du fichier Excel dépasse la taille maximale autorisée.')
-    entries.set(nom, { nom, methode, compresseTaille, expandedTaille, localDecalage })
+    entries.set(nom, {
+      name: nom,
+      method: methode,
+      compressedSize: compresseTaille,
+      expandedSize: expandedTaille,
+      localOffset: localDecalage,
+    })
     decalage = nomFin + supplementaireLength + commentLength
   }
   return entries

@@ -21,7 +21,7 @@
   gap: 9px;
   padding: 0 10px;
   border-radius: 7px;
-  color: #718095;
+  color: var(--couleur-estompee);
   text-align: left;
   background: transparent;
   font-size: 11px;
@@ -64,7 +64,7 @@
 
 .settings-section-heading p {
   margin: 4px 0 0;
-  color: #8a97a8;
+  color: var(--couleur-estompee);
   font-size: 10px;
 }
 
@@ -97,7 +97,7 @@
 }
 
 .settings-subsection span {
-  color: #8a97a8;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 
@@ -193,7 +193,7 @@
 }
 
 .settings-save > span {
-  color: #929eac;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 

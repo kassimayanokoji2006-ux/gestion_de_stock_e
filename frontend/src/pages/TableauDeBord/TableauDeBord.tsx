@@ -38,12 +38,19 @@ import { useApp } from '../../contextes/utiliserApplication'
 import { formaterArgent } from '../../utilitaires/formatage'
 import './TableauDeBord.css'
 
-const graphiqueColors = ['#FCA311', '#14213D', '#E5E5E5', '#FCA311', '#14213D']
+const graphiqueColors = [
+  'var(--couleur-graphique-1)',
+  'var(--couleur-graphique-2)',
+  'var(--couleur-graphique-3)',
+  'var(--couleur-graphique-4)',
+  'var(--couleur-graphique-5)',
+]
 
 const periodeOptions = [
   { value: 'today', label: "Aujourd'hui" },
   { value: '7days', label: '7 derniers jours' },
   { value: '30days', label: '30 derniers jours' },
+  { value: '90days', label: '90 derniers jours' },
   { value: 'month', label: 'Ce mois' },
 ] as const
 
@@ -112,8 +119,15 @@ function periodeDebut(periode: PeriodeTableauDeBord, aujourdhui: Date) {
   if (periode === 'month') return new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), 1)
 
   const debut = new Date(aujourdhui)
-  debut.setDate(debut.getDate() - (periode === '7days' ? 6 : 29))
+  const nombreJours = periode === '7days' ? 6 : periode === '30days' ? 29 : 89
+  debut.setDate(debut.getDate() - nombreJours)
   return debut
+}
+
+function calculerTendance(valeurActuelle: number, valeurPrecedente: number) {
+  if (valeurPrecedente <= 0) return undefined
+  const variation = ((valeurActuelle - valeurPrecedente) / valeurPrecedente) * 100
+  return `${variation > 0 ? '+' : ''}${Math.round(variation)} %`
 }
 
 function dateCle(date: Date) {
@@ -185,6 +199,7 @@ export default function TableauDeBord() {
     cashSessionOpen,
     openCashSessionCount,
     openCashStores,
+    currentAccount,
   } = useApp()
   const [period, setPeriod] = useState<PeriodeTableauDeBord>('7days')
   const [selectedDashboardStore, setSelectedDashboardStore] = useState(TOUS_MAGASINS)
@@ -215,11 +230,19 @@ export default function TableauDeBord() {
     const date = analyserEnregistrementDate(vente.date)
     return date !== null && debutOfJour(date) >= debut && debutOfJour(date) <= aujourdhui
   })
+  const nombreJoursPeriode = Math.round((aujourdhui.getTime() - debut.getTime()) / 86_400_000) + 1
+  const debutPeriodePrecedente = new Date(debut)
+  debutPeriodePrecedente.setDate(debutPeriodePrecedente.getDate() - nombreJoursPeriode)
+  const ventesPeriodePrecedente = ventes.filter((vente) => {
+    const date = analyserEnregistrementDate(vente.date)
+    return date !== null && debutOfJour(date) >= debutPeriodePrecedente && debutOfJour(date) < debut
+  })
   const periodeAchats = achats.filter((achat) => {
     const date = analyserEnregistrementDate(achat.date)
     return date !== null && debutOfJour(date) >= debut && debutOfJour(date) <= aujourdhui
   })
   const ventesTotal = periodeVentes.reduce((sum, vente) => sum + (Number(vente.total) || 0), 0)
+  const ventesPrecedentesTotal = ventesPeriodePrecedente.reduce((sum, vente) => sum + (Number(vente.total) || 0), 0)
   const achatTotal = periodeAchats.reduce((sum, achat) => sum + (Number(achat.amount) || 0), 0)
   const clientSolde = customers.reduce((sum, client) => sum + (Number(client.balance) || 0), 0)
   const inventaireTotal = products.reduce((sum, produit) => sum + (Number(produit.stock) || 0), 0)
@@ -250,7 +273,7 @@ export default function TableauDeBord() {
     ? caisseStores
     : caisseStores.filter((magasin) => magasin.name === activeStore)
   const graphiqueDonnees = obtenirPeriodeGraphiqueDonnees(ventes, achats, period, aujourdhui)
-  const graphiqueTickInterval = period === '30days' ? 4 : period === 'month' ? 2 : 0
+  const graphiqueTickInterval = period === '90days' ? 13 : period === '30days' ? 4 : period === 'month' ? 2 : 0
 
   const inventaireByCategorie = products.reduce<Record<string, number>>((totals, produit) => {
     const categorie = String(produit.category ?? 'Sans catégorie')
@@ -399,12 +422,15 @@ export default function TableauDeBord() {
     month: 'long',
     year: 'numeric',
   }).format(maintenant)
+  const nomUtilisateur = String(currentAccount.name ?? '').trim().split(/\s+/)[0] || 'Utilisateur'
+  const tendanceChiffreAffaires = calculerTendance(ventesTotal, ventesPrecedentesTotal)
+  const tendanceNombreVentes = calculerTendance(periodeVentes.length, ventesPeriodePrecedente.length)
 
   return (
     <div className="dashboard-page">
       <TitrePage
         eyebrow={aujourdhuiLibelle.charAt(0).toLocaleUpperCase('fr') + aujourdhuiLibelle.slice(1)}
-        title="Tableau de bord"
+        title={`Bonjour, ${nomUtilisateur} !`}
         description={`Vue d’ensemble de votre activité pour ${tableauDeBordScope}.`}
         actions={
           <div className="dashboard-header-actions">
@@ -430,8 +456,8 @@ export default function TableauDeBord() {
       />
 
       <section className="stats-grid" aria-label="Indicateurs clés">
-        <CarteStatistique label="Chiffre d’affaires" value={formaterArgent(ventesTotal)} detail={`${periodeVentes.length} vente(s) · ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
-        <CarteStatistique label="Nombre de ventes" value={new Intl.NumberFormat('fr-FR').format(periodeVentes.length)} detail={`Sur ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={ShoppingCart} tone="sky" onClick={() => setDetail('sales')} />
+        <CarteStatistique label="Chiffre d’affaires" value={formaterArgent(ventesTotal)} trend={tendanceChiffreAffaires} detail={tendanceChiffreAffaires ? 'vs période précédente' : `${periodeVentes.length} vente(s) · ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
+        <CarteStatistique label="Nombre de ventes" value={new Intl.NumberFormat('fr-FR').format(periodeVentes.length)} trend={tendanceNombreVentes} detail={tendanceNombreVentes ? 'vs période précédente' : `Sur ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={ShoppingCart} tone="sky" onClick={() => setDetail('sales')} />
         <CarteStatistique label="Bénéfice" value="—" detail="Coûts par vente non disponibles" icon={TrendingUp} tone="green" />
         <CarteStatistique label="Valeur du stock" value={formaterArgent(inventaireValeur)} detail="Valorisation au prix de vente" icon={Boxes} tone="blue" onClick={() => setDetail('stock')} />
         <CarteStatistique label="Stock à surveiller" value={String(basStock.length)} detail={`${basStock.filter((produit) => produit.status === 'Rupture').length} rupture(s) · ${basStock.filter((produit) => produit.status === 'Stock bas').length} stock(s) bas`} icon={Package} tone="amber" onClick={() => setDetail('stock')} />
@@ -481,24 +507,24 @@ export default function TableauDeBord() {
                   <AreaChart data={graphiqueDonnees} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
                     <defs>
                       <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#FCA311" stopOpacity={0.22} />
-                        <stop offset="95%" stopColor="#FCA311" stopOpacity={0} />
+                        <stop offset="0%" stopColor="var(--couleur-graphique-1)" stopOpacity={0.38} />
+                        <stop offset="95%" stopColor="var(--couleur-graphique-1)" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="purchasesFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#14213D" stopOpacity={0.12} />
-                        <stop offset="95%" stopColor="#14213D" stopOpacity={0} />
+                        <stop offset="0%" stopColor="var(--couleur-graphique-4)" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="var(--couleur-graphique-4)" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid vertical={false} stroke="#E5E5E5" strokeDasharray="3 5" />
-                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#69758A', fontSize: 11 }} interval={graphiqueTickInterval} dy={9} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: '#69758A', fontSize: 10 }} tickFormatter={(valeur: number) => valeur >= 1_000_000 ? `${(valeur / 1_000_000).toLocaleString('fr-FR')} M` : new Intl.NumberFormat('fr-FR').format(valeur)} width={44} />
+                    <CartesianGrid vertical={false} stroke="var(--couleur-bordure)" strokeDasharray="3 5" />
+                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--couleur-estompee)', fontSize: 11 }} interval={graphiqueTickInterval} dy={9} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--couleur-estompee)', fontSize: 10 }} tickFormatter={(valeur: number) => valeur >= 1_000_000 ? `${(valeur / 1_000_000).toLocaleString('fr-FR')} M` : new Intl.NumberFormat('fr-FR').format(valeur)} width={44} />
                     <Tooltip
                       labelFormatter={(libelle) => String(libelle)}
                       formatter={(valeur, nom) => [formaterArgent(Number(valeur)), String(nom)]}
-                      contentStyle={{ border: '1px solid #E5E5E5', borderRadius: 12, boxShadow: '0 8px 24px rgba(20, 33, 61, 0.1)', fontSize: 12 }}
+                      contentStyle={{ border: '1px solid var(--couleur-bordure)', borderRadius: 12, boxShadow: '0 8px 24px rgba(2, 16, 36, 0.1)', fontSize: 12 }}
                     />
-                    <Area type="monotone" dataKey="sales" name="Ventes" stroke="#FCA311" strokeWidth={2.5} fill="url(#salesFill)" activeDot={{ r: 4, strokeWidth: 0 }} />
-                    <Area type="monotone" dataKey="purchases" name="Achats" stroke="#14213D" strokeWidth={2} fill="url(#purchasesFill)" activeDot={{ r: 4, strokeWidth: 0 }} />
+                    <Area type="monotone" dataKey="sales" name="Ventes" stroke="var(--couleur-graphique-1)" strokeWidth={3} fill="url(#salesFill)" activeDot={{ r: 5, strokeWidth: 0 }} />
+                    <Area type="monotone" dataKey="purchases" name="Achats" stroke="var(--couleur-graphique-4)" strokeWidth={2.5} fill="url(#purchasesFill)" activeDot={{ r: 5, strokeWidth: 0 }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -532,7 +558,7 @@ export default function TableauDeBord() {
                     <Pie data={repartitionDonnees} dataKey="value" nameKey="name" innerRadius={65} outerRadius={91} paddingAngle={3} stroke="none">
                       {repartitionDonnees.map((entree) => <Cell key={entree.name} fill={entree.color} />)}
                     </Pie>
-                    <Tooltip formatter={(valeur) => [formaterArgent(Number(valeur)), 'Montant']} contentStyle={{ border: '1px solid #E5E5E5', borderRadius: 12, fontSize: 12 }} />
+                    <Tooltip formatter={(valeur) => [formaterArgent(Number(valeur)), 'Montant']} contentStyle={{ border: '1px solid var(--couleur-bordure)', borderRadius: 12, fontSize: 12 }} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="distribution-total">

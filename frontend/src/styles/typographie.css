@@ -29,6 +29,6 @@ textarea {
 }
 
 ::placeholder {
-  color: #748398;
+  color: var(--couleur-estompee);
   opacity: 1;
 }

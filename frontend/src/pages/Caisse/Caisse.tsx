@@ -67,7 +67,7 @@ export default function Caisse() {
     addCashMovement({
       id: `MVT-${Date.now()}`,
       type: movementType,
-      montant,
+      amount: montant,
       reason: movementReason.trim(),
       time: new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date()),
     })

@@ -32,7 +32,7 @@
 }
 
 .transfer-inbox > div:first-child span {
-  color: #8391a1;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 
@@ -57,7 +57,7 @@
 }
 
 .transfer-inbox-row small {
-  color: #8997a7;
+  color: var(--couleur-estompee);
   font-size: 9px;
 }
 
@@ -73,7 +73,7 @@
 }
 
 .stock-filter > span {
-  color: #8290a1;
+  color: var(--couleur-estompee);
   font-size: 10px;
   white-space: nowrap;
 }
@@ -83,7 +83,7 @@
   grid-column: 1 / -1;
   padding: 9px 10px;
   border-radius: 7px;
-  color: #708095;
+  color: var(--couleur-estompee);
   background: #f4f7fa;
   font-size: 10px;
   line-height: 1.55;

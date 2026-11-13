@@ -21,6 +21,38 @@ type ArticlePanier = {
   quantity: number
 }
 
+type ArticleVendu = {
+  id: string
+  name: string
+  unit: string
+  price: number
+  quantity: number
+}
+
+function lireArticlesVendus(valeur: unknown): ArticleVendu[] {
+  if (typeof valeur !== 'string') return []
+  try {
+    const articles: unknown = JSON.parse(valeur)
+    if (!Array.isArray(articles)) return []
+    return articles.filter((article): article is ArticleVendu => (
+      typeof article === 'object' &&
+      article !== null &&
+      'id' in article &&
+      typeof article.id === 'string' &&
+      'name' in article &&
+      typeof article.name === 'string' &&
+      'unit' in article &&
+      typeof article.unit === 'string' &&
+      'price' in article &&
+      typeof article.price === 'number' &&
+      'quantity' in article &&
+      typeof article.quantity === 'number'
+    ))
+  } catch {
+    return []
+  }
+}
+
 function estCartArticle(valeur: unknown): valeur is ArticlePanier {
   if (typeof valeur !== 'object' || valeur === null) return false
   const article = valeur as Record<string, unknown>
@@ -61,6 +93,7 @@ export default function Ventes() {
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
   const [amountReceived, setAmountReceived] = useState('')
   const [receipt, setReceipt] = useState<EnregistrementDemo | null>(null)
+  const [afficherToutesVentes, setAfficherToutesVentes] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const encaisserVerrou = useRef(false)
   const storageAvertissementShown = useRef(false)
@@ -86,6 +119,7 @@ export default function Ventes() {
     String(produit.code).toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))
   )), [products, query])
   const total = cart.reduce((sum, article) => sum + article.price * article.quantity, 0)
+  const receiptArticles = receipt ? lireArticlesVendus(receipt.items) : []
   const customers = resources.customers
   const selectionneClient = customers.find((article) => article.name === customer)
   const creditSolde = Number(selectionneClient?.balance ?? 0)
@@ -166,6 +200,7 @@ export default function Ventes() {
       date: new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
       method: paymentMethod,
       status: paymentMethod === 'Crédit' ? 'En cours' : 'Payée',
+      items: JSON.stringify(cart.map(({ id, name, unit, price, quantity }) => ({ id, name, unit, price, quantity }))),
     }
     cart.forEach((article) => {
       const produit = resources.products.find((actuel) => actuel.id === article.id)
@@ -285,20 +320,41 @@ export default function Ventes() {
         </aside>
       </div>
       <section className="sales-recent">
-        <div className="sales-recent-heading"><div><h2>Ventes récentes</h2><p>Factures et opérations créées dans cette session.</p></div><Link to="/receivables">Voir les créances <ArrowRight /></Link></div>
+        <div className="sales-recent-heading">
+          <div><h2>{afficherToutesVentes ? 'Toutes les ventes' : 'Ventes récentes'}</h2><p>Factures et opérations créées dans cette session.</p></div>
+          <div className="sales-history-actions">
+            {resources.sales.length > 4 && (
+              <button type="button" onClick={() => setAfficherToutesVentes((afficher) => !afficher)}>
+                {afficherToutesVentes ? 'Réduire la liste' : `Voir toutes les ventes (${resources.sales.length})`}
+              </button>
+            )}
+            <Link to="/receivables">Voir les créances <ArrowRight /></Link>
+          </div>
+        </div>
         <div className="sales-recent-list">
-          {resources.sales.slice(0, 4).map((vente) => <div key={vente.id}><strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} /></div>)}
+          {(afficherToutesVentes ? resources.sales : resources.sales.slice(0, 4)).map((vente) => <button type="button" className="sales-recent-item" key={vente.id} aria-label={`Afficher le détail de la vente ${String(vente.id)}`} onClick={() => setReceipt(vente)}><strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} /></button>)}
+          {resources.sales.length === 0 && <p className="sales-history-empty">Aucune vente enregistrée pour le moment.</p>}
         </div>
       </section>
       {receipt && (
-        <FenetreModale title="Vente enregistrée" description={`${String(receipt.id)} · Aucune facture officielle n’a été créée.`} onClose={() => setReceipt(null)}>
+        <FenetreModale title="Détail de la vente" description={`${String(receipt.id)} · Aperçu non officiel.`} onClose={() => setReceipt(null)}>
           <div className="receipt-preview">
             <span>ENTREPRISE RAVAKA</span><strong>Aperçu du reçu de vente</strong>
             <div><span>Facture</span><b>{String(receipt.id)}</b></div>
             <div><span>Client</span><b>{String(receipt.customer)}</b></div>
+            <div><span>Date</span><b>{String(receipt.date ?? 'Non renseignée')}</b></div>
+            <div><span>Magasin</span><b>{String(receipt.store ?? 'Non renseigné')}</b></div>
             <div><span>Mode de paiement</span><b>{String(receipt.method)}</b></div>
+            <div><span>Statut</span><b>{String(receipt.status)}</b></div>
+            <strong>Articles vendus</strong>
+            {receiptArticles.length > 0 ? receiptArticles.map((article) => (
+              <div className="receipt-item" key={article.id}>
+                <span>{article.name} · {article.quantity} {article.unit} × {formaterArgent(article.price)}</span>
+                <b>{formaterArgent(article.quantity * article.price)}</b>
+              </div>
+            )) : <p className="receipt-items-unavailable">Le détail des articles n’est pas disponible pour cette vente.</p>}
             <div className="receipt-total"><span>Total</span><strong>{formaterArgent(Number(receipt.total))}</strong></div>
-            <p>Cet aperçu n’a pas valeur de justificatif comptable.</p>
+            <p>Cet aperçu n’a pas valeur de justificatif comptable ou fiscal.</p>
           </div>
           <div className="receipt-print">
             <strong>ENTREPRISE RAVAKA</strong>
@@ -306,7 +362,15 @@ export default function Ventes() {
             <hr />
             <div>Facture : {String(receipt.id)}</div>
             <div>Client : {String(receipt.customer)}</div>
+            <div>Date : {String(receipt.date ?? 'Non renseignée')}</div>
+            <div>Magasin : {String(receipt.store ?? 'Non renseigné')}</div>
             <div>Mode : {String(receipt.method)}</div>
+            <div>Statut : {String(receipt.status)}</div>
+            <hr />
+            {receiptArticles.map((article) => (
+              <div key={article.id}>{article.name} · {article.quantity} {article.unit} × {formaterArgent(article.price)} = {formaterArgent(article.quantity * article.price)}</div>
+            ))}
+            {receiptArticles.length === 0 && <div>Détail des articles non disponible.</div>}
             <hr />
             <strong>Total : {formaterArgent(Number(receipt.total))}</strong>
             <p>Cet aperçu n’a pas valeur de justificatif comptable ou fiscal.</p>

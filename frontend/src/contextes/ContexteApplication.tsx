@@ -104,7 +104,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     : cashMovementsByStore[activeStore] ?? [], [activeStore, cashMovementsByStore])
 
   const notifier = useCallback<ValeurContexteApplication['notify']>((titre, message, ton = 'info') => {
-    setNotices((actuel) => [...actuel, { id: Date.now() + Math.random(), titre, message, ton }])
+    setNotices((actuel) => [...actuel, { id: Date.now() + Math.random(), title: titre, message, tone: ton }])
   }, [])
 
   const fermerNotification = useCallback((identifiant: number) => {
@@ -132,11 +132,22 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         notifier('Magasin requis', 'Sélectionnez un magasin pour définir le stock initial du nouveau produit.', 'error')
         return
       }
+      const { shareWithStores, ...produitEnregistrement } = enregistrement
+      const partagerEntreMagasins = shareWithStores === true
+      const magasinsVisibles = new Set(
+        storeRecords
+          .filter((magasin) => magasin.status === 'Actif')
+          .map((magasin) => String(magasin.name)),
+      )
+      const magasinsCibles = partagerEntreMagasins
+        ? [...magasinsVisibles]
+        : [activeStore]
       setResourcesByStore((actuel) => Object.fromEntries(Object.entries(actuel).map(([store, storeResources]) => {
+        if (!magasinsCibles.includes(store)) return [store, storeResources]
         const stock = store === activeStore ? Number(enregistrement.stock ?? 0) : 0
         const magasinIdentifiant = store.replace(/[^A-Z0-9]/gi, '').toUpperCase()
         const produit = {
-          ...enregistrement,
+          ...produitEnregistrement,
           id: `${enregistrement.id}-${magasinIdentifiant}`,
           store,
           stock,
@@ -164,7 +175,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       }
       return suivant
     })
-  }, [activeStore, resourcesByStore, notifier])
+  }, [activeStore, resourcesByStore, storeRecords, notifier])
 
   const mettreAJourEnregistrement = useCallback((cle: CleRessource, enregistrement: EnregistrementDemo) => {
     if (cle === 'users') {
@@ -286,7 +297,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     if (!activeStore || activeStore === TOUS_MAGASINS) return
     setCashSessions((actuel) => ({
       ...actuel,
-      [activeStore]: { open: true, openingMontant },
+      [activeStore]: { open: true, openingAmount: openingMontant },
     }))
   }, [activeStore])
 
@@ -326,31 +337,31 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const valeur = useMemo<ValeurContexteApplication>(() => ({
     resources,
     companyResources,
-    ouvrirCaisseSessionCompte,
-    ouvrirCaisseStores,
+    openCashSessionCount: ouvrirCaisseSessionCompte,
+    openCashStores: ouvrirCaisseStores,
     activeStore,
     setActiveStore: selectionnerActifMagasin,
-    actuelCompte,
-    estOwner,
-    aAutorisation,
-    changerDemoCompte,
+    currentAccount: actuelCompte,
+    isOwner: estOwner,
+    hasPermission: aAutorisation,
+    switchDemoAccount: changerDemoCompte,
     sidebarOpen,
     setSidebarOpen,
     signedIn,
     signInDemo: () => setSignedIn(true),
-    signerOut,
+    signOut: signerOut,
     notices,
-    notifier,
-    fermerNotification,
-    ajouterEnregistrement,
-    mettreAJourEnregistrement,
-    ajusterMagasinProduitStock,
+    notify: notifier,
+    dismissNotice: fermerNotification,
+    addRecord: ajouterEnregistrement,
+    updateRecord: mettreAJourEnregistrement,
+    adjustStoreProductStock: ajusterMagasinProduitStock,
     cashSessionOpen: caisseSession.open,
     cashOpeningAmount: caisseSession.openingAmount,
-    caisseMovements,
-    debutCaisseSession,
-    fermerCaisseSession,
-    ajouterCaisseMouvement,
+    cashMovements: caisseMovements,
+    startCashSession: debutCaisseSession,
+    closeCashSession: fermerCaisseSession,
+    addCashMovement: ajouterCaisseMouvement,
   }), [
     resources,
     companyResources,

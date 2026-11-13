@@ -29,11 +29,11 @@ export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun rés
   const [sortKey, setSortKey] = useState('')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
   const [page, setPage] = useState(1)
-  const [selection, setSelection] = useState<{ rowsKey: string; ids: string[] }>(() => ({ rowsCle, ids: [] }))
+  const [selection, setSelection] = useState<{ rowsKey: string; ids: string[] }>(() => ({ rowsKey: rowsCle, ids: [] }))
   const pageSelectionRef = useRef<HTMLInputElement>(null)
   const pageTaille = 7
 
-  if (selection.rowsKey !== rowsCle) setSelection({ rowsCle, ids: [] })
+  if (selection.rowsKey !== rowsCle) setSelection({ rowsKey: rowsCle, ids: [] })
   const selectionne = selection.rowsKey === rowsCle ? selection.ids : []
 
   const sortedRows = useMemo(() => {
@@ -75,7 +75,7 @@ export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun rés
       const ids = actuelSelection.includes(identifiant)
         ? actuelSelection.filter((valeur) => valeur !== identifiant)
         : [...actuelSelection, identifiant]
-      return { rowsCle, ids }
+      return { rowsKey: rowsCle, ids }
     })
   }
 
@@ -87,7 +87,7 @@ export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun rés
       const ids = tousSelectionne
         ? actuelSelection.filter((identifiant) => !pageIds.includes(identifiant))
         : [...new Set([...actuelSelection, ...pageIds])]
-      return { rowsCle, ids }
+      return { rowsKey: rowsCle, ids }
     })
   }
 
@@ -154,7 +154,7 @@ export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun rés
         <div className="table-footer-selection">
           <span aria-live="polite">{selectionne.length > 0 ? `${selectionne.length} ligne(s) sélectionnée(s)` : `${rows.length} résultat(s)`}</span>
           {selectionne.length > 0 && (
-            <button type="button" className="table-clear-selection" onClick={() => setSelection({ rowsCle, ids: [] })}>
+            <button type="button" className="table-clear-selection" onClick={() => setSelection({ rowsKey: rowsCle, ids: [] })}>
               <X aria-hidden="true" />
               Désélectionner
             </button>

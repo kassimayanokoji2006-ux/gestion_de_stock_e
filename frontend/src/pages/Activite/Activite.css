@@ -4,7 +4,7 @@
   justify-content: flex-end;
   gap: 8px;
   margin-bottom: 12px;
-  color: #74839a;
+  color: var(--couleur-estompee);
   font-size: 11px;
 }
 

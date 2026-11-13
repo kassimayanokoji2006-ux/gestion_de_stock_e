@@ -281,7 +281,7 @@
 }
 
 .login-form-card > .login-eyebrow {
-  color: #8a96a8;
+  color: var(--couleur-estompee);
 }
 
 .login-form-card h2 {
@@ -295,9 +295,41 @@
 
 .login-description {
   margin: 0;
-  color: #78869a;
+  color: var(--couleur-estompee);
   font-size: 13px;
   line-height: 1.65;
+}
+
+.login-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 21px;
+}
+
+.login-field {
+  display: grid;
+  gap: 7px;
+  color: #35445a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.login-field input {
+  width: 100%;
+  min-height: 45px;
+  padding: 0 12px;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
+  outline: none;
+  color: #172541;
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.login-field input:focus {
+  border-color: #f0a51c;
+  box-shadow: 0 0 0 3px rgba(252, 163, 17, 0.13);
 }
 
 .login-submit {
@@ -305,7 +337,7 @@
   width: 100%;
   min-height: 50px;
   justify-content: center;
-  margin-top: 23px;
+  margin-top: 0;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 650;
@@ -317,7 +349,7 @@
 }
 
 .login-notice {
-  margin-top: 21px;
+  margin-top: 0;
   padding: 13px 14px;
   border: 1px solid #f1ddb5;
   border-radius: 10px;

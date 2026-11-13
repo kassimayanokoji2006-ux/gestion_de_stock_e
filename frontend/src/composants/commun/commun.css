@@ -34,7 +34,7 @@
   padding: 0 12px;
   border: 1px solid var(--couleur-bordure);
   border-radius: 10px;
-  color: #8592a4;
+  color: var(--couleur-estompee);
   background: #fff;
   transition: border-color var(--transition-interface), box-shadow var(--transition-interface), background var(--transition-interface);
 }
@@ -69,7 +69,7 @@
 
 .search-field button {
   padding: 0 2px;
-  color: #758397;
+  color: var(--couleur-estompee);
   background: transparent;
   font-size: 19px;
 }
@@ -164,7 +164,7 @@
 
 .form-field input::placeholder,
 .form-field textarea::placeholder {
-  color: #98a7b8;
+  color: var(--couleur-estompee);
   font-weight: 400;
 }
 
@@ -173,7 +173,7 @@
 .form-field select:disabled,
 .form-field textarea:disabled {
   border-color: #e4eaf1;
-  color: #718198;
+  color: var(--couleur-estompee);
   background-color: #f5f8fb;
   cursor: not-allowed;
 }
@@ -283,7 +283,7 @@ form :is(input, select, textarea):user-invalid:focus {
 
 .toast button {
   padding: 0;
-  color: #94a0ae;
+  color: var(--couleur-estompee);
   background: transparent;
 }
 

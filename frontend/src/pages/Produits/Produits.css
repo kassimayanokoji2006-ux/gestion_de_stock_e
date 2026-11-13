@@ -1,1 +1,38 @@
 .products-page .page-eyebrow { color: var(--couleur-accent-deep); }
+
+.product-store-option {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: var(--rayon-petit);
+  background: var(--couleur-fond-carte-bleu);
+  cursor: pointer;
+}
+
+.product-store-option input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: var(--couleur-bleu-marine);
+}
+
+.product-store-option span {
+  display: grid;
+  gap: 4px;
+}
+
+.product-store-option strong {
+  color: var(--couleur-encre);
+  font-size: 12px;
+}
+
+.product-store-option small {
+  color: var(--couleur-estompee);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}

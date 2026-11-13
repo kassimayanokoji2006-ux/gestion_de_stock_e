@@ -1,5 +1,4 @@
 import {
-  Archive,
   Bell,
   Boxes,
   Building2,
@@ -15,11 +14,14 @@ import {
   ShoppingCart,
   Store,
   Truck,
+  TrendingUp,
   Users,
   Wallet,
+  ChevronDown,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useApp } from '../../contextes/utiliserApplication'
+import { DEPOT_CENTRAL, TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { pagePermissions } from '../../utilitaires/autorisationsPages'
 import './BarreLaterale.css'
 
@@ -45,19 +47,14 @@ const groups = [
       { to: '/suppliers', label: 'Fournisseurs', icon: Truck },
       { to: '/receivables', label: 'Dettes & créances', icon: HandCoins },
       { to: '/payments', label: 'Paiements', icon: CreditCard },
-      { to: '/expenses', label: 'Dépenses', icon: CircleDollarSign },
     ],
   },
   {
-    label: 'Pilotage',
+    label: 'Gestion',
     links: [
+      { to: '/expenses', label: 'Dépenses', icon: CircleDollarSign },
       { to: '/reports', label: 'Rapports', icon: FileBarChart },
       { to: '/notifications', label: 'Notifications', icon: Bell },
-    ],
-  },
-  {
-    label: 'Administration',
-    links: [
       { to: '/stores', label: 'Entreprise & magasins', icon: Building2 },
       { to: '/users', label: 'Utilisateurs & droits', icon: Users },
       { to: '/activity', label: 'Journal d’activité', icon: ClipboardList },
@@ -66,28 +63,43 @@ const groups = [
   },
 ]
 
-export default function BarreLaterale() {
-  const { sidebarOpen, setSidebarOpen, resources, isOwner, hasPermission, activeStore, currentAccount } = useApp()
+type Proprietes = {
+  collapsed: boolean
+}
+
+export default function BarreLaterale({ collapsed }: Proprietes) {
+  const { sidebarOpen, setSidebarOpen, resources, isOwner, hasPermission, activeStore, currentAccount, setActiveStore } = useApp()
   const nonLueCompte = resources.notifications.filter((article) => article.status === 'Non lue').length
+  const attribueMagasinIds = String(currentAccount.storeIds ?? '').split(',').filter(Boolean)
+  const disponibleStores = resources.stores.filter((magasin) => (
+    magasin.status === 'Actif' && (isOwner || attribueMagasinIds.includes(magasin.id))
+  ))
 
   return (
     <>
       {sidebarOpen && <button className="sidebar-backdrop" aria-label="Fermer le menu" onClick={() => setSidebarOpen(false)} />}
-      <aside className={`sidebar ${sidebarOpen ? 'sidebar--open' : ''}`}>
+      <aside className={`sidebar ${sidebarOpen ? 'sidebar--open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
         <NavLink to="/" className="brand" onClick={() => setSidebarOpen(false)}>
-          <span className="brand-mark"><Archive aria-hidden="true" /></span>
+          <span className="brand-mark"><TrendingUp aria-hidden="true" /></span>
           <span className="brand-name">stock<span>manager</span><small>GESTION COMMERCIALE</small></span>
         </NavLink>
         <div className="sidebar-workspace">
           <div className="workspace-icon"><Store aria-hidden="true" /></div>
           <div className="workspace-copy">
-            <strong>{activeStore || 'Aucun magasin sélectionné'}</strong>
+            <label className="workspace-store-label" htmlFor="sidebar-store-select">MAGASIN ACTIF</label>
+            <select id="sidebar-store-select" value={activeStore} onChange={(evenement) => setActiveStore(evenement.target.value)} aria-label="Choisir le magasin actif">
+              {!activeStore && <option value="" disabled>Choisir un magasin</option>}
+              {disponibleStores.map((magasin) => <option key={magasin.id}>{String(magasin.name)}</option>)}
+              {isOwner && <option>{TOUS_MAGASINS}</option>}
+            </select>
             <span>{String(currentAccount.accountType)} · Contexte actif</span>
           </div>
+          <ChevronDown className="workspace-chevron" aria-hidden="true" />
         </div>
         <nav className="sidebar-nav" aria-label="Navigation principale">
           {groups.map((groupe) => {
             const links = groupe.links.filter(({ to }) => {
+              if (activeStore === DEPOT_CENTRAL && (to === '/sales' || to === '/cash')) return false
               const autorisation = pagePermissions[to]
               if (autorisation === undefined) return true
               if (autorisation === 'owner') return isOwner
@@ -103,6 +115,7 @@ export default function BarreLaterale() {
                   to={to}
                   end={to === '/'}
                   className={({ isActive }) => `nav-link ${isActive ? 'nav-link--active' : ''}`}
+                  title={collapsed ? label : undefined}
                   onClick={() => setSidebarOpen(false)}
                 >
                   <Icon aria-hidden="true" />
@@ -115,7 +128,7 @@ export default function BarreLaterale() {
           })}
         </nav>
         <div className="sidebar-footer">
-          <div className="sidebar-version">StockManager <span>V1.0</span></div>
+          <div className="sidebar-version"><span className="sidebar-version-mark">SM</span><span className="sidebar-version-copy"><strong>StockManager v1.0</strong><small>Votre partenaire de gestion</small></span></div>
         </div>
       </aside>
     </>

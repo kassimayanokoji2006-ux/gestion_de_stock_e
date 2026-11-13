@@ -39,14 +39,14 @@ export default function Produits() {
         const brutPrix = obtenirCellule(ligne, ['price', 'prix', 'prixdetail', 'prixdevente'])
         const stock = Number(brutStock.replace(/\s/g, '').replace(',', '.'))
         const prix = Number(brutPrix.replace(/\s/g, '').replace(',', '.'))
-        const ligne = ligneIndice + 2
+        const numeroLigne = ligneIndice + 2
         if (!code || !nom || !brutPrix || !Number.isFinite(stock) || stock < 0 || !Number.isFinite(prix) || prix < 0 || !Number.isInteger(prix)) {
-          issues.push(`Ligne ${ligne} : code, désignation, quantité (positive) ou prix entier invalide.`)
+          issues.push(`Ligne ${numeroLigne} : code, désignation, quantité (positive) ou prix entier invalide.`)
           return
         }
         const normalizedCode = code.toLocaleLowerCase('fr')
         if (existantCodes.has(normalizedCode) || importedCodes.has(normalizedCode)) {
-          issues.push(`Ligne ${ligne} : le code « ${code} » existe déjà.`)
+          issues.push(`Ligne ${numeroLigne} : le code « ${code} » existe déjà.`)
           return
         }
         importedCodes.add(normalizedCode)

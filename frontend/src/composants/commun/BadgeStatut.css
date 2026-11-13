@@ -30,6 +30,6 @@
 }
 
 .status-badge--neutre {
-  color: #6f7d8f;
+  color: var(--couleur-estompee);
   background: #f0f3f6;
 }
