@@ -20,8 +20,8 @@
   min-width: 0;
   padding: 28px 30px 42px;
   background:
-    radial-gradient(ellipse at 95% 0, rgba(193, 232, 255, 0.2), transparent 32rem),
-    var(--couleur-fond);
+    radial-gradient(ellipse at 86% 45%, rgba(84, 131, 179, 0.15), transparent 25rem),
+    linear-gradient(110deg, #fff 4%, #f5f9ff 48%, #e8f3ff 100%);
 }
 
 .content-container {

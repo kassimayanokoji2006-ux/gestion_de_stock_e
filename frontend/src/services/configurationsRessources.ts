@@ -11,6 +11,7 @@ export const ressourceConfigs: Record<Exclude<CleRessource, 'users' | 'activity'
     deactivatable: true,
     searchPlaceholder: 'Rechercher par nom, code ou catégorie…',
     columns: [
+      { key: 'image', label: 'Image' },
       { key: 'code', label: 'Code' },
       { key: 'name', label: 'Désignation' },
       { key: 'category', label: 'Catégorie' },
@@ -22,6 +23,7 @@ export const ressourceConfigs: Record<Exclude<CleRessource, 'users' | 'activity'
     fields: [
       { name: 'code', label: 'Code produit', required: true },
       { name: 'name', label: 'Désignation', required: true },
+      { name: 'image', label: 'Image du produit (facultative)', type: 'file' },
       { name: 'category', label: 'Catégorie', required: true },
       { name: 'stock', label: 'Stock initial', type: 'number', required: true },
       { name: 'unit', label: 'Unité de base', required: true },

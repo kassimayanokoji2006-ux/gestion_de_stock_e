@@ -3,7 +3,8 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { EnregistrementDemo, ConfigurationRessource } from '../../types'
-import { telechargerCsv, telechargerXlsx } from '../../utilitaires/tableur'
+import { telechargerPdf } from '../../utilitaires/exportPdf'
+import { telechargerXlsx } from '../../utilitaires/tableur'
 import Bouton from './Bouton'
 import TableauDonnees from './TableauDonnees'
 import FenetreModale from './FenetreModale'
@@ -20,12 +21,34 @@ type Proprietes = {
   extraActions?: ReactNode
 }
 
+function prefixeCategorie(categorie: string) {
+  return categorie.normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleUpperCase('fr')
+    .replace(/[^A-Z0-9]/g, '') || 'CAT'
+}
+
+function prochainCodeProduit(categorie: string, produits: EnregistrementDemo[]) {
+  const base = prefixeCategorie(categorie)
+  let prefix = base.slice(0, 3)
+  const prefixesCategories = new Set(produits.map((produit) => prefixeCategorie(String(produit.category ?? ''))))
+  const collisions = [...prefixesCategories].filter((nom) => nom !== base && nom.slice(0, 3) === prefix)
+  if (collisions.length > 0) prefix = base.slice(0, 4)
+  const motif = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}--(\\d+)$`)
+  const maximum = produits.reduce((max, produit) => {
+    const match = motif.exec(String(produit.code ?? ''))
+    return match ? Math.max(max, Number(match[1])) : max
+  }, 0)
+  return `${prefix}--${String(maximum + 1).padStart(4, '0')}`
+}
+
 export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
   const { resources, companyResources, addRecord, updateRecord, notify, activeStore } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<EnregistrementDemo | null>(null)
+  const [categoryDraft, setCategoryDraft] = useState('')
   const rows = resources[config.key]
   const peutModifierInScope = (Boolean(activeStore) && activeStore !== TOUS_MAGASINS) || config.key === 'stores'
 
@@ -43,32 +66,55 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   }), [rows, query, actifStatut, activeStore, filterRows])
 
   const exporterRows = filteredRows.map((ligne) => config.columns.map((colonne) => ligne[colonne.key] ?? ''))
-  const exporterCsv = () => {
+  const exporterPdf = () => {
     const entete = config.columns.map((colonne) => colonne.label)
-    telechargerCsv(`${config.key}.csv`, entete, exporterRows)
-    notify('Export CSV terminé', 'Le fichier contient les données affichées dans cette session.', 'info')
+    telechargerPdf({
+      filename: config.key,
+      title: config.title,
+      subtitle: config.description,
+      headers: entete,
+      rows: exporterRows,
+      metadata: [
+        ['Magasin', activeStore || 'Non sélectionné'],
+        ['Enregistrements', String(exporterRows.length)],
+      ],
+    })
+    notify('Export PDF terminé', `${exporterRows.length} enregistrement(s) filtré(s) ont été exportés.`, 'success')
   }
 
   const exporterExcel = () => {
     const entete = config.columns.map((colonne) => colonne.label)
     telechargerXlsx(`${config.key}.xlsx`, entete, exporterRows.map((ligne) => ligne.map(String)))
-    notify('Export Excel terminé', 'Le classeur contient les données affichées dans cette session.', 'info')
+    notify('Export Excel terminé', 'Le classeur contient les données affichées.', 'info')
   }
 
   function submitEnregistrement(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const formulaireDonnees = new FormData(evenement.currentTarget)
+    const image = formulaireDonnees.get('image')
+    if (image instanceof File && image.size > 5 * 1024 * 1024) {
+      notify('Image trop volumineuse', 'La taille maximale de l’image est de 5 Mo.', 'error')
+      return
+    }
     const champsEnregistrement = Object.fromEntries(config.fields.map((champ) => {
-      const valeur = String(formulaireDonnees.get(champ.name) ?? '').trim()
-      return [champ.name, champ.type === 'number' && valeur !== '' ? Number(valeur) : valeur]
+      const valeur = formulaireDonnees.get(champ.name)
+      if (champ.type === 'file') {
+        return [champ.name, valeur instanceof File && valeur.size > 0 ? valeur : '']
+      }
+      const valeurTexte = String(valeur ?? '').trim()
+      return [champ.name, champ.type === 'number' && valeurTexte !== '' ? Number(valeurTexte) : valeurTexte]
     }))
     const enregistrement = {
       ...champsEnregistrement,
       ...(config.key === 'products' && !editingRecord
-        ? { shareWithStores: formulaireDonnees.get('shareWithStores') === 'on' }
+        ? {
+            code: prochainCodeProduit(categoryDraft, companyResources.products),
+            auto_generate_code: true,
+            shareWithStores: formulaireDonnees.get('shareWithStores') === 'on',
+          }
         : {}),
     } as Omit<EnregistrementDemo, 'id'>
-    if (config.key === 'products') {
+    if (config.key === 'products' && !enregistrement.auto_generate_code) {
       const code = String(enregistrement.code ?? '').toLocaleLowerCase('fr')
       const codeActuel = String(editingRecord?.code ?? '').toLocaleLowerCase('fr')
       if (companyResources.products.some((article) => (
@@ -87,11 +133,11 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
     }
     if (editingRecord) {
       updateRecord(config.key, { ...editingRecord, ...enregistrement, id: editingRecord.id, status: typeof enregistrement.status === 'string' ? enregistrement.status : editingRecord.status })
-      notify('Modifications enregistrées', 'Les changements restent dans cette session ; le serveur métier n’est pas connecté.', 'success')
+      notify('Modifications enregistrées', 'Les changements ont été transmis au serveur.', 'success')
     } else {
       const identifiant = `${config.key.toUpperCase().slice(0, 3)}-${Date.now().toString().slice(-5)}`
       addRecord(config.key, { id: identifiant, ...enregistrement, status: typeof enregistrement.status === 'string' && enregistrement.status ? enregistrement.status : config.defaultStatus ?? 'Actif' })
-      notify('Entrée ajoutée', 'Cette entrée reste dans cette session ; le serveur métier n’est pas connecté.', 'success')
+      notify('Entrée ajoutée', 'Cette entrée a été transmise au serveur.', 'success')
     }
     setIsModalOpen(false)
     setEditingRecord(null)
@@ -99,6 +145,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
 
   function ouvrirEditor(enregistrement?: EnregistrementDemo) {
     setEditingRecord(enregistrement ?? null)
+    setCategoryDraft(String(enregistrement?.category ?? ''))
     setIsModalOpen(true)
   }
 
@@ -126,7 +173,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
         actions={
           <>
             {peutModifierInScope && extraActions}
-            <Bouton variant="secondary" icon={<Download />} onClick={exporterCsv}>Exporter CSV</Bouton>
+            <Bouton variant="secondary" icon={<Download />} onClick={exporterPdf}>Exporter PDF</Bouton>
             <Bouton variant="secondary" icon={<Download />} onClick={exporterExcel}>Exporter Excel</Bouton>
             {canAdd && peutModifierInScope && <Bouton icon={<Plus />} onClick={() => ouvrirEditor()}>{config.addLabel}</Bouton>}
           </>
@@ -159,17 +206,39 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
           setIsModalOpen(false)
           setEditingRecord(null)
         }}>
-          <form className="form-grid" onSubmit={submitEnregistrement}>
+          <form className="form-grid" encType="multipart/form-data" onSubmit={submitEnregistrement}>
             {config.fields.map((champ) => (
               <label className={`form-field ${champ.type === 'textarea' ? 'form-field--full' : ''}`} key={champ.name}>
                 <span>{champ.label}{champ.required && <em> *</em>}</span>
-                {champ.type === 'select' ? (
+                {champ.type === 'file' ? (
+                  <>
+                    <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" />
+                    {typeof editingRecord?.image === 'string' && editingRecord.image && (
+                      <img className="product-image-preview" src={editingRecord.image} alt={`Image actuelle de ${String(editingRecord.name ?? 'ce produit')}`} />
+                    )}
+                    <small>JPG, PNG ou WebP · 5 Mo maximum. L’image est facultative.</small>
+                  </>
+                ) : champ.type === 'select' ? (
                   <select name={champ.name} required={champ.required} defaultValue={String(editingRecord?.[champ.name] ?? '')}>
                     <option value="" disabled>Choisir une option</option>
                     {champ.options?.map((option) => <option key={option}>{option}</option>)}
                   </select>
                 ) : champ.type === 'textarea' ? (
                   <textarea name={champ.name} required={champ.required} rows={3} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
+                ) : config.key === 'products' && champ.name === 'category' ? (
+                  <input name={champ.name} type="text" required={champ.required} value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)} />
+                ) : config.key === 'products' && champ.name === 'code' ? (
+                  <>
+                    <input
+                      name={champ.name}
+                      type="text"
+                      required={champ.required}
+                      readOnly
+                      value={editingRecord ? String(editingRecord.code ?? '') : categoryDraft ? prochainCodeProduit(categoryDraft, companyResources.products) : ''}
+                      placeholder="Saisi automatiquement après la catégorie"
+                    />
+                    {!editingRecord && <small>Code généré automatiquement à partir de la catégorie.</small>}
+                  </>
                 ) : (
                   <input name={champ.name} type={champ.type ?? 'text'} required={champ.required} min={champ.type === 'number' ? 0 : undefined} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
                 )}

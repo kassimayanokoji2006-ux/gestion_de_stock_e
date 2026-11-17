@@ -1,14 +1,29 @@
 .stock-page .page-eyebrow { color: var(--couleur-accent-deep); }
 
+.stock-refresh-icon--active {
+  animation: stock-refresh-spin 800ms linear infinite;
+}
+
+@keyframes stock-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+
 .stock-stats {
   margin-bottom: 13px;
 }
 
 .stock-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 9px;
   margin-bottom: 13px;
+}
+
+.stock-refresh-note {
+  margin-right: auto;
+  color: var(--couleur-estompee);
+  font-size: 11px;
 }
 
 .transfer-inbox {
@@ -103,6 +118,10 @@
   .stock-actions {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .stock-refresh-note {
+    margin: 0;
   }
 
   .stock-filter {

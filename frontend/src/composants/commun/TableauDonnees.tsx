@@ -14,9 +14,13 @@ type Proprietes = {
   canArchiveRow?: (ligne: EnregistrementDemo) => boolean
 }
 
-function formaterCellule(cle: string, valeur: string | number | boolean | undefined) {
+function formaterCellule(cle: string, valeur: string | number | boolean | File | undefined) {
   if (valeur === undefined || valeur === '') return '—'
-  if (['amount', 'total', 'balance', 'paid', 'price', 'purchaseCost', 'creditLimit'].includes(cle)) {
+  if (valeur instanceof File) return valeur.name
+  if (cle === 'image' && typeof valeur === 'string') {
+    return <img className="product-image-thumbnail" src={valeur} alt="" loading="lazy" />
+  }
+  if (['amount', 'total', 'balance', 'paid', 'price', 'purchaseCost', 'stockValue', 'creditLimit'].includes(cle)) {
     const montant = typeof valeur === 'number' ? valeur : Number(valeur)
     if (Number.isFinite(montant)) return `${new Intl.NumberFormat('fr-FR').format(montant)} Ar`
   }

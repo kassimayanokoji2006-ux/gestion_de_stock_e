@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Barcode, Check, Minus, Plus, Printer, Search, ShoppingCart, Trash2 } from 'lucide-react'
+import { ArrowRight, Barcode, Check, Grid2X2, History, Minus, Package, Plus, Printer, RefreshCw, Search, ShoppingBag, ShoppingCart, Trash2, X } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import FenetreModale from '../../composants/commun/FenetreModale'
 import BadgeStatut from '../../composants/commun/BadgeStatut'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
+import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
 import { formaterArgent } from '../../utilitaires/formatage'
 import './Ventes.css'
@@ -53,6 +54,20 @@ function lireArticlesVendus(valeur: unknown): ArticleVendu[] {
   }
 }
 
+function mapPaymentMethod(method: string) {
+  const methods: Record<string, string> = {
+    'Espèces': 'cash',
+    MVola: 'mvola',
+    'Orange Money': 'orange_money',
+    'Airtel Money': 'airtel_money',
+    Virement: 'bank_transfer',
+    Chèque: 'cheque',
+    'Carte bancaire': 'card',
+    Crédit: 'credit',
+  }
+  return methods[method] ?? 'cash'
+}
+
 function estCartArticle(valeur: unknown): valeur is ArticlePanier {
   if (typeof valeur !== 'object' || valeur === null) return false
   const article = valeur as Record<string, unknown>
@@ -67,7 +82,7 @@ function estCartArticle(valeur: unknown): valeur is ArticlePanier {
 
 function lireSavedCart(magasin: string) {
   try {
-    const savedCart = sessionStorage.getItem(`stockmanager-demo-cart:${encodeURIComponent(magasin)}`)
+    const savedCart = sessionStorage.getItem(`stockmanager-cart:${encodeURIComponent(magasin)}`)
     if (!savedCart) return { items: [] as ArticlePanier[], warning: '' }
     const parsed: unknown = JSON.parse(savedCart)
     if (!Array.isArray(parsed) || !parsed.every(estCartArticle)) {
@@ -83,21 +98,25 @@ function lireSavedCart(magasin: string) {
 }
 
 export default function Ventes() {
-  const { resources, activeStore, cashSessionOpen, addRecord, updateRecord, notify } = useApp()
+  const { resources, activeStore, cashSessionOpen, notify, refreshData, refreshSalesData } = useApp()
   const [query, setQuery] = useState('')
+  const [catalogView, setCatalogView] = useState<'search' | 'categories'>('search')
+  const [selectedCategory, setSelectedCategory] = useState('Toutes les catégories')
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
   const [savedCart] = useState(() => lireSavedCart(activeStore))
   const [cart, setCart] = useState<ArticlePanier[]>(savedCart.items)
   const [cartWarning, setCartWarning] = useState(savedCart.warning)
-  const [customer, setCustomer] = useState('Haja R.')
+  const [customer, setCustomer] = useState('Client comptoir')
   const [saleType, setSaleType] = useState<'Détail' | 'Gros'>('Détail')
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
   const [amountReceived, setAmountReceived] = useState('')
   const [receipt, setReceipt] = useState<EnregistrementDemo | null>(null)
   const [afficherToutesVentes, setAfficherToutesVentes] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [refreshingSales, setRefreshingSales] = useState(false)
   const encaisserVerrou = useRef(false)
   const storageAvertissementShown = useRef(false)
-  const cartStorageCle = `stockmanager-demo-cart:${encodeURIComponent(activeStore)}`
+  const cartStorageCle = `stockmanager-cart:${encodeURIComponent(activeStore)}`
 
   function validerCart(suivantCart: ArticlePanier[]) {
     setCart(suivantCart)
@@ -114,10 +133,14 @@ export default function Ventes() {
   }
 
   const products = resources.products.filter((article) => Number(article.stock) > 0 && article.status !== 'Inactif')
+  const productCategories = useMemo(() => [
+    'Toutes les catégories',
+    ...new Set(products.map((product) => String(product.category ?? 'Autres'))),
+  ], [products])
   const filteredProducts = useMemo(() => products.filter((produit) => (
     String(produit.name).toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr')) ||
     String(produit.code).toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr'))
-  )), [products, query])
+  ) && (selectedCategory === 'Toutes les catégories' || String(produit.category ?? 'Autres') === selectedCategory)), [products, query, selectedCategory])
   const total = cart.reduce((sum, article) => sum + article.price * article.quantity, 0)
   const receiptArticles = receipt ? lireArticlesVendus(receipt.items) : []
   const customers = resources.customers
@@ -127,6 +150,12 @@ export default function Ventes() {
   const creditBloque = selectionneClient?.status === 'En retard' || creditLimit <= creditSolde || total > creditLimit - creditSolde
   const peutEncaisser = Boolean(activeStore) && activeStore !== TOUS_MAGASINS && cart.length > 0 && !submitting && (saleType === 'Gros' || cashSessionOpen) &&
     (paymentMethod !== 'Crédit' || !creditBloque)
+  const nombreArticlesPanier = cart.reduce((sum, article) => sum + article.quantity, 0)
+
+  function ouvrirRechercheScanner() {
+    setCatalogView('search')
+    document.querySelector<HTMLInputElement>('.sales-search input')?.focus()
+  }
 
   function ajouterProduit(produitIdentifiant: string) {
     const produit = products.find((article) => article.id === produitIdentifiant)
@@ -172,7 +201,7 @@ export default function Ventes() {
     validerCart(cart.map((actuelArticle) => actuelArticle.id === produitIdentifiant ? { ...actuelArticle, quantity: suivantQuantite } : actuelArticle))
   }
 
-  function encaisser() {
+  async function encaisser() {
     if (encaisserVerrou.current || !peutEncaisser) return
     if (activeStore === TOUS_MAGASINS) {
       notify('Magasin requis', 'Sélectionnez un magasin précis avant de valider la vente.', 'error')
@@ -187,84 +216,111 @@ export default function Ventes() {
       return
     }
 
+    async function actualiserVentes() {
+      if (refreshingSales) return
+      setRefreshingSales(true)
+      try {
+        await refreshSalesData()
+      } finally {
+        setRefreshingSales(false)
+      }
+    }
+
     encaisserVerrou.current = true
     setSubmitting(true)
-    const magasinCode = activeStore.replace(/[^A-Z0-9]/gi, '').slice(0, 3).toUpperCase()
-    const venteIdentifiant = `FAC-${magasinCode}-${String(resources.sales.length + 1).padStart(3, '0')}`
-    const vente: EnregistrementDemo = {
-      id: venteIdentifiant,
-      customer,
-      seller: 'Rado R.',
-      store: activeStore,
-      total,
-      date: new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
-      method: paymentMethod,
-      status: paymentMethod === 'Crédit' ? 'En cours' : 'Payée',
-      items: JSON.stringify(cart.map(({ id, name, unit, price, quantity }) => ({ id, name, unit, price, quantity }))),
+    const magasin = resources.stores.find((entry) => entry.name === activeStore)
+    if (!magasin) {
+      notify('Magasin introuvable', 'Rechargez les données ou sélectionnez un magasin valide.', 'error')
+      return
     }
-    cart.forEach((article) => {
-      const produit = resources.products.find((actuel) => actuel.id === article.id)
-      if (produit) updateRecord('products', { ...produit, stock: Number(produit.stock) - article.quantity })
-    })
-    addRecord('sales', vente)
-    if (paymentMethod === 'Crédit') {
-      addRecord('receivables', {
-        id: venteIdentifiant,
-        customer,
-        dueDate: new Intl.DateTimeFormat('fr-FR').format(new Date(new Date().getTime() + 30 * 24 * 60 * 60 * 1000)),
-        amount: total,
-        paid: 0,
-        status: 'En cours',
+    try {
+      const { data } = await apiClient.post<Record<string, unknown>>('/sales/checkout/', {
+        store: Number(magasin.id),
+        customer: selectionneClient ? Number(selectionneClient.id) : null,
+        sale_type: saleType === 'Gros' ? 'wholesale' : 'retail',
+        method: mapPaymentMethod(paymentMethod),
+        amount_received: Number(amountReceived || total),
+        items: cart.map((article) => ({ product: Number(article.id), quantity: article.quantity })),
       })
+      const vente: EnregistrementDemo = {
+        id: String(data.sale_number ?? data.id),
+        customer,
+        total: Number(data.total_amount ?? total),
+        date: String(data.sold_at ?? new Date().toISOString()),
+        status: 'Payée',
+        items: JSON.stringify(cart.map(({ id, name, unit, price, quantity }) => ({ id, name, unit, price, quantity }))),
+      }
+      await refreshData()
+      setReceipt(vente)
+      validerCart([])
+      setAmountReceived('')
+      notify('Vente enregistrée', `${vente.id} · ${formaterArgent(Number(vente.total))} · enregistrée dans la base de données.`, 'success')
+    } catch {
+      notify('Vente non enregistrée', 'Le serveur a refusé la vente. Vérifiez la caisse, le stock et le paiement.', 'error')
+    } finally {
+      setSubmitting(false)
+      encaisserVerrou.current = false
     }
-    setReceipt(vente)
-    validerCart([])
-    setAmountReceived('')
-    setSubmitting(false)
-    encaisserVerrou.current = false
-    notify('Vente enregistrée', `${venteIdentifiant} · ${formaterArgent(total)} · conservée dans cette session.`, 'success')
   }
 
   return (
     <div className="sales-page">
-      <TitrePage eyebrow="Point de vente" title="Nouvelle vente" description="Scannez ou recherchez un produit pour composer la facture." actions={<Link className="sales-history-link" to="/reports">Historique des ventes <ArrowRight /></Link>} />
+      <div className="sales-hero">
+        <span className="sales-hero-icon"><ShoppingBag aria-hidden="true" /></span>
+        <TitrePage eyebrow="Point de vente" title="Nouvelle vente" description="Scannez ou recherchez un produit pour commencer la vente." actions={<Link className="sales-history-link" to="/reports"><History aria-hidden="true" /> Historique des ventes <ArrowRight /></Link>} />
+        <div className="sales-hero-decoration" aria-hidden="true"><ShoppingBag /><Package /></div>
+      </div>
       {!cashSessionOpen && saleType === 'Détail' && (
-        <div className="cash-required-banner"><span>Une session de caisse doit être ouverte pour valider une vente au détail.</span><Link to="/cash">Ouvrir la caisse <ArrowRight /></Link></div>
+        <div className="cash-required-banner" role="status"><span>Une session de caisse doit être ouverte pour valider une vente au détail.</span><Link to="/cash">Ouvrir la caisse <ArrowRight /></Link></div>
       )}
-      {activeStore === TOUS_MAGASINS && <div className="cash-required-banner"><span>Choisissez un magasin précis pour créer une vente.</span></div>}
+      {activeStore === TOUS_MAGASINS && <div className="cash-required-banner" role="status"><span>Choisissez un magasin précis pour créer une vente.</span></div>}
       {cartWarning && <div className="cart-storage-warning">Le panier temporaire n’a pas pu être conservé : {cartWarning}</div>}
       <div className="sales-workspace">
         <section className="sales-product-panel">
-          <div className="sales-mode-switch" role="group" aria-label="Type de vente">
-            {(['Détail', 'Gros'] as const).map((type) => <button type="button" className={saleType === type ? 'sales-mode--active' : ''} key={type} onClick={() => {
-              setSaleType(type)
-              const premierMatchingClient = type === 'Gros'
-                ? customers.find((article) => article.type === 'Gros')
-                : customers.find((article) => article.type === 'Détail')
-              setCustomer(premierMatchingClient ? String(premierMatchingClient.name) : 'Client comptoir')
-            }}>{type === 'Détail' ? 'Vente au détail' : 'Vente en gros'}</button>)}
+          <div className="sales-catalog-toolbar">
+            <div className="sales-catalog-tabs" role="tablist" aria-label="Catalogue des produits">
+              <button type="button" role="tab" aria-selected={catalogView === 'search'} className={catalogView === 'search' ? 'sales-catalog-tab sales-catalog-tab--active' : 'sales-catalog-tab'} onClick={ouvrirRechercheScanner}><Barcode aria-hidden="true" /> Scanner / Recherche</button>
+              <button type="button" role="tab" aria-selected={catalogView === 'categories'} className={catalogView === 'categories' ? 'sales-catalog-tab sales-catalog-tab--active' : 'sales-catalog-tab'} onClick={() => setCatalogView('categories')}><Grid2X2 aria-hidden="true" /> Catégories</button>
+            </div>
+            <div className="sales-mode-switch" role="group" aria-label="Type de vente">
+              {(['Détail', 'Gros'] as const).map((type) => <button type="button" className={saleType === type ? 'sales-mode--active' : ''} key={type} onClick={() => {
+                setSaleType(type)
+                const premierMatchingClient = type === 'Gros'
+                  ? customers.find((article) => article.type === 'Gros')
+                  : customers.find((article) => article.type === 'Détail')
+                setCustomer(premierMatchingClient ? String(premierMatchingClient.name) : 'Client comptoir')
+              }}>{type === 'Détail' ? 'Vente au détail' : 'Vente en gros'}</button>)}
+            </div>
           </div>
-          <label className="sales-search">
-            <Barcode />
-            <span className="sr-only">Rechercher ou scanner un code produit</span>
-            <input autoFocus value={query} onChange={(evenement) => setQuery(evenement.target.value)} onKeyDown={lorsDeRechercherCleDown} placeholder="Scanner un code-barres ou rechercher un produit…" />
-            <Search />
-          </label>
+          <div className="sales-catalog-controls">
+            <label className="sales-search">
+              <Search aria-hidden="true" />
+              <span className="sr-only">Rechercher ou scanner un code produit</span>
+              <input autoFocus value={query} onChange={(evenement) => setQuery(evenement.target.value)} onKeyDown={lorsDeRechercherCleDown} placeholder="Rechercher par nom, référence ou scanner un code…" />
+              {query && <button type="button" className="sales-search-clear" aria-label="Effacer la recherche" onClick={() => setQuery('')}><X aria-hidden="true" /></button>}
+            </label>
+            <button type="button" className="sales-scan-button" aria-label="Activer le lecteur de code-barres" title="Placez le curseur ici puis scannez un code-barres" onClick={ouvrirRechercheScanner}><Barcode aria-hidden="true" /></button>
+          </div>
+          {catalogView === 'categories' && (
+            <div className="sales-category-filters" role="group" aria-label="Filtrer par catégorie">
+              {productCategories.map((category) => <button type="button" key={category} className={selectedCategory === category ? 'sales-category-chip sales-category-chip--active' : 'sales-category-chip'} aria-pressed={selectedCategory === category} onClick={() => setSelectedCategory(category)}>{category}</button>)}
+            </div>
+          )}
           <div className="sales-product-list">
             {filteredProducts.map((produit) => (
               <button type="button" className="sales-product-card" key={produit.id} onClick={() => ajouterProduit(produit.id)}>
-                <span className="sales-product-icon"><ShoppingCart /></span>
-                <span className="sales-product-info"><strong>{String(produit.name)}</strong><small>{String(produit.code)} · {Number(produit.stock)} {String(produit.unit)} disponibles</small></span>
+                <span className="sales-product-icon"><Package aria-hidden="true" /></span>
+                <span className="sales-product-info"><strong>{String(produit.name)}</strong><small>{String(produit.code)} <i /> Stock : {Number(produit.stock)} {String(produit.unit)}</small></span>
                 <b>{formaterArgent(Number(produit.price))}</b>
-                <span className="sales-add-icon"><Plus /></span>
+                <span className="sales-add-icon" aria-hidden="true"><Plus /></span>
               </button>
             ))}
-            {filteredProducts.length === 0 && <div className="sales-no-products">Aucun produit trouvé. Vérifiez le nom ou le code saisi.</div>}
+            {filteredProducts.length === 0 && <div className="sales-no-products"><Package aria-hidden="true" /><strong>Aucun produit trouvé</strong><span>Vérifiez votre recherche ou choisissez une autre catégorie.</span></div>}
           </div>
         </section>
 
-        <aside className="sales-cart-panel">
-          <div className="sales-cart-heading"><div><h2>Panier</h2><p>{cart.reduce((sum, article) => sum + article.quantity, 0)} article(s)</p></div><button type="button" className="icon-button" disabled={cart.length === 0} aria-label="Vider le panier" onClick={() => validerCart([])}><Trash2 /></button></div>
+        <aside className={`sales-cart-panel${mobileCartOpen ? ' sales-cart-panel--mobile-open' : ''}`}>
+          <div className="sales-cart-heading"><div className="sales-cart-heading-title"><ShoppingCart aria-hidden="true" /><span><h2>Panier</h2><p>{nombreArticlesPanier} article(s)</p></span></div><div className="sales-cart-heading-actions"><button type="button" className="sales-clear-cart" disabled={cart.length === 0} onClick={() => validerCart([])}><Trash2 aria-hidden="true" /> Vider</button><button type="button" className="sales-cart-close" aria-label="Fermer le panier" onClick={() => setMobileCartOpen(false)}><X aria-hidden="true" /></button></div></div>
           <label className="sales-customer-field">
             <span>Client</span>
             <select value={customer} onChange={(evenement) => setCustomer(evenement.target.value)}>
@@ -273,7 +329,7 @@ export default function Ventes() {
             </select>
           </label>
           {saleType === 'Gros' && <div className="wholesale-note">Prix de gros non configuré — le prix de détail est utilisé.</div>}
-          <div className="sales-cart-items">
+          <div className={cart.length === 0 ? 'sales-cart-items sales-cart-items--empty' : 'sales-cart-items'}>
             {cart.map((article) => (
               <div className="sales-cart-item" key={article.id}>
                 <div className="cart-item-heading"><strong>{article.name}</strong><button type="button" aria-label={`Retirer ${article.name}`} onClick={() => mettreAJourQuantite(article.id, -article.quantity)}><Trash2 /></button></div>
@@ -314,15 +370,21 @@ export default function Ventes() {
             </div>
           )}
           <Bouton className="sales-checkout-button" disabled={!peutEncaisser} icon={<Check />} onClick={encaisser}>
-            {submitting ? 'Validation…' : `Valider la vente · ${formaterArgent(total)}`}
+            {submitting ? 'Validation…' : 'Finaliser la vente'}
           </Bouton>
           <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est conservée dans cette session.</p>
         </aside>
       </div>
+      <button type="button" className="sales-mobile-cart-toggle" aria-expanded={mobileCartOpen} onClick={() => setMobileCartOpen((open) => !open)}>
+        <ShoppingCart aria-hidden="true" /><span>{mobileCartOpen ? 'Masquer le panier' : `Panier · ${nombreArticlesPanier} article(s)`}</span><strong>{formaterArgent(total)}</strong><ArrowRight aria-hidden="true" />
+      </button>
       <section className="sales-recent">
         <div className="sales-recent-heading">
           <div><h2>{afficherToutesVentes ? 'Toutes les ventes' : 'Ventes récentes'}</h2><p>Factures et opérations créées dans cette session.</p></div>
           <div className="sales-history-actions">
+            <button type="button" disabled={refreshingSales} onClick={() => void actualiserVentes()}>
+              <RefreshCw aria-hidden="true" size={14} /> {refreshingSales ? 'Actualisation…' : 'Actualiser'}
+            </button>
             {resources.sales.length > 4 && (
               <button type="button" onClick={() => setAfficherToutesVentes((afficher) => !afficher)}>
                 {afficherToutesVentes ? 'Réduire la liste' : `Voir toutes les ventes (${resources.sales.length})`}
@@ -339,7 +401,7 @@ export default function Ventes() {
       {receipt && (
         <FenetreModale title="Détail de la vente" description={`${String(receipt.id)} · Aperçu non officiel.`} onClose={() => setReceipt(null)}>
           <div className="receipt-preview">
-            <span>ENTREPRISE RAVAKA</span><strong>Aperçu du reçu de vente</strong>
+            <span>STOCKMANAGER</span><strong>Aperçu du reçu de vente</strong>
             <div><span>Facture</span><b>{String(receipt.id)}</b></div>
             <div><span>Client</span><b>{String(receipt.customer)}</b></div>
             <div><span>Date</span><b>{String(receipt.date ?? 'Non renseignée')}</b></div>
@@ -357,7 +419,7 @@ export default function Ventes() {
             <p>Cet aperçu n’a pas valeur de justificatif comptable ou fiscal.</p>
           </div>
           <div className="receipt-print">
-            <strong>ENTREPRISE RAVAKA</strong>
+            <strong>STOCKMANAGER</strong>
             <span>APERÇU DU REÇU DE VENTE</span>
             <hr />
             <div>Facture : {String(receipt.id)}</div>

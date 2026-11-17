@@ -9,9 +9,9 @@
   gap: 10px;
   margin-bottom: 14px;
   padding: 14px;
-  border: 1px solid #f0dfc0;
+  border: 1px solid var(--couleur-bordure);
   border-radius: 10px;
-  background: #fffaf1;
+  background: var(--couleur-surface);
 }
 
 .payment-verification > div:first-child {
@@ -20,7 +20,7 @@
 }
 
 .payment-verification > div:first-child strong {
-  color: #745a30;
+  color: var(--couleur-encre);
   font-size: 11px;
 }
 

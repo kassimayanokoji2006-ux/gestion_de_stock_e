@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { ArrowDownLeft, ArrowLeftRight, Boxes, ClipboardCheck, Package, Plus } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, Boxes, CircleAlert, ClipboardCheck, History, Package, Plus, RefreshCw, Search } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TableauDonnees from '../../composants/commun/TableauDonnees'
 import FenetreModale from '../../composants/commun/FenetreModale'
@@ -7,14 +7,15 @@ import TitrePage from '../../composants/commun/TitrePage'
 import CarteStatistique from '../../composants/commun/CarteStatistique'
 import { useApp } from '../../contextes/utiliserApplication'
 import { DEPOT_CENTRAL, TOUS_MAGASINS } from '../../donnees/donneesDemo'
+import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
 import './Stock.css'
 
 type ModeDialogue = 'movement' | 'inventory' | 'transfer'
 
 const columns = [
-  { key: 'id', label: 'Référence' },
   { key: 'product', label: 'Produit' },
+  { key: 'id', label: 'Référence' },
   { key: 'type', label: 'Mouvement' },
   { key: 'quantity', label: 'Quantité' },
   { key: 'store', label: 'Magasin' },
@@ -22,8 +23,21 @@ const columns = [
   { key: 'status', label: 'Statut' },
 ]
 
+const inventoryColumns = [
+  { key: 'name', label: 'Produit' },
+  { key: 'code', label: 'Référence' },
+  { key: 'category', label: 'Catégorie' },
+  { key: 'store', label: 'Magasin' },
+  { key: 'stock', label: 'Quantité' },
+  { key: 'purchaseCost', label: "Prix d'achat" },
+  { key: 'stockValue', label: 'Valeur' },
+  { key: 'status', label: 'Statut' },
+]
+
+type VueStock = 'all' | 'low' | 'out' | 'history'
+
 export default function Stock() {
-  const { resources, activeStore, currentAccount, isOwner, hasPermission, addRecord, updateRecord, adjustStoreProductStock, notify } = useApp()
+  const { resources, activeStore, currentAccount, isOwner, hasPermission, notify, refreshData } = useApp()
   const [dialog, setDialog] = useState<ModeDialogue | null>(null)
   const [productId, setProductId] = useState(() => String(resources.products[0]?.id ?? ''))
   const [movementType, setMovementType] = useState('Entrée')
@@ -32,6 +46,9 @@ export default function Stock() {
   const [destination, setDestination] = useState('')
   const [countedQuantity, setCountedQuantity] = useState('')
   const [search, setSearch] = useState('')
+  const [inventoryFilter, setInventoryFilter] = useState<VueStock>('all')
+  const [categoryFilter, setCategoryFilter] = useState('Toutes les catégories')
+  const [actualisationEnCours, setActualisationEnCours] = useState(false)
   const produit = resources.products.find((article) => article.id === productId)
   const compteDifference = Number(countedQuantity) - Number(produit?.stock ?? 0)
   const peutRecevoir = isOwner || hasPermission('Réceptions et mouvements de stock')
@@ -58,9 +75,40 @@ export default function Stock() {
     article.destination === activeStore &&
     article.store === activeStore
   ))
-  const basStock = resources.products.filter((article) => article.status === 'Stock bas' || article.status === 'Rupture').length
+  const basStock = resources.products.filter((article) => (Number(article.stock) || 0) <= 12).length
+  const inventoryRows = useMemo(() => resources.products
+    .map((article) => {
+      const stock = Number(article.stock) || 0
+      const purchaseCost = Number(article.purchaseCost)
+      return {
+        ...article,
+        name: String(article.name ?? 'Produit sans nom'),
+        code: String(article.code ?? article.id),
+        category: String(article.category ?? 'Non classé'),
+        store: String(article.store ?? activeStore),
+        stock,
+        ...(Number.isFinite(purchaseCost) ? { purchaseCost, stockValue: stock * purchaseCost } : {}),
+        status: stock <= 0 ? 'Rupture' : stock <= 12 ? 'Stock bas' : 'Disponible',
+      }
+    })
+    .filter((article) => {
+      const query = search.toLocaleLowerCase('fr')
+      const matchesSearch = !query || [article.name, article.code, article.category, article.store]
+        .some((value) => value.toLocaleLowerCase('fr').includes(query))
+      const matchesCategory = categoryFilter === 'Toutes les catégories' || article.category === categoryFilter
+      const matchesStock = inventoryFilter === 'all'
+        || (inventoryFilter === 'low' && article.status === 'Stock bas')
+        || (inventoryFilter === 'out' && article.status === 'Rupture')
+      return matchesSearch && matchesCategory && matchesStock
+    }), [resources.products, search, activeStore, inventoryFilter, categoryFilter])
+  const inventoryCategories = useMemo(() => [
+    'Toutes les catégories',
+    ...new Set(resources.products.map((article) => String(article.category ?? 'Non classé'))),
+  ], [resources.products])
+  const categorieStockBas = resources.products.filter((article) => Number(article.stock) > 0 && Number(article.stock) <= 12).length
+  const ruptureStock = resources.products.filter((article) => Number(article.stock) <= 0).length
 
-  function enregistrementMouvement(evenement: FormEvent<HTMLFormElement>) {
+  async function enregistrementMouvement(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const estAdjustment = movementType !== 'Entrée'
     if ((estAdjustment && !peutAjuster) || (!estAdjustment && !peutRecevoir)) {
@@ -84,24 +132,39 @@ export default function Stock() {
     }
     if (movementType === 'Ajustement' && !window.confirm(`Confirmer l’ajustement de ${produit.name} ? Écart : ${delta > 0 ? '+' : ''}${delta}.`)) return
 
-    updateRecord('products', { ...produit, stock: suivantStock, status: suivantStock === 0 ? 'Rupture' : suivantStock <= 12 ? 'Stock bas' : 'Actif' })
-    addRecord('stock', {
-      id: `MVT-${String(resources.stock.length + 1).padStart(3, '0')}`,
-      product: String(produit.name),
-      type: movementType,
-      quantity: delta,
-      store: activeStore === 'Tous les magasins' ? 'Magasin Analakely' : activeStore,
-      reason: reason.trim(),
-      date: new Intl.DateTimeFormat('fr-FR').format(new Date()),
-      status: 'Validé',
-    })
+    const magasin = resources.stores.find((item) => item.name === activeStore)
+    if (!magasin) {
+      notify('Magasin introuvable', 'Rechargez les données avant de modifier le stock.', 'error')
+      return
+    }
+    const typeMap: Record<string, string> = {
+      Entrée: 'receipt',
+      Sortie: 'adjustment',
+      Casse: 'damage',
+      Péremption: 'expiry',
+      Ajustement: 'adjustment',
+    }
+    try {
+      await apiClient.post('/stock-movements/record/', {
+        store: Number(magasin.id),
+        product: Number(produit.id),
+        movement_type: typeMap[movementType],
+        quantity_delta: delta,
+        unit_cost: Number(produit.purchaseCost ?? 0),
+        reason: reason.trim(),
+      })
+      await refreshData()
+    } catch {
+      notify('Mouvement impossible', 'Le serveur a refusé la modification. Vérifiez le stock et vos autorisations.', 'error')
+      return
+    }
     setDialog(null)
     setQuantity('')
     setReason('')
-    notify('Mouvement enregistré', 'La quantité modifiée reste dans cette session et ne met pas à jour le serveur.', 'success')
+    notify('Mouvement enregistré', 'Le stock et son historique ont été mis à jour.', 'success')
   }
 
-  function enregistrementInventaire(evenement: FormEvent<HTMLFormElement>) {
+  async function enregistrementInventaire(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     if (!peutAjuster) {
       notify('Permission insuffisante', 'La validation des inventaires est réservée aux comptes autorisés.', 'error')
@@ -116,26 +179,30 @@ export default function Stock() {
       return
     }
     if (compteDifference !== 0 && !window.confirm(`Valider l’écart d’inventaire de ${compteDifference > 0 ? '+' : ''}${compteDifference} ${String(produit.unit)} ?`)) return
-    if (compteDifference !== 0) {
-      updateRecord('products', { ...produit, stock: Number(countedQuantity), status: Number(countedQuantity) === 0 ? 'Rupture' : Number(countedQuantity) <= 12 ? 'Stock bas' : 'Actif' })
-      addRecord('stock', {
-        id: `INV-${String(resources.stock.length + 1).padStart(3, '0')}`,
-        product: String(produit.name),
-        type: 'Inventaire',
-        quantity: compteDifference,
-        store: activeStore === 'Tous les magasins' ? 'Magasin Analakely' : activeStore,
+    const magasin = resources.stores.find((item) => item.name === activeStore)
+    if (!magasin) {
+      notify('Magasin introuvable', 'Rechargez les données avant de valider le comptage.', 'error')
+      return
+    }
+    try {
+      await apiClient.post('/inventory-counts/record/', {
+        store: Number(magasin.id),
+        product: Number(produit.id),
+        counted_quantity: Number(countedQuantity),
         reason: reason.trim(),
-        date: new Intl.DateTimeFormat('fr-FR').format(new Date()),
-        status: 'Validé',
       })
+      await refreshData()
+    } catch {
+      notify('Inventaire impossible', 'Le serveur a refusé le comptage. Vérifiez le stock et vos autorisations.', 'error')
+      return
     }
     setDialog(null)
     setReason('')
     setCountedQuantity('')
-    notify('Comptage terminé', compteDifference === 0 ? 'Aucun écart constaté.' : `Écart de ${compteDifference > 0 ? '+' : ''}${compteDifference} enregistré.`, 'success')
+    notify('Comptage terminé', compteDifference === 0 ? 'Aucun écart constaté. Le comptage a été enregistré.' : `Écart de ${compteDifference > 0 ? '+' : ''}${compteDifference} enregistré en base.`, 'success')
   }
 
-  function expedierTransfert(evenement: FormEvent<HTMLFormElement>) {
+  async function expedierTransfert(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     if (!peutRecevoir) {
       notify('Permission insuffisante', 'Votre compte ne peut pas créer de transfert de stock.', 'error')
@@ -161,72 +228,49 @@ export default function Stock() {
       notify('Magasin destinataire non attribué', 'Le compte doit être affecté au magasin de destination pour y transférer du stock.', 'error')
       return
     }
-    updateRecord('products', { ...produit, stock: Number(produit.stock) - Number(quantity), status: Number(produit.stock) - Number(quantity) === 0 ? 'Rupture' : Number(produit.stock) - Number(quantity) <= 12 ? 'Stock bas' : 'Actif' })
-    const transfertIdentifiant = `TRF-${String(resources.stock.length + 1).padStart(3, '0')}`
-    const date = new Intl.DateTimeFormat('fr-FR').format(new Date())
-    addRecord('stock', {
-      id: transfertIdentifiant,
-      product: String(produit.name),
-      productCode: String(produit.code),
-      type: 'Transfert',
-      quantity: -Number(quantity),
-      store: activeStore === 'Tous les magasins' ? 'Magasin Analakely' : activeStore,
-      destination: selectionneDestination,
-      reason: reason.trim(),
-      date,
-      status: 'En transit',
-    })
-    addRecord('stock', {
-      id: `${transfertIdentifiant}-RECEPTION`,
-      sourceMovementId: transfertIdentifiant,
-      product: String(produit.name),
-      productCode: String(produit.code),
-      type: 'Transfert',
-      quantity: Number(quantity),
-      store: selectionneDestination,
-      source: activeStore,
-      destination: selectionneDestination,
-      reason: reason.trim(),
-      date,
-      status: 'En transit',
-    })
+    const sourceStore = resources.stores.find((store) => store.name === activeStore)
+    const destinationStore = resources.stores.find((store) => store.name === selectionneDestination)
+    if (!sourceStore || !destinationStore) {
+      notify('Magasins introuvables', 'Rechargez les données avant de créer le transfert.', 'error')
+      return
+    }
+    try {
+      await apiClient.post('/stock-transfers/dispatch/', {
+        source_store: Number(sourceStore.id),
+        destination_store: Number(destinationStore.id),
+        product: Number(produit.id),
+        quantity: Number(quantity),
+        reason: reason.trim(),
+      })
+      await refreshData()
+    } catch {
+      notify('Transfert impossible', 'Le serveur a refusé l’expédition. Vérifiez le stock et les magasins.', 'error')
+      return
+    }
     setDialog(null)
     setQuantity('')
     setReason('')
-    notify('Transfert expédié', 'Le mouvement est en transit. La réception doit être confirmée à destination.', 'success')
+    notify('Transfert expédié', 'Le stock source a été débité. La réception est à confirmer au magasin destinataire.', 'success')
   }
 
-  function confirmerTransfert(transfert: EnregistrementDemo) {
+  async function confirmerTransfert(transfert: EnregistrementDemo) {
     if (!peutRecevoir || String(transfert.destination) !== activeStore) {
       notify('Réception non autorisée', 'Seul un utilisateur autorisé et affecté au magasin de destination peut confirmer ce transfert.', 'error')
       return
     }
-    const destinationMagasin = String(transfert.destination ?? '')
-    const received = adjustStoreProductStock(destinationMagasin, String(transfert.productCode ?? ''), Number(transfert.quantity))
-    if (!received) {
-      notify('Réception impossible', 'Le produit correspondant n’existe pas dans le magasin de destination.', 'error')
+    const transferId = Number(transfert.databaseTransferId)
+    if (!transferId) {
+      notify('Transfert introuvable', 'Rechargez la liste avant de confirmer la réception.', 'error')
       return
     }
-    updateRecord('stock', { ...transfert, status: 'Réceptionné' })
-    const sourceMouvementIdentifiant = String(transfert.sourceMovementId ?? '')
-    if (sourceMouvementIdentifiant) updateRecord('stock', {
-      ...transfert,
-      id: sourceMouvementIdentifiant,
-      store: String(transfert.source ?? ''),
-      quantity: -Number(transfert.quantity),
-      status: 'Réceptionné',
-    })
-    addRecord('stock', {
-      id: `${transfert.id}-RECU`,
-      product: String(transfert.product),
-      type: 'Réception transfert',
-      quantity: Number(transfert.quantity),
-      store: String(transfert.destination ?? ''),
-      source: String(transfert.store),
-      date: new Intl.DateTimeFormat('fr-FR').format(new Date()),
-      status: 'Validé',
-    })
-    notify('Réception confirmée', `Le stock de ${destinationMagasin} a été actualisé dans cette session.`, 'success')
+    try {
+      await apiClient.post(`/stock-transfers/${transferId}/receive/`)
+      await refreshData()
+    } catch {
+      notify('Réception impossible', 'Le serveur a refusé la réception. Le transfert a peut-être déjà été reçu.', 'error')
+      return
+    }
+    notify('Réception confirmée', `Le stock de ${String(transfert.destination)} a été actualisé en base.`, 'success')
   }
 
   function afficherDialog(mode: ModeDialogue) {
@@ -236,9 +280,22 @@ export default function Stock() {
     setReason('')
   }
 
+  async function actualiserDonnees() {
+    if (actualisationEnCours) return
+    setActualisationEnCours(true)
+    try {
+      const actualisationReussie = await refreshData()
+      if (actualisationReussie) {
+        notify('Données actualisées', 'Les stocks, mouvements et transferts ont été rechargés depuis le serveur.', 'success')
+      }
+    } finally {
+      setActualisationEnCours(false)
+    }
+  }
+
   return (
     <div className="stock-page">
-      <TitrePage eyebrow="Inventaires & mouvements" title="Gestion des stocks" description="Contrôlez les quantités, les écarts et les transferts de marchandises." actions={<Bouton icon={<Plus />} disabled={!activeStore || activeStore === TOUS_MAGASINS || (!peutRecevoir && !peutAjuster)} onClick={() => afficherDialog('movement')}>Nouveau mouvement</Bouton>} />
+      <TitrePage eyebrow="Inventaires & mouvements" title="Gestion des stocks" description="Suivez vos stocks en temps réel et gérez vos mouvements facilement." actions={<><Bouton variant="secondary" icon={<RefreshCw className={actualisationEnCours ? 'stock-refresh-icon stock-refresh-icon--active' : 'stock-refresh-icon'} />} disabled={actualisationEnCours} onClick={() => void actualiserDonnees()}>{actualisationEnCours ? 'Actualisation…' : 'Actualiser'}</Bouton><Bouton icon={<Plus />} disabled={!activeStore || activeStore === TOUS_MAGASINS || (!peutRecevoir && !peutAjuster)} onClick={() => afficherDialog('movement')}>Nouveau mouvement</Bouton></>} />
       <section className="stats-grid stock-stats">
         <CarteStatistique label="Références suivies" value={String(resources.products.length)} detail="Produits suivis" icon={Package} tone="blue" />
         <CarteStatistique label="Stock bas ou en rupture" value={String(basStock)} detail="À réapprovisionner" icon={ArrowDownLeft} tone="amber" />
@@ -246,6 +303,7 @@ export default function Stock() {
         <CarteStatistique label="Transferts en transit" value={String(enAttenteTransfers.length)} detail="Réception à confirmer" icon={ArrowLeftRight} tone="green" />
       </section>
       <div className="stock-actions">
+        <span className="stock-refresh-note">Actualisation automatique chaque minute</span>
         <Bouton variant="secondary" icon={<ClipboardCheck />} disabled={!activeStore || activeStore === TOUS_MAGASINS || !peutAjuster} onClick={() => afficherDialog('inventory')}>Lancer un inventaire</Bouton>
         <Bouton variant="secondary" icon={<ArrowLeftRight />} disabled={!activeStore || activeStore === TOUS_MAGASINS || !peutRecevoir || transfertDestinations.length === 0} onClick={() => afficherDialog('transfer')}>Transférer du stock</Bouton>
       </div>
@@ -259,20 +317,41 @@ export default function Stock() {
           </div>)}
         </section>
       )}
-      <div className="stock-filter"><label className="search-field"><span className="sr-only">Rechercher un mouvement</span><input value={search} onChange={(evenement) => setSearch(evenement.target.value)} placeholder="Rechercher un produit, un type ou un magasin…" /></label><span>{visibleMovements.length} mouvement(s)</span></div>
-      <TableauDonnees columns={columns} rows={visibleMovements} />
+      <div className="stock-filter">
+        <label className="search-field">
+          <Search aria-hidden="true" />
+          <span className="sr-only">Rechercher un produit ou mouvement</span>
+          <input value={search} onChange={(evenement) => setSearch(evenement.target.value)} placeholder="Rechercher un produit, une référence…" />
+        </label>
+        <label className="stock-category-filter">
+          <span className="sr-only">Filtrer par catégorie</span>
+          <select value={categoryFilter} onChange={(evenement) => setCategoryFilter(evenement.target.value)}>
+            {inventoryCategories.map((category) => <option key={category}>{category}</option>)}
+          </select>
+        </label>
+        <span className="stock-results-count">{inventoryFilter === 'history' ? visibleMovements.length : inventoryRows.length} résultat(s)</span>
+      </div>
+      <div className="stock-view-tabs" role="group" aria-label="Filtrer les stocks">
+        <button type="button" className={inventoryFilter === 'all' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'all'} onClick={() => setInventoryFilter('all')}><Package aria-hidden="true" /> Tous les stocks</button>
+        <button type="button" className={inventoryFilter === 'low' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'low'} onClick={() => setInventoryFilter('low')}><CircleAlert aria-hidden="true" /> Stock faible <span>{categorieStockBas}</span></button>
+        <button type="button" className={inventoryFilter === 'out' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'out'} onClick={() => setInventoryFilter('out')}><CircleAlert aria-hidden="true" /> Ruptures de stock <span>{ruptureStock}</span></button>
+        <button type="button" className={inventoryFilter === 'history' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'history'} onClick={() => setInventoryFilter('history')}><History aria-hidden="true" /> Mouvements & historique</button>
+      </div>
+      {inventoryFilter === 'history'
+        ? <TableauDonnees columns={columns} rows={visibleMovements} />
+        : <TableauDonnees columns={inventoryColumns} rows={inventoryRows} emptyTitle="Aucun produit trouvé" emptyDescription="Modifiez la recherche ou les filtres de stock." />}
       {dialog === 'movement' && <FenetreModale title="Enregistrer un mouvement" description="Chaque entrée ou sortie locale exige un motif et ne peut pas créer de stock négatif." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={enregistrementMouvement}>
-          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {article.stock} {String(article.unit)}</option>)}</select></label>
+          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {String(article.stock)} {String(article.unit)}</option>)}</select></label>
           <label className="form-field"><span>Type *</span><select value={movementType} onChange={(evenement) => setMovementType(evenement.target.value)}>{peutRecevoir && <option>Entrée</option>}{peutAjuster && <><option>Sortie</option><option>Casse</option><option>Péremption</option><option>Ajustement</option></>}</select></label>
           <label className="form-field"><span>Quantité *</span><input type="number" step="1" min="1" required value={quantity} onChange={(evenement) => setQuantity(evenement.target.value)} /></label>
           <label className="form-field form-field--full"><span>Motif *</span><input required value={reason} onChange={(evenement) => setReason(evenement.target.value)} /></label>
           <div className="form-actions"><Bouton type="button" variant="secondary" onClick={() => setDialog(null)}>Annuler</Bouton><Bouton type="submit">Enregistrer le mouvement</Bouton></div>
         </form>
       </FenetreModale>}
-      {dialog === 'inventory' && <FenetreModale title="Compter le stock" description="L’écart n’est appliqué qu’après confirmation. Exemple local, sans validation serveur." onClose={() => setDialog(null)}>
+      {dialog === 'inventory' && <FenetreModale title="Compter le stock" description="Le comptage et son éventuel écart sont enregistrés dans l’historique." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={enregistrementInventaire}>
-          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · système : {article.stock} {String(article.unit)}</option>)}</select></label>
+          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · système : {String(article.stock)} {String(article.unit)}</option>)}</select></label>
           <label className="form-field form-field--full"><span>Quantité comptée *</span><input type="number" min="0" step="1" required value={countedQuantity} onChange={(evenement) => setCountedQuantity(evenement.target.value)} /></label>
           <label className="form-field form-field--full"><span>Motif / référence d’inventaire *</span><input required value={reason} onChange={(evenement) => setReason(evenement.target.value)} /></label>
           <div className={`inventory-difference ${compteDifference === 0 ? '' : 'inventory-difference--changed'}`}>Écart calculé : {compteDifference > 0 ? '+' : ''}{compteDifference || 0} {String(produit?.unit ?? 'unité')}{compteDifference !== 0 && ' · la confirmation est requise'}</div>
@@ -281,12 +360,12 @@ export default function Stock() {
       </FenetreModale>}
       {dialog === 'transfer' && <FenetreModale title="Transfert entre magasins" description="Le transfert reste en transit jusqu’à confirmation de réception à destination." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={expedierTransfert}>
-          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {article.stock} {String(article.unit)} disponibles</option>)}</select></label>
+          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {String(article.stock)} {String(article.unit)} disponibles</option>)}</select></label>
           <label className="form-field"><span>Magasin de départ</span><input value={activeStore === TOUS_MAGASINS ? '—' : activeStore} readOnly /></label>
           <label className="form-field"><span>Magasin destinataire *</span><select value={selectionneDestination} onChange={(evenement) => setDestination(evenement.target.value)}>{transfertDestinations.map((magasin) => <option key={magasin.id}>{String(magasin.name)}</option>)}</select></label>
           <label className="form-field"><span>Quantité expédiée *</span><input type="number" min="1" step="1" required value={quantity} onChange={(evenement) => setQuantity(evenement.target.value)} /></label>
           <label className="form-field"><span>Motif *</span><input required value={reason} onChange={(evenement) => setReason(evenement.target.value)} /></label>
-          <div className="stock-api-note form-field--full">Les modifications sont conservées dans cette session et ne sont pas envoyées au serveur.</div>
+          <div className="stock-api-note form-field--full">Le stock source est débité à l’expédition et le stock destinataire à la réception.</div>
           <div className="form-actions"><Bouton type="button" variant="secondary" onClick={() => setDialog(null)}>Annuler</Bouton><Bouton type="submit">Expédier le transfert</Bouton></div>
         </form>
       </FenetreModale>}

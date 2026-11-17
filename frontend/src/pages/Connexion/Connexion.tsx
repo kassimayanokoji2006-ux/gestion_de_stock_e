@@ -1,12 +1,11 @@
 import { ArrowRight, Archive, Info } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { useApp } from '../../contextes/utiliserApplication'
-import { estDemoMode } from '../../services/api'
 import Bouton from '../../composants/commun/Bouton'
 import './Connexion.css'
 
 export default function Connexion() {
-  const { signedIn, signInDemo } = useApp()
+  const { signedIn, signIn } = useApp()
 
   if (signedIn) return <Navigate to="/" replace />
 
@@ -25,41 +24,34 @@ export default function Connexion() {
         <div className="login-preview" aria-hidden="true">
           <div className="login-preview-top"><span><i /> Vue d’ensemble</span><span>Cette semaine</span></div>
           <div className="login-preview-metrics">
-            <div><small>Chiffre d’affaires</small><strong>12,8 M <em>Ar</em></strong><span className="login-preview-growth">↗ Activité en cours</span></div>
-            <div className="login-preview-chart"><i /><i /><i /><i /><i /><i /><i /></div>
+            <div><small>Vos données commerciales</small><strong>Ventes · Stocks · Caisse</strong><span className="login-preview-growth">Accès sécurisé à vos magasins</span></div>
           </div>
           <div className="login-preview-bottom"><span><i /> Gestion centralisée</span><span><i /> Données par magasin</span></div>
         </div>
         <footer className="login-footer"><span>© 2026 StockManager</span><span>Conçu pour les entreprises malgaches</span></footer>
       </section>
-      <section className="login-form-panel" aria-label="Accès à la démonstration">
+      <section className="login-form-panel" aria-label="Connexion à StockManager">
         <div className="login-form-card">
           <div className="login-mobile-brand"><span className="login-brand-mark"><Archive aria-hidden="true" /></span> stock<strong>manager</strong></div>
-          <span className="login-eyebrow">ESPACE DE DÉMONSTRATION</span>
-          <h2>Découvrez StockManager</h2>
-          <p className="login-description">
-            {estDemoMode
-              ? 'Saisissez les identifiants de votre choix pour parcourir les écrans avec des données d’exemple.'
-              : 'L’authentification n’est pas encore intégrée. Saisissez les identifiants de votre choix pour explorer la démonstration.'}
-          </p>
+          <span className="login-eyebrow">ESPACE SÉCURISÉ</span>
+          <h2>Connectez-vous</h2>
+          <p className="login-description">Utilisez les identifiants de votre compte StockManager.</p>
           <form className="login-form" onSubmit={(event) => {
             event.preventDefault()
-            signInDemo()
+            const form = new FormData(event.currentTarget)
+            void signIn(String(form.get('email') ?? ''), String(form.get('password') ?? ''))
           }}>
             <label className="login-field">
               <span>Adresse e-mail</span>
-              <input type="email" name="email" autoComplete="email" placeholder="nom@exemple.com" required />
+              <input type="email" name="email" autoComplete="username" placeholder="nom@exemple.com" required />
             </label>
             <label className="login-field">
               <span>Mot de passe</span>
               <input type="password" name="password" autoComplete="current-password" placeholder="Saisissez un mot de passe" required />
             </label>
-            <div className="login-notice" role="note">
-              Mode démonstration : ces identifiants ne sont pas vérifiés ni envoyés au serveur. Les données sont fictives et les opérations restent dans cette session.
-            </div>
-            <Bouton type="submit" className="login-submit" icon={<ArrowRight aria-hidden="true" />}>Ouvrir la démonstration</Bouton>
+            <Bouton type="submit" className="login-submit" icon={<ArrowRight aria-hidden="true" />}>Se connecter</Bouton>
           </form>
-          <div className="login-security"><Info aria-hidden="true" /><span>Aucun identifiant réel n’est demandé ni vérifié.</span></div>
+          <div className="login-security"><Info aria-hidden="true" /><span>Vos identifiants sont vérifiés par le serveur.</span></div>
         </div>
       </section>
     </main>

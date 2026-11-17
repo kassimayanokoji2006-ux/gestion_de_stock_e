@@ -32,12 +32,12 @@
 }
 
 .receivable-summary .receivable-summary--en-retard {
-  border-color: #f0dfc0;
-  background: #fffaf1;
+  border-color: var(--couleur-bordure);
+  background: var(--couleur-surface);
 }
 
 .receivable-summary--en-retard > strong {
-  color: #956c25 !important;
+  color: var(--couleur-nuit) !important;
 }
 
 .receivable-filters {

@@ -1,16 +1,13 @@
 import {
-  ArrowDownRight,
-  ArrowUpRight,
+  CreditCard,
   Download,
-  Eye,
-  PackageCheck,
-  Printer,
+  RefreshCw,
   ShoppingCart,
   UsersRound,
   WalletCards,
   type LucideIcon,
 } from 'lucide-react'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -27,33 +24,29 @@ import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { useApp } from '../../contextes/utiliserApplication'
+import type { EnregistrementDemo } from '../../types'
 import { formaterArgent } from '../../utilitaires/formatage'
-import { telechargerCsv, telechargerXlsx } from '../../utilitaires/tableur'
+import { telechargerPdf } from '../../utilitaires/exportPdf'
+import { telechargerXlsx } from '../../utilitaires/tableur'
 import './Rapports.css'
 
-type Variation = {
-  value: string
-  direction: 'positive' | 'negative'
-}
+type PeriodeRapport = '7jours' | '30jours' | '12mois'
 
 type KpiCardProps = {
   label: string
   value: string
+  detail: string
   icon: LucideIcon
-  variation: Variation
   featured?: boolean
 }
 
-type CustomerHabitPoint = {
-  month: string
-  seenProducts: number
-  sales: number
-}
-
-type CountryGrowth = {
-  name: string
-  flag: string
-  share: number
+type VenteRapport = EnregistrementDemo & {
+  total: number
+  date: string
+  status: string
+  customer: string
+  method: string
+  store: string
 }
 
 const chartShades = [
@@ -64,119 +57,135 @@ const chartShades = [
   'var(--couleur-graphique-5)',
 ]
 
-const customerHabits: CustomerHabitPoint[] = [
-  { month: 'Jan', seenProducts: 19000, sales: 26000 },
-  { month: 'Feb', seenProducts: 24000, sales: 31000 },
-  { month: 'Mar', seenProducts: 22000, sales: 28000 },
-  { month: 'Apr', seenProducts: 29000, sales: 35000 },
-  { month: 'May', seenProducts: 26000, sales: 32000 },
-  { month: 'Jun', seenProducts: 33000, sales: 38000 },
-]
-
-const customerGrowthBubbles = [
-  { value: '72%', size: 78, shade: chartShades[0] },
-  { value: '48%', size: 62, shade: chartShades[1] },
-  { value: '35%', size: 52, shade: chartShades[2] },
-  { value: '22%', size: 42, shade: chartShades[3] },
-]
-
-const countryGrowth: CountryGrowth[] = [
-  { name: 'Madagascar', flag: '🇲🇬', share: 78 },
-  { name: 'France', flag: '🇫🇷', share: 56 },
-  { name: 'India', flag: '🇮🇳', share: 42 },
-  { name: 'South Africa', flag: '🇿🇦', share: 28 },
-]
-
-function VariationBadge({ value, direction }: Variation) {
-  const TrendIcon = direction === 'positive' ? ArrowUpRight : ArrowDownRight
-
-  return (
-    <span className={`report-variation report-variation--${direction}`}>
-      <TrendIcon aria-hidden="true" size={14} />
-      {value}
-    </span>
-  )
+const periodLabels: Record<PeriodeRapport, string> = {
+  '7jours': '7 derniers jours',
+  '30jours': '30 derniers jours',
+  '12mois': '12 derniers mois',
 }
 
-function KpiCard({ label, value, icon: Icon, variation, featured = false }: KpiCardProps) {
+function KpiCard({ label, value, detail, icon: Icon, featured = false }: KpiCardProps) {
   return (
     <article className={`report-kpi-card${featured ? ' report-kpi-card--featured' : ''}`}>
       <div className="report-kpi-top">
         <span className="report-kpi-icon"><Icon aria-hidden="true" size={19} /></span>
-        <VariationBadge {...variation} />
       </div>
       <div className="report-kpi-copy">
         <span className="report-kpi-label">{label}</span>
         <strong className="report-kpi-value">{value}</strong>
-        <span className="report-kpi-foot">vs last month</span>
+        <span className="report-kpi-foot">{detail}</span>
       </div>
     </article>
   )
 }
 
-function PeriodSelect({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: string
-  options: string[]
-  onChange: (value: string) => void
-  label: string
-}) {
-  return (
-    <label className="report-period-select">
-      <span className="report-visually-hidden">{label}</span>
-      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option}>{option}</option>)}
-      </select>
-    </label>
-  )
+function analyserDate(valeur: unknown): Date | null {
+  if (typeof valeur !== 'string' || !valeur) return null
+  const date = new Date(valeur)
+  return Number.isNaN(date.getTime()) ? null : date
 }
 
-function CustomerHabitsCard() {
-  const [period, setPeriod] = useState('This year')
+function debutPeriode(periode: PeriodeRapport, reference: Date) {
+  const debut = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate())
+  if (periode === '12mois') return new Date(debut.getFullYear(), debut.getMonth() - 11, 1)
+  debut.setDate(debut.getDate() - (periode === '7jours' ? 6 : 29))
+  return debut
+}
 
+function estVenteValidee(vente: VenteRapport) {
+  return vente.status.toLocaleLowerCase('fr') === 'completed'
+}
+
+function traduireStatut(statut: string) {
+  const traductions: Record<string, string> = {
+    completed: 'Validée',
+    draft: 'Brouillon',
+    cancelled: 'Annulée',
+    refunded: 'Remboursée',
+  }
+  return traductions[statut.toLocaleLowerCase('fr')] ?? statut
+}
+
+function formaterDate(valeur: string) {
+  const date = analyserDate(valeur)
+  return date
+    ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
+    : 'Date inconnue'
+}
+
+function creerSerieVentes(ventes: VenteRapport[], periode: PeriodeRapport, debut: Date, aujourdhui: Date) {
+  const buckets = new Map<string, { key: string; label: string; total: number }>()
+
+  if (periode === '12mois') {
+    for (let index = 0; index < 12; index += 1) {
+      const date = new Date(debut.getFullYear(), debut.getMonth() + index, 1)
+      const key = `${date.getFullYear()}-${date.getMonth()}`
+      buckets.set(key, {
+        key,
+        label: new Intl.DateTimeFormat('fr-FR', { month: 'short' }).format(date),
+        total: 0,
+      })
+    }
+  } else {
+    for (const date = new Date(debut); date <= aujourdhui; date.setDate(date.getDate() + 1)) {
+      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+      buckets.set(key, {
+        key,
+        label: new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(date),
+        total: 0,
+      })
+    }
+  }
+
+  for (const vente of ventes) {
+    if (!estVenteValidee(vente)) continue
+    const date = analyserDate(vente.date)
+    if (!date) continue
+    const key = periode === '12mois'
+      ? `${date.getFullYear()}-${date.getMonth()}`
+      : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+    const bucket = buckets.get(key)
+    if (bucket) bucket.total += Number(vente.total) || 0
+  }
+
+  return [...buckets.values()]
+}
+
+function CarteEvolutionVentes({ data }: { data: { key: string; label: string; total: number }[] }) {
   return (
     <article className="report-panel report-habits-card">
       <div className="report-panel-heading">
         <div>
-          <h2>Customer Habits</h2>
-          <p>Track your customers habit</p>
+          <h2>Évolution du chiffre d’affaires</h2>
+          <p>Montant des ventes validées selon la période sélectionnée</p>
         </div>
-        <PeriodSelect
-          label="Customer habits period"
-          value={period}
-          options={['This year', 'Last year']}
-          onChange={setPeriod}
-        />
       </div>
-      <div className="report-habits-legend" aria-label="Chart legend">
-        <span><i className="report-legend-dot report-legend-dot--light" />Seen Products</span>
-        <span><i className="report-legend-dot report-legend-dot--dark" />Sales</span>
+      <div className="report-habits-legend" aria-label="Légende du graphique">
+        <span><i className="report-legend-dot report-legend-dot--dark" />Chiffre d’affaires</span>
       </div>
       <div className="report-chart report-chart--habits">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={customerHabits} margin={{ top: 4, right: 4, bottom: 0, left: -18 }} barGap={9}>
+          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -18 }}>
             <CartesianGrid vertical={false} stroke="var(--couleur-bordure)" strokeDasharray="4 6" />
             <XAxis
-              dataKey="month"
+              dataKey="label"
               axisLine={false}
               tickLine={false}
-              tick={{ fill: 'var(--couleur-estompee)', fontSize: 11 }}
+              interval={data.length > 14 ? 4 : 0}
+              tick={{ fill: 'var(--couleur-estompee)', fontSize: 10 }}
               dy={8}
             />
             <YAxis
               axisLine={false}
               tickLine={false}
-              domain={[0, 40000]}
-              ticks={[0, 10000, 20000, 30000, 40000]}
-              tickFormatter={(value: number) => value === 0 ? '0' : `${value / 1000}K`}
+              tickFormatter={(value: number) => new Intl.NumberFormat('fr-FR', {
+                notation: 'compact',
+                maximumFractionDigits: 1,
+              }).format(value)}
               tick={{ fill: 'var(--couleur-estompee)', fontSize: 10 }}
             />
             <Tooltip
-              formatter={(value) => [Number(value).toLocaleString('en-US'), '']}
+              formatter={(value) => [formaterArgent(Number(value)), 'Chiffre d’affaires']}
+              labelFormatter={(label) => String(label)}
               contentStyle={{
                 background: 'var(--couleur-fond)',
                 border: '1px solid var(--couleur-bordure)',
@@ -184,8 +193,7 @@ function CustomerHabitsCard() {
                 boxShadow: 'var(--ombre-carte)',
               }}
             />
-            <Bar dataKey="seenProducts" name="Seen Products" fill="var(--couleur-graphique-4)" radius={[18, 18, 18, 18]} maxBarSize={20} />
-            <Bar dataKey="sales" name="Sales" fill="var(--couleur-accent)" radius={[18, 18, 18, 18]} maxBarSize={20} />
+            <Bar dataKey="total" name="Chiffre d’affaires" fill="var(--couleur-accent)" radius={[6, 6, 0, 0]} maxBarSize={28} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -193,38 +201,31 @@ function CustomerHabitsCard() {
   )
 }
 
-function ProductStatisticCard({
-  distribution,
-  period,
-  onPeriodChange,
-}: {
-  distribution: { name: string; value: number }[]
-  period: string
-  onPeriodChange: (value: string) => void
-}) {
+function CarteModesPaiement({ distribution }: { distribution: { name: string; total: number }[] }) {
+  const total = distribution.reduce((sum, item) => sum + item.total, 0)
+
   return (
     <article className="report-panel report-product-card">
       <div className="report-panel-heading">
         <div>
-          <h2>Product Statistic</h2>
-          <p>Sales by product category</p>
+          <h2>Ventes par mode de paiement</h2>
+          <p>Répartition du chiffre d’affaires validé</p>
         </div>
-        <PeriodSelect label="Product statistics period" value={period} options={['Today', 'This week']} onChange={onPeriodChange} />
       </div>
       <div className="report-chart report-chart--pie">
         {distribution.length > 0 ? (
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
-              <Pie data={distribution} dataKey="value" nameKey="name" outerRadius="88%" paddingAngle={2}>
+              <Pie data={distribution} dataKey="total" nameKey="name" outerRadius="88%" paddingAngle={2}>
                 {distribution.map((item, index) => (
                   <Cell key={item.name} fill={chartShades[index % chartShades.length]} />
                 ))}
               </Pie>
-              <Tooltip formatter={(value) => [`${Number(value)}%`, 'Share']} />
+              <Tooltip formatter={(value) => [formaterArgent(Number(value)), 'Montant']} />
             </PieChart>
           </ResponsiveContainer>
         ) : (
-          <div className="report-chart-empty">No product data available</div>
+          <div className="report-chart-empty">Aucune vente validée sur cette période.</div>
         )}
       </div>
       <ul className="report-category-list">
@@ -234,11 +235,8 @@ function ProductStatisticCard({
               <i style={{ background: chartShades[index % chartShades.length] }} />
               {item.name}
             </span>
-            <strong>{item.value}%</strong>
-            <VariationBadge
-              value={['8.2%', '5.4%', '3.1%', '1.8%'][index % 4]}
-              direction={index === 2 ? 'negative' : 'positive'}
-            />
+            <strong>{total > 0 ? `${Math.round((item.total / total) * 100)} %` : '0 %'}</strong>
+            <span className="report-kpi-foot">{formaterArgent(item.total)}</span>
           </li>
         ))}
       </ul>
@@ -246,114 +244,114 @@ function ProductStatisticCard({
   )
 }
 
-function CustomerGrowthCard({
-  period,
-  onPeriodChange,
-}: {
-  period: string
-  onPeriodChange: (value: string) => void
-}) {
-  return (
-    <article className="report-panel report-growth-card">
-      <div className="report-panel-heading">
-        <div>
-          <h2>Customer Growth</h2>
-          <p>Customers by location</p>
-        </div>
-        <PeriodSelect label="Customer growth period" value={period} options={['Today', 'This week']} onChange={onPeriodChange} />
-      </div>
-      <div className="report-growth-content">
-        <div className="report-bubbles" aria-label="Customer growth percentages">
-          {customerGrowthBubbles.map((bubble) => (
-            <span
-              key={bubble.value}
-              className="report-bubble"
-              style={{
-                width: bubble.size,
-                height: bubble.size,
-                background: bubble.shade,
-              } satisfies CSSProperties}
-            >
-              {bubble.value}
-            </span>
-          ))}
-        </div>
-        <ul className="report-country-list">
-          {countryGrowth.map((country) => (
-            <li key={country.name}>
-              <span className="report-country-label"><span aria-hidden="true">{country.flag}</span>{country.name}</span>
-              <span className="report-progress-track">
-                <span style={{ width: `${country.share}%` }} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </article>
-  )
-}
-
 export default function Rapports() {
-  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify } = useApp()
-  const [period, setPeriod] = useState('Cette semaine')
-  const [productPeriod, setProductPeriod] = useState('Today')
-  const [growthPeriod, setGrowthPeriod] = useState('Today')
+  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData } = useApp()
+  const [period, setPeriod] = useState<PeriodeRapport>('7jours')
+  const [refreshingSales, setRefreshingSales] = useState(false)
   const attribueMagasinIds = String(currentAccount.storeIds ?? '').split(',').filter(Boolean)
   const autoriseStores = resources.stores.filter((magasin) => (
     magasin.status === 'Actif' && (isOwner || attribueMagasinIds.includes(magasin.id))
   ))
-  const totalVentes = useMemo(
-    () => resources.sales.reduce((sum, article) => sum + Number(article.total), 0),
-    [resources.sales],
-  )
-  const categorieTotals = resources.products.reduce<Record<string, number>>((totals, produit) => {
-    const categorie = String(produit.category ?? 'Autres')
-    totals[categorie] = (totals[categorie] ?? 0) + Number(produit.stock)
-    return totals
-  }, {})
-  const stockTotal = Object.values(categorieTotals).reduce((sum, quantite) => sum + quantite, 0)
-  const stockRepartition = Object.entries(categorieTotals).map(([name, quantity]) => ({
-    name,
-    value: stockTotal > 0 ? Math.round((quantity / stockTotal) * 100) : 0,
-  }))
-  const dateDuJour = new Intl.DateTimeFormat('en-US', {
+  const aujourdhui = new Date()
+  const debut = debutPeriode(period, aujourdhui)
+  const ventesPeriode = resources.sales
+    .map((vente): VenteRapport => ({
+      ...vente,
+      total: Number(vente.total) || 0,
+      date: String(vente.date ?? ''),
+      status: String(vente.status ?? ''),
+      customer: String(vente.customer ?? ''),
+      method: String(vente.method ?? ''),
+      store: String(vente.store ?? ''),
+    }))
+    .filter((vente) => {
+      const date = analyserDate(vente.date)
+      return date !== null && date >= debut && date <= aujourdhui
+    })
+  const ventesValidees = ventesPeriode.filter(estVenteValidee)
+  const chiffreAffaires = ventesValidees.reduce((sum, vente) => sum + vente.total, 0)
+  const clientsServis = new Set(ventesValidees
+    .map((vente) => vente.customer.trim())
+    .filter((client) => client && client.toLocaleLowerCase('fr') !== 'client comptoir'))
+  const evolutionVentes = creerSerieVentes(ventesPeriode, period, debut, aujourdhui)
+  const modesPaiement = [...ventesValidees.reduce((totaux, vente) => {
+    const mode = vente.method || 'Non renseigné'
+    totaux.set(mode, (totaux.get(mode) ?? 0) + vente.total)
+    return totaux
+  }, new Map<string, number>())]
+    .map(([name, total]) => ({ name, total }))
+    .sort((a, b) => b.total - a.total)
+  const dateDuJour = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'long',
-    month: 'long',
     day: 'numeric',
+    month: 'long',
     year: 'numeric',
-  }).format(new Date())
+  }).format(aujourdhui)
 
-  function exporterRapport() {
-    const rapportRows = [
-      ['Magasin', activeStore],
-      ['Période', period],
-      ['Ventes', String(totalVentes)],
-      ['Créances', String(resources.receivables.reduce((sum, article) => sum + Number(article.amount) - Number(article.paid), 0))],
-    ]
-    telechargerCsv('rapport-stockmanager.csv', ['Indicateur', 'Valeur'], rapportRows)
-    notify('Rapport exporté', 'Le fichier CSV contient les données affichées. Les exports PDF/Excel complets nécessitent une API.', 'info')
+  function exporterPdf() {
+    const entete = ['Date', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
+    const lignes = ventesPeriode.map((vente) => [
+      formaterDate(vente.date),
+      vente.id,
+      vente.store,
+      vente.customer,
+      vente.method || 'Non renseigné',
+      traduireStatut(vente.status),
+      formaterArgent(vente.total),
+    ])
+    telechargerPdf({
+      filename: 'rapport-des-ventes',
+      title: 'Rapport des ventes',
+      subtitle: `Synthèse des ventes du ${periodLabels[period].toLocaleLowerCase('fr')}.`,
+      headers: entete,
+      rows: lignes,
+      metadata: [
+        ['Période', periodLabels[period]],
+        ['Magasin', activeStore || 'Non sélectionné'],
+        ['Ventes validées', String(ventesValidees.length)],
+        ['Chiffre d’affaires', formaterArgent(chiffreAffaires)],
+      ],
+    })
+    notify('Rapport PDF exporté', `${lignes.length} vente(s) de la période ont été exportées.`, 'success')
   }
 
   function exporterExcel() {
-    const rapportRows = [
-      ['Magasin', activeStore],
-      ['Période', period],
-      ['Ventes', String(totalVentes)],
-      ['Créances', String(resources.receivables.reduce((sum, article) => sum + Number(article.amount) - Number(article.paid), 0))],
-    ]
-    telechargerXlsx('rapport-stockmanager.xlsx', ['Indicateur', 'Valeur'], rapportRows)
-    notify('Rapport Excel exporté', 'Les indicateurs comptables validés nécessitent une API.', 'info')
+    const entete = ['Date', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
+    const lignes = ventesPeriode.map((vente) => [
+      formaterDate(vente.date),
+      vente.id,
+      vente.store,
+      vente.customer,
+      vente.method || 'Non renseigné',
+      traduireStatut(vente.status),
+      String(vente.total),
+    ])
+    telechargerXlsx('rapport-des-ventes.xlsx', entete, lignes)
+    notify('Rapport exporté', `${lignes.length} vente(s) de la période ont été exportées vers Excel.`, 'success')
+  }
+
+  async function actualiserVentes() {
+    if (refreshingSales) return
+    setRefreshingSales(true)
+    try {
+      await refreshSalesData()
+    } finally {
+      setRefreshingSales(false)
+    }
   }
 
   return (
     <div className="reports-page">
       <TitrePage
-        title="Sales Report"
+        eyebrow="Analyse commerciale"
+        title="Rapport des ventes"
         description={dateDuJour}
         actions={(
           <>
-            <Bouton variant="secondary" icon={<Printer />} onClick={() => window.print()}>Imprimer / PDF</Bouton>
-            <Bouton variant="secondary" icon={<Download />} onClick={exporterRapport}>Exporter CSV</Bouton>
+            <Bouton variant="secondary" icon={<RefreshCw />} onClick={() => void actualiserVentes()} disabled={refreshingSales}>
+              {refreshingSales ? 'Actualisation…' : 'Actualiser'}
+            </Bouton>
+            <Bouton variant="secondary" icon={<Download />} onClick={exporterPdf}>Exporter en PDF</Bouton>
             <Bouton icon={<Download />} onClick={exporterExcel}>Exporter Excel</Bouton>
           </>
         )}
@@ -361,9 +359,10 @@ export default function Rapports() {
       <div className="report-filters">
         <label>
           <span>Période</span>
-          <select value={period} onChange={(event) => setPeriod(event.target.value)}>
-            <option>Cette semaine</option>
-            <option>30 derniers jours</option>
+          <select value={period} onChange={(event) => setPeriod(event.target.value as PeriodeRapport)}>
+            {(Object.entries(periodLabels) as [PeriodeRapport, string][]).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
           </select>
         </label>
         <label>
@@ -377,48 +376,42 @@ export default function Rapports() {
       </div>
       <div className="report-dashboard-layout">
         <div className="report-main-column">
-          <section className="report-kpi-grid" aria-label="Sales overview">
+          <section className="report-kpi-grid" aria-label="Indicateurs des ventes">
             <KpiCard
-              label="Total Sales"
-              value={formaterArgent(totalVentes)}
+              label="Chiffre d’affaires"
+              value={formaterArgent(chiffreAffaires)}
+              detail="Ventes validées sur la période"
               icon={WalletCards}
-              variation={{ value: '12.8%', direction: 'positive' }}
               featured
             />
             <KpiCard
-              label="Total Orders"
-              value={resources.sales.length.toLocaleString('en-US')}
+              label="Ventes validées"
+              value={ventesValidees.length.toLocaleString('fr-FR')}
+              detail="Nombre de tickets validés"
               icon={ShoppingCart}
-              variation={{ value: '8.2%', direction: 'positive' }}
             />
             <KpiCard
-              label="Total Visitors"
-              value="24,562"
+              label="Panier moyen"
+              value={formaterArgent(ventesValidees.length > 0 ? chiffreAffaires / ventesValidees.length : 0)}
+              detail="Chiffre d’affaires par vente"
+              icon={CreditCard}
+            />
+            <KpiCard
+              label="Clients servis"
+              value={clientsServis.size.toLocaleString('fr-FR')}
+              detail="Clients identifiés, hors comptoir"
               icon={UsersRound}
-              variation={{ value: '2.4%', direction: 'negative' }}
-            />
-            <KpiCard
-              label="Total Products Sold"
-              value="3,642"
-              icon={PackageCheck}
-              variation={{ value: '10.1%', direction: 'positive' }}
             />
           </section>
-          <CustomerHabitsCard />
+          <CarteEvolutionVentes data={evolutionVentes} />
         </div>
         <aside className="report-side-column">
-          <ProductStatisticCard
-            distribution={stockRepartition}
-            period={productPeriod}
-            onPeriodChange={setProductPeriod}
-          />
-          <CustomerGrowthCard period={growthPeriod} onPeriodChange={setGrowthPeriod} />
+          <CarteModesPaiement distribution={modesPaiement} />
+          <section className="report-note">
+            <span>Les indicateurs et graphiques sont calculés à partir des ventes validées de la période sélectionnée.</span>
+          </section>
         </aside>
       </div>
-      <section className="report-note">
-        <Eye aria-hidden="true" size={16} />
-        <span>Customer habits, visitor totals, product sales and customer growth are illustrative sample data. Connect your analytics source to replace them with live figures.</span>
-      </section>
     </div>
   )
 }

@@ -15,13 +15,13 @@ export type CleRessource =
 
 export type EnregistrementDemo = {
   id: string
-  [cle: string]: string | number | boolean
+  [cle: string]: string | number | boolean | File
 }
 
 export type ChampRessource = {
   name: string
   label: string
-  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'select' | 'textarea'
+  type?: 'text' | 'number' | 'date' | 'email' | 'tel' | 'select' | 'textarea' | 'file'
   required?: boolean
   options?: string[]
 }

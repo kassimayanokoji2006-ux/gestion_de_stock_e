@@ -29,7 +29,7 @@ export default function Paiements() {
 
   function verifierPaiement(paiement: EnregistrementDemo) {
     updateRecord('payments', { ...paiement, status: 'Confirmé', verifiedBy: 'Rado R.' })
-    notify('Paiement confirmé', `${String(paiement.reference)} a été marqué comme reçu dans cette session.`, 'success')
+    notify('Confirmation transmise', `${String(paiement.reference)} a été envoyée au serveur.`, 'info')
   }
 
   return (

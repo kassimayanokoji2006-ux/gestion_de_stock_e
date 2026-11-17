@@ -2,7 +2,6 @@ import { Suspense, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Entete from '../composants/mise-en-page/Entete'
 import BarreLaterale from '../composants/mise-en-page/BarreLaterale'
-import ZoneNotifications from '../composants/commun/ToastViewport'
 import { useApp } from '../contextes/utiliserApplication'
 
 export default function DispositionApplication() {
@@ -22,7 +21,6 @@ export default function DispositionApplication() {
           </div>
         </main>
       </div>
-      <ZoneNotifications />
     </div>
   )
 }

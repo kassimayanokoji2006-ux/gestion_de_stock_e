@@ -15,12 +15,6 @@ function xmlEscape(valeur: string) {
   return valeur.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;')
 }
 
-function csvEscape(valeur: unknown) {
-  let texte = String(valeur ?? '')
-  if (/^[=+\-@\t\r]/.test(texte)) texte = `'${texte}`
-  return `"${texte.replaceAll('"', '""')}"`
-}
-
 function colonneNom(indice: number) {
   let colonne = ''
   let restant = indice + 1
@@ -115,11 +109,6 @@ function construireFeuilleCalcul(headers: string[], rows: Array<Array<string | n
   }).join('')
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${feuilleRows}</sheetData></worksheet>`
-}
-
-export function telechargerCsv(filename: string, headers: string[], rows: Array<Array<unknown>>) {
-  const csv = [headers, ...rows].map((ligne) => ligne.map(csvEscape).join(';')).join('\r\n')
-  telechargerBloc(filename, new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }))
 }
 
 export function telechargerXlsx(filename: string, headers: string[], rows: Array<Array<string | number | boolean>>) {

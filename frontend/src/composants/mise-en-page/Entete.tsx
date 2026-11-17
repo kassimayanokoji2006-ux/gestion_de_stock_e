@@ -31,7 +31,7 @@ type Proprietes = {
 }
 
 export default function Entete({ onToggleSidebar }: Proprietes) {
-  const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut, currentAccount, isOwner, switchDemoAccount } = useApp()
+  const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut, currentAccount, isOwner } = useApp()
   const emplacement = useLocation()
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
@@ -46,7 +46,7 @@ export default function Entete({ onToggleSidebar }: Proprietes) {
     resources.notifications.filter((article) => article.status === 'Non lue').forEach((article) => {
       updateRecord('notifications', { ...article, status: 'Lue' })
     })
-    notify('Alertes marquées comme lues', 'Ce changement est conservé dans cette session uniquement.', 'success')
+    notify('Notifications traitées', 'Les alertes affichées ont été marquées comme lues.', 'success')
     setNotificationsOpen(false)
   }
 
@@ -119,20 +119,7 @@ export default function Entete({ onToggleSidebar }: Proprietes) {
           </button>
           {profileOpen && (
             <div className="header-popover profile-popover">
-              <strong>Choisir un compte</strong>
-              <label className="account-demo-switch">
-                <span>Compte actif</span>
-                <select value={String(currentAccount.id)} onChange={(evenement) => {
-                  switchDemoAccount(evenement.target.value)
-                  const compte = resources.users.find((article) => article.id === evenement.target.value)
-                  notify('Compte actif', String(compte?.name ?? 'Utilisateur'), 'info')
-                  setProfileOpen(false)
-                }}>
-                  {resources.users.filter((article) => article.status === 'Actif').map((article) => (
-                    <option key={article.id} value={article.id}>{String(article.name)} · {String(article.accountType)}</option>
-                  ))}
-                </select>
-              </label>
+              <strong>{String(currentAccount.email ?? '')}</strong>
               {isOwner && <Link to="/settings" onClick={() => setProfileOpen(false)}>Paramètres de l’entreprise</Link>}
               <Bouton variant="ghost" size="small" onClick={() => {
                 signOut()

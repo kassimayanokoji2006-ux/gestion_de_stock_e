@@ -88,24 +88,8 @@
   box-shadow: var(--tableau-de-bord-shadow);
 }
 
-.dashboard-page .stats-grid > .stat-card:nth-child(1) {
-  background: var(--couleur-fond-carte-bleu);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(2) {
-  background: var(--couleur-fond-carte-vert);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(3) {
-  background: var(--couleur-fond-carte-violet);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(4) {
-  background: var(--couleur-fond-carte-cyan);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(5) {
-  background: var(--couleur-fond-carte-orange);
+.dashboard-page .stats-grid > .stat-card {
+  background: var(--couleur-surface);
 }
 
 .dashboard-page .stat-card::before {
@@ -114,24 +98,8 @@
   height: 4px;
 }
 
-.dashboard-page .stats-grid > .stat-card:nth-child(1)::before {
-  background: var(--couleur-accent);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(2)::before {
-  background: var(--tableau-de-bord-green);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(3)::before {
-  background: var(--tableau-de-bord-violet);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(4)::before {
-  background: var(--couleur-graphique-4);
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(5)::before {
-  background: var(--tableau-de-bord-red);
+.dashboard-page .stat-card::before {
+  background: var(--couleur-bleu-marine);
 }
 
 .dashboard-page .stat-card:hover {
@@ -163,29 +131,9 @@
   color: var(--tableau-de-bord-red);
 }
 
-.dashboard-page .stats-grid > .stat-card:nth-child(1) .stat-icon {
-  color: var(--couleur-accent-deep);
-  background: #C1DDFF;
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(2) .stat-icon {
-  color: var(--tableau-de-bord-green);
-  background: #B7F0D8;
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(3) .stat-icon {
-  color: var(--tableau-de-bord-violet);
-  background: #D8C8FF;
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(4) .stat-icon {
-  color: var(--couleur-graphique-4);
-  background: #B8EDF6;
-}
-
-.dashboard-page .stats-grid > .stat-card:nth-child(5) .stat-icon {
-  color: #B66A10;
-  background: #FFE0B8;
+.dashboard-page .stats-grid > .stat-card .stat-icon {
+  color: var(--couleur-bleu-marine);
+  background: var(--couleur-surface-soft);
 }
 
 .dashboard-glance {

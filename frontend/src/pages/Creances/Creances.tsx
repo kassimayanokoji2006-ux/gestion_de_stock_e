@@ -82,12 +82,9 @@ export default function Creances() {
       notify('Référence déjà utilisée', 'Cette référence figure déjà dans les paiements.', 'error')
       return
     }
-    const suivantPaye = dialogRecord.paid + paiementMontant
-    updateRecord('receivables', { ...dialogRecord, paid: suivantPaye, status: suivantPaye >= dialogRecord.amount ? 'Réglée' : 'En cours' })
-    const client = resources.customers.find((article) => article.name === dialogRecord.customer)
-    if (client) updateRecord('customers', { ...client, balance: Math.max(0, Number(client.balance) - paiementMontant) })
     addRecord('payments', {
       id: `PAY-${String(resources.payments.length + 1).padStart(3, '0')}`,
+      sale: dialogRecord.id,
       party: dialogRecord.customer,
       method,
       reference: reference.trim() || '—',
@@ -104,7 +101,7 @@ export default function Creances() {
       status: 'Traçable',
     })
     fermerDialog()
-    notify('Paiement partiel enregistré', `${formaterArgent(paiementMontant)} imputés à ${dialogRecord.id} dans cette session.`, 'success')
+    notify('Paiement transmis', `${formaterArgent(paiementMontant)} ont été envoyés pour la vente ${dialogRecord.id}.`, 'info')
   }
 
   function appliquerRadiation(evenement: FormEvent<HTMLFormElement>) {
@@ -115,10 +112,7 @@ export default function Creances() {
     }
     if (!dialogRecord || !reason.trim()) return
     if (!window.confirm(`Confirmer l’abandon local du solde de ${formaterArgent(dialogRecord.amount - dialogRecord.paid)} pour ${dialogRecord.customer} ?`)) return
-    const solde = Number(dialogRecord.amount) - Number(dialogRecord.paid)
-    updateRecord('receivables', { ...dialogRecord, status: 'Abandonnée' })
-    const client = resources.customers.find((article) => article.name === dialogRecord.customer)
-    if (client) updateRecord('customers', { ...client, balance: Math.max(0, Number(client.balance) - solde) })
+    updateRecord('receivables', { ...dialogRecord, status: 'Abandonnée', writeoffReason: reason.trim() })
     addRecord('activity', {
       id: `ACT-${String(resources.activity.length + 1).padStart(3, '0')}`,
       actor: 'Rado R.',
@@ -128,7 +122,7 @@ export default function Creances() {
       status: 'Traçable',
     })
     fermerDialog()
-    notify('Abandon enregistré', 'La créance est conservée et marquée comme abandonnée dans cette session.', 'success')
+    notify('Abandon transmis', 'La demande de radiation a été envoyée au serveur.', 'info')
   }
 
   function toggleDispute(creance: Creance) {
@@ -137,8 +131,8 @@ export default function Creances() {
       return
     }
     const statut = creance.status === 'Litige' ? 'En cours' : 'Litige'
-    updateRecord('receivables', { ...creance, statut })
-    notify(statut === 'Litige' ? 'Créance mise en litige' : 'Litige clôturé', 'La modification est conservée dans cette session.', 'success')
+    updateRecord('receivables', { ...creance, status: statut })
+    notify(statut === 'Litige' ? 'Litige transmis' : 'Clôture du litige transmise', 'La modification a été envoyée au serveur.', 'info')
   }
 
   function fermerDialog() {

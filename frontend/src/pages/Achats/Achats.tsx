@@ -6,7 +6,7 @@ import FenetreModale from '../../composants/commun/FenetreModale'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
-import type { EnregistrementDemo } from '../../types'
+import { apiClient } from '../../services/api'
 import { formaterArgent } from '../../utilitaires/formatage'
 import './Achats.css'
 
@@ -20,8 +20,21 @@ const columns = [
   { key: 'status', label: 'Statut' },
 ]
 
+function mapPurchasePaymentMethod(method: string) {
+  const methods: Record<string, string> = {
+    'Espèces': 'cash',
+    MVola: 'mvola',
+    'Orange Money': 'orange_money',
+    'Airtel Money': 'airtel_money',
+    Virement: 'bank_transfer',
+    Chèque: 'cheque',
+    'Carte bancaire': 'card',
+  }
+  return methods[method] ?? 'cash'
+}
+
 export default function Achats() {
-  const { resources, addRecord, updateRecord, activeStore, notify } = useApp()
+  const { resources, activeStore, notify, refreshData } = useApp()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [supplier, setSupplier] = useState(String(resources.suppliers[0]?.name ?? ''))
   const [productId, setProductId] = useState(String(resources.products[0]?.id ?? ''))
@@ -53,7 +66,7 @@ export default function Achats() {
   const montantDu = Math.max(0, total - Number(paidNow || 0))
   const filteredAchats = useMemo(() => resources.purchases.filter((article) => activeStore === 'Tous les magasins' || article.store === activeStore), [resources.purchases, activeStore])
 
-  function recevoirAchat(evenement: FormEvent<HTMLFormElement>) {
+  async function recevoirAchat(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const facture = invoiceNumber.trim()
     if (!magasin || !supplier || !produit || !facture || !Number.isInteger(Number(quantity)) || Number(quantity) <= 0 || !Number.isInteger(Number(unitCost)) || Number(unitCost) <= 0) {
@@ -80,65 +93,29 @@ export default function Achats() {
       return
     }
 
-    const received = Number(quantity)
-    const ancienQuantite = Number(produit.stock)
-    const ancienCost = Number(produit.purchaseCost ?? unitCost)
-    const landedUnitCost = Math.round(Number(unitCost) + Number(shippingCost || 0) / received)
-    const weightedCost = ancienQuantite > 0
-      ? Math.round((ancienQuantite * ancienCost + received * landedUnitCost) / (ancienQuantite + received))
-      : landedUnitCost
-    const achatIdentifiant = `ACH-${String(resources.purchases.length + 1).padStart(3, '0')}`
-    const date = new Intl.DateTimeFormat('fr-FR').format(new Date())
-    const achat: EnregistrementDemo = {
-      id: achatIdentifiant,
-      supplier,
-      invoiceNumber: facture,
-      date,
-      magasin,
-      amount: total,
-      status: 'Reçu',
-      paid: Number(paidNow || 0),
-      product: String(produit.name),
-      quantity: received,
+    const magasinRecord = resources.stores.find((item) => item.name === magasin)
+    const fournisseurRecord = resources.suppliers.find((item) => item.name === supplier)
+    if (!magasinRecord || !fournisseurRecord) {
+      notify('Données de réception introuvables', 'Sélectionnez un magasin et un fournisseur enregistrés.', 'error')
+      return
     }
-
-    updateRecord('products', {
-      ...produit,
-      stock: ancienQuantite + received,
-      purchaseCost: weightedCost,
-      status: ancienQuantite + received > 0 ? 'Actif' : 'Rupture',
-    })
-    addRecord('stock', {
-      id: `MVT-${String(resources.stock.length + 1).padStart(3, '0')}`,
-      product: String(produit.name),
-      type: 'Réception',
-      quantity: received,
-      magasin,
-      date,
-      status: 'Validé',
-    })
-    addRecord('purchases', achat)
-
-    if (montantDu > 0) {
-      const fournisseurEnregistrement = resources.suppliers.find((article) => article.name === supplier && article.store === magasin)
-      if (fournisseurEnregistrement) {
-        updateRecord('suppliers', {
-          ...fournisseurEnregistrement,
-          balance: Number(fournisseurEnregistrement.balance) + montantDu,
-          status: 'À payer',
-        })
-      }
-    }
-    if (Number(paidNow) > 0) {
-      addRecord('payments', {
-        id: `PAY-${String(resources.payments.length + 1).padStart(3, '0')}`,
-        party: supplier,
-        method: paymentMethod,
-        reference: paymentReference.trim() || '—',
-        amount: Number(paidNow),
-        date,
-        status: 'Confirmé',
+    try {
+      await apiClient.post('/purchases/receive/', {
+        store: Number(magasinRecord.id),
+        supplier: Number(fournisseurRecord.id),
+        product: Number(produit.id),
+        supplier_invoice_number: facture,
+        quantity: Number(quantity),
+        unit_cost: Number(unitCost),
+        shipping_cost: Number(shippingCost || 0),
+        paid_amount: Number(paidNow || 0),
+        method: mapPurchasePaymentMethod(paymentMethod),
+        reference: paymentReference.trim(),
       })
+      await refreshData()
+    } catch {
+      notify('Réception impossible', 'Le serveur a refusé la réception. Vérifiez le stock, la facture et le paiement.', 'error')
+      return
     }
 
     setDialogOpen(false)
@@ -149,7 +126,7 @@ export default function Achats() {
     setPaidNow('')
     setPaymentMethod('Espèces')
     setPaymentReference('')
-    notify('Réception enregistrée', `${received} ${String(produit.unit)} reçu(s) dans cette session. Coût moyen estimé : ${formaterArgent(weightedCost)}.`, 'success')
+    notify('Réception enregistrée', `${quantity} ${String(produit.unit)} reçu(s) et enregistrés en base.`, 'success')
   }
 
   return (
@@ -165,7 +142,7 @@ export default function Achats() {
         <form className="form-grid" onSubmit={recevoirAchat}>
           <label className="form-field"><span>Fournisseur *</span><select required value={supplier} onChange={(evenement) => setSupplier(evenement.target.value)}>{resources.suppliers.map((article) => <option key={article.id}>{String(article.name)}</option>)}</select></label>
           <label className="form-field"><span>Facture fournisseur *</span><input required value={invoiceNumber} onChange={(evenement) => setInvoiceNumber(evenement.target.value)} /></label>
-          <label className="form-field"><span>Produit réceptionné *</span><select required value={selectionneProduitIdentifiant} onChange={(evenement) => setProductId(evenement.target.value)}>{magasinProducts.map((article) => <option key={article.id} value={article.id}>{String(article.name)} · {article.stock} {String(article.unit)}</option>)}</select></label>
+          <label className="form-field"><span>Produit réceptionné *</span><select required value={selectionneProduitIdentifiant} onChange={(evenement) => setProductId(evenement.target.value)}>{magasinProducts.map((article) => <option key={article.id} value={article.id}>{String(article.name)} · {String(article.stock)} {String(article.unit)}</option>)}</select></label>
           <label className="form-field"><span>Magasin de réception *</span>{activeStore === TOUS_MAGASINS
             ? <select required value={magasin} onChange={(evenement) => {
               const suivantMagasin = evenement.target.value

@@ -1,33 +1,78 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Building2, FileText, LockKeyhole, Save, ShieldCheck } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
+import { apiClient } from '../../services/api'
 import './Parametres.css'
 
 type OngletParametres = 'Entreprise' | 'Documents' | 'Sécurité'
 
 export default function Parametres() {
-  const { notify } = useApp()
+  const { notify, activeStore, resources } = useApp()
   const [activeTab, setActiveTab] = useState<OngletParametres>('Entreprise')
   const [company, setCompany] = useState({
-    name: 'Entreprise Ravaka',
-    nif: '2001847521',
-    stat: '47100 11 2021 0 01234',
-    phone: '034 12 345 67',
-    address: 'Analakely, Antananarivo',
-    email: 'contact@entrepriseravaka.mg',
+    name: '',
+    nif: '',
+    stat: '',
+    phone: '',
+    address: '',
+    email: '',
   })
   const [vatEnabled, setVatEnabled] = useState(false)
-  const [vatRate, setVatRate] = useState('20')
-  const [invoicePrefix, setInvoicePrefix] = useState('ANA')
+  const [vatRate, setVatRate] = useState('0')
   const [expiryDays, setExpiryDays] = useState('30')
   const [discountCap, setDiscountCap] = useState('5')
   const [idleMinutes, setIdleMinutes] = useState('30')
 
-  function enregistrerParametres(evenement: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    apiClient.get<Record<string, unknown>>('/business-settings/1/').then(({ data }) => {
+      setCompany({
+        name: String(data.name ?? ''),
+        nif: String(data.nif ?? ''),
+        stat: String(data.stat ?? ''),
+        phone: String(data.phone ?? ''),
+        address: String(data.address ?? ''),
+        email: String(data.email ?? ''),
+      })
+      setVatEnabled(Boolean(data.vat_enabled))
+      setVatRate(String(data.vat_rate ?? 0))
+      setExpiryDays(String(data.expiry_alert_days ?? 30))
+      setDiscountCap(String(data.discount_approval_limit ?? 5))
+      setIdleMinutes(String(data.session_timeout_minutes ?? 30))
+    }).catch(() => {
+      notify('Paramètres indisponibles', 'Impossible de charger la configuration de l’entreprise.', 'error')
+    })
+  }, [notify])
+
+  async function enregistrerParametres(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
-    notify('Paramètres enregistrés', 'Ces préférences restent dans cette session et ne modifient pas la configuration serveur.', 'success')
+    try {
+      const formData = new FormData(evenement.currentTarget)
+      const requests = [apiClient.patch('/business-settings/1/', {
+        ...company,
+        vat_enabled: vatEnabled,
+        vat_rate: Number(vatRate),
+        expiry_alert_days: Number(expiryDays),
+        discount_approval_limit: Number(discountCap),
+        session_timeout_minutes: Number(idleMinutes),
+      })]
+      if (activeTab === 'Documents') {
+        const store = resources.stores.find((item) => item.name === activeStore)
+        if (!store) {
+          notify('Magasin requis', 'Sélectionnez un magasin avant de modifier sa facturation.', 'error')
+          return
+        }
+        requests.push(apiClient.patch(`/stores/${store.id}/`, {
+          invoice_prefix: String(formData.get('invoice_prefix') ?? '').trim().toUpperCase(),
+          invoice_format: formData.get('invoice_format'),
+        }))
+      }
+      await Promise.all(requests)
+      notify('Paramètres enregistrés', 'La configuration a été enregistrée.', 'success')
+    } catch {
+      notify('Enregistrement impossible', 'Le serveur a refusé la configuration. Vérifiez les valeurs saisies.', 'error')
+    }
   }
 
   return (
@@ -62,12 +107,12 @@ export default function Parametres() {
           {activeTab === 'Documents' && <>
             <div className="settings-section-heading"><div><h2>Facturation & tickets</h2><p>Formats et numérotation des documents par magasin.</p></div></div>
             <div className="form-grid">
-              <label className="form-field"><span>Préfixe de facture (magasin actuel)</span><input maxLength={8} value={invoicePrefix} onChange={(evenement) => setInvoicePrefix(evenement.target.value.toUpperCase())} /></label>
-              <label className="form-field"><span>Format de facture</span><select defaultValue="A4"><option>A4</option><option>Ticket 80 mm</option></select></label>
+              <label className="form-field"><span>Préfixe de facture (magasin actuel)</span><input name="invoice_prefix" maxLength={8} minLength={1} required defaultValue={String(resources.stores.find((item) => item.name === activeStore)?.invoice_prefix ?? '')} key={`invoice-prefix-${String(resources.stores.find((item) => item.name === activeStore)?.id ?? '')}`} /></label>
+              <label className="form-field"><span>Format de facture</span><select name="invoice_format" defaultValue={String(resources.stores.find((item) => item.name === activeStore)?.invoice_format ?? 'A4')} key={`invoice-format-${String(resources.stores.find((item) => item.name === activeStore)?.id ?? '')}`}><option value="A4">A4</option><option value="ticket_80mm">Ticket 80 mm</option></select></label>
               <label className="form-field"><span>Alerte de péremption (jours)</span><input type="number" min="1" value={expiryDays} onChange={(evenement) => setExpiryDays(evenement.target.value)} /></label>
               <label className="form-field"><span>Devise</span><input value="Ariary (MGA)" readOnly /></label>
             </div>
-            <div className="settings-subsection"><div><strong>Sauvegardes</strong><span>État serveur indisponible : aucune information réelle à afficher.</span></div><span className="settings-status">Non connecté</span></div>
+            <div className="settings-subsection"><div><strong>Sauvegardes</strong><span>Aucun service de sauvegarde n’est configuré dans l’application.</span></div><span className="settings-status">Non configuré</span></div>
             <p className="settings-caution">Le préfixe et le séquencement continus des factures doivent être validés côté API, sans trous en cas d’annulation.</p>
           </>}
           {activeTab === 'Sécurité' && <>

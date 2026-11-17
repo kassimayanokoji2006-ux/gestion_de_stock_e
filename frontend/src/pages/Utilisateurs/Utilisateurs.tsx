@@ -68,6 +68,7 @@ export default function Utilisateurs() {
   const [selectedStoreIds, setSelectedStoreIds] = useState<string[]>([])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [discountLimit, setDiscountLimit] = useState('5')
 
   const filteredUsers = useMemo(() => resources.users.filter((utilisateur) => (
@@ -81,12 +82,14 @@ export default function Utilisateurs() {
     setEditingUser(null)
     setName('')
     setEmail('')
+    setPassword('')
   }
 
   function ouvrirEditor(utilisateur?: EnregistrementDemo) {
     setEditingUser(utilisateur ?? null)
     setName(String(utilisateur?.name ?? ''))
     setEmail(String(utilisateur?.email ?? ''))
+    setPassword('')
     setProfile(String(utilisateur?.profile ?? 'Caissier'))
     setSelectedPermissions(separerValues(utilisateur?.permissions ?? templates.Caissier.join(',')))
     setSelectedStoreIds(separerValues(utilisateur?.storeIds))
@@ -131,6 +134,10 @@ export default function Utilisateurs() {
       notify('Permissions requises', 'Cochez au moins une permission pour ce compte.', 'error')
       return
     }
+    if (!editingUser && password.length < 8) {
+      notify('Mot de passe invalide', 'Le mot de passe doit contenir au moins 8 caractères.', 'error')
+      return
+    }
     const normalizedCourriel = email.trim().toLocaleLowerCase('fr')
     const doublonCourriel = resources.users.some((utilisateur) => (
       utilisateur.id !== editingUser?.id && String(utilisateur.email).trim().toLocaleLowerCase('fr') === normalizedCourriel
@@ -154,13 +161,14 @@ export default function Utilisateurs() {
       status: String(editingUser?.status ?? 'Actif'),
       permissions: selectedPermissions.join(','),
       discountLimit: Number(discountLimit),
+      ...(password ? { password } : {}),
     }
     if (editingUser) {
       updateRecord('users', utilisateurEnregistrement)
-      notify('Utilisateur modifié', 'Les magasins et permissions ont été mis à jour dans cette session. Les contrôles réels doivent être appliqués par le serveur.', 'success')
+      notify('Modification transmise', 'Le rôle, le plafond de remise et les magasins ont été envoyés au serveur. Les permissions fines restent gérées par les groupes Django.', 'info')
     } else {
       addRecord('users', utilisateurEnregistrement)
-      notify('Utilisateur créé', 'Aucun mot de passe ni accès serveur n’a été créé ; la gestion reste locale à cette session.', 'success')
+      notify('Création transmise', 'Le compte et son mot de passe initial ont été envoyés au serveur. Configurez ses permissions fines dans les groupes Django.', 'info')
     }
     fermerEditor()
   }
@@ -172,8 +180,8 @@ export default function Utilisateurs() {
       ? `Désactiver le compte de ${String(utilisateur.name)} ? Son historique sera conservé.`
       : `Réactiver le compte de ${String(utilisateur.name)} ?`)) return
     const statut = disabling ? 'Inactif' : 'Actif'
-    updateRecord('users', { ...utilisateur, statut })
-    notify(disabling ? 'Compte désactivé' : 'Compte réactivé', 'Le compte est conservé avec son historique.', 'success')
+    updateRecord('users', { ...utilisateur, status: statut })
+    notify(disabling ? 'Désactivation demandée' : 'Réactivation demandée', 'La modification a été transmise au serveur.', 'info')
   }
 
   return (
@@ -212,6 +220,7 @@ export default function Utilisateurs() {
             <div className="form-grid">
               <label className="form-field"><span>Nom complet *</span><input required value={name} onChange={(evenement) => setName(evenement.target.value)} /></label>
               <label className="form-field"><span>E-mail nominatif *</span><input required type="email" value={email} onChange={(evenement) => setEmail(evenement.target.value)} /></label>
+              {!editingUser && <label className="form-field"><span>Mot de passe initial *</span><input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(evenement) => setPassword(evenement.target.value)} /></label>}
               <label className="form-field"><span>Modèle de permissions *</span><select value={profile} onChange={(evenement) => choisirProfil(evenement.target.value)}>{Object.keys(templates).map((article) => <option key={article}>{article}</option>)}</select></label>
               <label className="form-field"><span>Plafond de remise (%)</span><input type="number" min="0" max="100" required value={discountLimit} onChange={(evenement) => setDiscountLimit(evenement.target.value)} /></label>
             </div>
@@ -240,7 +249,7 @@ export default function Utilisateurs() {
               </div>
             </fieldset>
             {profile === 'Magasinier' && <p className="user-security-note">Le prix d’achat reste limité aux opérations de réception dans le modèle Magasinier.</p>}
-            <p className="user-security-note">Compte nominatif : ne partagez pas le mot de passe. Le compte ne sera jamais supprimé ; désactivez-le pour conserver son historique. L’API devra créer et sécuriser les identifiants.</p>
+            <p className="user-security-note">Compte nominatif : le mot de passe est stocké sous forme hachée par Django. Désactivez un compte pour conserver son historique.</p>
             <div className="form-actions"><Bouton variant="secondary" type="button" onClick={fermerEditor}>Annuler</Bouton><Bouton type="submit">{editingUser ? 'Enregistrer les modifications' : 'Créer un utilisateur'}</Bouton></div>
           </form>
         </FenetreModale>

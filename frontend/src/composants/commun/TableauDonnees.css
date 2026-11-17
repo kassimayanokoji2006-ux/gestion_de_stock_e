@@ -19,9 +19,9 @@
 .data-table th {
   height: 48px;
   padding: 0 16px;
-  border-bottom: 1px solid var(--couleur-bordure);
-  color: #64758b;
-  background: #f5f8fc;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  color: #edf7ff;
+  background: linear-gradient(180deg, #0d2d5d 0%, var(--couleur-bleu-marine) 100%);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -58,6 +58,21 @@
 .data-table td.primary-cell {
   color: var(--couleur-encre);
   font-weight: 600;
+}
+
+.product-image-thumbnail,
+.product-image-preview {
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.product-image-preview {
+  width: 96px;
+  height: 96px;
+  margin-top: 8px;
 }
 
 .data-table th.selection-cell,
