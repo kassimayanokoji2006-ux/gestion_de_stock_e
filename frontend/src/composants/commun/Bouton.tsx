@@ -14,8 +14,19 @@ export default function Bouton({
   children,
   ...props
 }: Proprietes) {
+  const variantesCompatibles = {
+    primary: 'principal',
+    secondary: 'secondaire',
+    ghost: 'fantome',
+    danger: 'alerte',
+  }
+  const taillesCompatibles = {
+    small: 'petit',
+    medium: 'moyen',
+  }
+
   return (
-    <button className={`button button--${variant} button--${size} ${className}`.trim()} {...props}>
+    <button className={`button button--${variant} button--${variantesCompatibles[variant]} button--${size} button--${taillesCompatibles[size]} ${className}`.trim()} {...props}>
       {icon}
       <span>{children}</span>
     </button>

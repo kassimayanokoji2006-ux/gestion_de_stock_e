@@ -193,8 +193,11 @@
 }
 
 .settings-save > span {
+  min-width: 0;
   color: var(--couleur-estompee);
   font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 700px) {

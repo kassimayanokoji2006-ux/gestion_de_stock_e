@@ -87,6 +87,7 @@
 
 .form-grid {
   display: grid;
+  min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 16px;
 }
@@ -105,6 +106,7 @@
 .form-field > span:first-child {
   color: #405670;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .form-field em {
@@ -117,6 +119,8 @@
 .form-field select,
 .form-field textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 46px;
   padding: 11px 13px;
   border: 1px solid #d9e3ed;
@@ -210,18 +214,26 @@
 }
 
 .form-field--complet,
+.form-field--full,
 .form-actions {
   grid-column: 1 / -1;
 }
 
 .form-actions {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 9px;
   margin-top: 5px;
   padding-top: 15px;
   border-top: 1px solid #edf1f6;
+}
+
+.form-actions > .button {
+  min-width: 0;
+  max-width: 100%;
 }
 
 form :is(input, select, textarea):user-invalid {
@@ -310,16 +322,17 @@ form :is(input, select, textarea):user-invalid:focus {
   }
 
   .form-field--complet,
+  .form-field--full,
   .form-actions {
     grid-column: auto;
   }
 
   .form-actions {
-    flex-wrap: wrap;
-    justify-content: stretch;
+    align-items: stretch;
+    flex-direction: column;
   }
 
-  .form-actions .button {
-    flex: 1 1 140px;
+  .form-actions > .button {
+    width: 100%;
   }
 }

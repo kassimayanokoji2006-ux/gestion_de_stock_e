@@ -62,6 +62,42 @@
   overscroll-behavior: contain;
 }
 
+.resource-modal .modal-content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.resource-modal-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.resource-modal-fields {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 20px;
+}
+
+.resource-modal-form .form-grid {
+  gap: 20px 18px;
+}
+
+.resource-modal .modal-content .form-actions {
+  position: static;
+  z-index: auto;
+  margin-top: auto;
+  margin-right: -28px;
+  margin-left: -28px;
+  padding: 16px 28px;
+}
+
 .modal-header {
   display: flex;
   flex: 0 0 auto;
@@ -76,6 +112,7 @@
 }
 
 .modal-header h2 {
+  min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
   color: var(--couleur-nuit);
@@ -86,6 +123,7 @@
 }
 
 .modal-header p {
+  overflow-wrap: anywhere;
   max-width: 62ch;
   margin: 7px 0 0;
   color: var(--couleur-estompee);
@@ -197,8 +235,16 @@
     padding: 23px 20px 16px;
   }
 
+  .modal-header > div {
+    min-width: 0;
+  }
+
   .modal-content {
     padding: 18px 20px max(20px, env(safe-area-inset-bottom));
+  }
+
+  .resource-modal .modal-content {
+    padding-bottom: 0;
   }
 
   .modal-content .form-actions {
@@ -206,18 +252,21 @@
     padding: 14px 20px max(20px, env(safe-area-inset-bottom));
   }
 
-  .modal-content > .form-grid {
+  .resource-modal-form .form-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
 
-  .modal-content .form-actions {
+  .resource-modal .modal-content .form-actions {
     grid-column: 1;
-    flex-wrap: nowrap;
+    align-items: stretch;
+    flex-direction: column;
+    margin: 8px -20px 0;
+    padding: 14px 20px max(20px, env(safe-area-inset-bottom));
   }
 
-  .modal-content .form-actions .button {
-    flex: 1 1 0;
+  .resource-modal .modal-content .form-actions > .button {
+    width: 100%;
   }
 }
 

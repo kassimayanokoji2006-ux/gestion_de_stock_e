@@ -205,9 +205,11 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
         <FenetreModale title={editingRecord ? `Modifier ${config.title.toLocaleLowerCase('fr')}` : config.addLabel} description="Les modifications sont conservées dans cette session." onClose={() => {
           setIsModalOpen(false)
           setEditingRecord(null)
-        }}>
-          <form className="form-grid" encType="multipart/form-data" onSubmit={submitEnregistrement}>
-            {config.fields.map((champ) => (
+        }} className="resource-modal">
+          <form className="resource-modal-form" encType="multipart/form-data" onSubmit={submitEnregistrement}>
+            <div className="resource-modal-fields">
+              <div className="form-grid">
+                {config.fields.map((champ) => (
               <label className={`form-field ${champ.type === 'textarea' ? 'form-field--full' : ''}`} key={champ.name}>
                 <span>{champ.label}{champ.required && <em> *</em>}</span>
                 {champ.type === 'file' ? (
@@ -243,16 +245,18 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
                   <input name={champ.name} type={champ.type ?? 'text'} required={champ.required} min={champ.type === 'number' ? 0 : undefined} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
                 )}
               </label>
-            ))}
-            {config.key === 'products' && !editingRecord && (
-              <label className="product-store-option">
-                <input name="shareWithStores" type="checkbox" />
-                <span>
-                  <strong>Afficher aussi dans les autres boutiques</strong>
-                  <small>Le produit sera visible dans toutes les boutiques actives ; leur stock initial sera à zéro.</small>
-                </span>
-              </label>
-            )}
+                ))}
+                {config.key === 'products' && !editingRecord && (
+                  <label className="product-store-option">
+                    <input name="shareWithStores" type="checkbox" />
+                    <span>
+                      <strong>Afficher aussi dans les autres boutiques</strong>
+                      <small>Le produit sera visible dans toutes les boutiques actives ; leur stock initial sera à zéro.</small>
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
             <div className="form-actions">
               <Bouton variant="secondary" type="button" onClick={() => {
                 setIsModalOpen(false)

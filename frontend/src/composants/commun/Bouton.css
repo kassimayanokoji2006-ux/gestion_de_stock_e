@@ -1,13 +1,19 @@
 .button {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   min-height: 42px;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  padding: 8px 15px;
   border: 1px solid transparent;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
   transition: background var(--transition-interface), border-color var(--transition-interface), color var(--transition-interface), box-shadow var(--transition-interface), transform var(--transition-interface);
 }
 
@@ -20,12 +26,12 @@
 }
 
 .button--moyen {
-  padding: 0 15px;
+  padding: 8px 15px;
 }
 
 .button--petit {
   min-height: 36px;
-  padding: 0 12px;
+  padding: 7px 12px;
   font-size: 12px;
 }
 
@@ -71,6 +77,12 @@
 .button svg {
   width: 16px;
   height: 16px;
+  flex: 0 0 auto;
+}
+
+.button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .button:focus-visible {
