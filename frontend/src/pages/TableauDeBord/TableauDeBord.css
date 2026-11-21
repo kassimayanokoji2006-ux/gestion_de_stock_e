@@ -1,5 +1,8 @@
 .app-content:has(.dashboard-page) {
-  background: #FFFFFF;
+  background:
+    radial-gradient(ellipse at 2% 2%, rgba(18, 184, 213, 0.1), transparent 28rem),
+    radial-gradient(ellipse at 100% 0, rgba(139, 99, 230, 0.09), transparent 30rem),
+    #FFFFFF;
 }
 
 .dashboard-page {
@@ -92,14 +95,85 @@
   background: var(--couleur-surface);
 }
 
+.dashboard-page .stats-grid > .stat-card:nth-child(1) {
+  border-color: rgba(22, 119, 249, 0.2);
+  background: linear-gradient(145deg, #fff 45%, var(--couleur-fond-carte-bleu));
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(2) {
+  border-color: rgba(18, 184, 213, 0.24);
+  background: linear-gradient(145deg, #fff 45%, var(--couleur-fond-carte-cyan));
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(3) {
+  border-color: rgba(34, 185, 130, 0.22);
+  background: linear-gradient(145deg, #fff 45%, var(--couleur-fond-carte-vert));
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(4) {
+  border-color: rgba(139, 99, 230, 0.2);
+  background: linear-gradient(145deg, #fff 45%, var(--couleur-fond-carte-violet));
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(5) {
+  border-color: rgba(243, 163, 59, 0.26);
+  background: linear-gradient(145deg, #fff 45%, var(--couleur-orange-doux));
+}
+
 .dashboard-page .stat-card::before {
   left: 12px;
   width: 40px;
   height: 4px;
 }
 
-.dashboard-page .stat-card::before {
-  background: var(--couleur-bleu-marine);
+.dashboard-page .stats-grid > .stat-card:nth-child(1)::before,
+.dashboard-page .stats-grid > .stat-card:nth-child(1) .stat-icon {
+  color: var(--couleur-accent-deep);
+  background: var(--couleur-fond-carte-bleu);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(1)::before {
+  background: var(--couleur-accent);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(2)::before,
+.dashboard-page .stats-grid > .stat-card:nth-child(2) .stat-icon {
+  color: var(--couleur-turquoise);
+  background: var(--couleur-turquoise-doux);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(2)::before {
+  background: var(--couleur-graphique-4);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(3)::before,
+.dashboard-page .stats-grid > .stat-card:nth-child(3) .stat-icon {
+  color: var(--couleur-succes);
+  background: var(--couleur-fond-carte-vert);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(3)::before {
+  background: var(--couleur-succes);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(4)::before,
+.dashboard-page .stats-grid > .stat-card:nth-child(4) .stat-icon {
+  color: var(--couleur-violet);
+  background: var(--couleur-violet-doux);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(4)::before {
+  background: var(--couleur-violet);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(5)::before,
+.dashboard-page .stats-grid > .stat-card:nth-child(5) .stat-icon {
+  color: var(--couleur-avertissement);
+  background: var(--couleur-orange-doux);
+}
+
+.dashboard-page .stats-grid > .stat-card:nth-child(5)::before {
+  background: var(--couleur-graphique-5);
 }
 
 .dashboard-page .stat-card:hover {
@@ -165,6 +239,21 @@
   box-shadow: var(--tableau-de-bord-shadow);
 }
 
+.dashboard-glance > .glance-item:nth-child(1) {
+  border-color: rgba(19, 138, 147, 0.2);
+  background: linear-gradient(110deg, #fff, var(--couleur-turquoise-doux));
+}
+
+.dashboard-glance > .glance-item:nth-child(2) {
+  border-color: rgba(22, 119, 249, 0.18);
+  background: linear-gradient(110deg, #fff, var(--couleur-fond-carte-bleu));
+}
+
+.dashboard-glance > .glance-item:nth-child(3) {
+  border-color: rgba(139, 99, 230, 0.2);
+  background: linear-gradient(110deg, #fff, var(--couleur-violet-doux));
+}
+
 .glance-icon {
   display: grid;
   width: 36px;
@@ -174,6 +263,21 @@
   border-radius: 10px;
   color: var(--tableau-de-bord-blue);
   background: var(--couleur-fond-carte-bleu);
+}
+
+.dashboard-glance > .glance-item:nth-child(1) .glance-icon {
+  color: var(--couleur-turquoise);
+  background: #D4EEEE;
+}
+
+.dashboard-glance > .glance-item:nth-child(2) .glance-icon {
+  color: var(--couleur-accent-deep);
+  background: var(--couleur-fond-carte-bleu);
+}
+
+.dashboard-glance > .glance-item:nth-child(3) .glance-icon {
+  color: var(--couleur-violet);
+  background: #E5DFFF;
 }
 
 .glance-icon svg {
@@ -242,6 +346,18 @@
 
 .dashboard-page .alerts-panel {
   background: var(--couleur-surface);
+}
+
+.dashboard-page .distribution-panel .panel-heading {
+  background: linear-gradient(110deg, #4E3D91, #7357C7);
+}
+
+.dashboard-page .activity-panel .panel-heading {
+  background: linear-gradient(110deg, #0C6570, #138A93);
+}
+
+.dashboard-page .alerts-panel .panel-heading {
+  background: linear-gradient(110deg, #8B4F1D, #C77B2E);
 }
 
 .dashboard-page .panel:hover {

@@ -36,7 +36,7 @@
   right: 0;
   left: 0;
   height: 4px;
-  background: var(--couleur-bleu-marine);
+  background: linear-gradient(90deg, var(--couleur-accent), var(--couleur-graphique-4), var(--couleur-violet));
   content: "";
 }
 
@@ -108,7 +108,7 @@
   margin: 0;
   padding: 27px 28px 20px;
   border-bottom: 1px solid var(--couleur-bordure);
-  background: var(--couleur-surface);
+  background: linear-gradient(110deg, #fff, #f8f6ff);
 }
 
 .modal-header h2 {
@@ -188,6 +188,16 @@
   background-color: #fff;
 }
 
+.modal-content .form-field :is(input, select, textarea) {
+  border-color: #d7dff0;
+  background-color: #fff;
+}
+
+.modal-content .form-field :is(input, select, textarea):focus {
+  border-color: var(--couleur-violet);
+  box-shadow: 0 0 0 4px rgba(115, 87, 199, 0.13);
+}
+
 .modal-content .form-actions {
   position: sticky;
   bottom: 0;
@@ -196,6 +206,10 @@
   padding: 16px 28px;
   border-top: 1px solid var(--couleur-bordure);
   background: var(--couleur-surface);
+}
+
+.modal-content .form-actions {
+  background: linear-gradient(110deg, #fff, #f5f8ff);
 }
 
 .modal-content .form-actions .button {
