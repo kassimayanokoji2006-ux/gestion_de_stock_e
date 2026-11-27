@@ -199,9 +199,7 @@
 }
 
 .modal-content .form-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  position: static;
   margin: 8px -28px 0;
   padding: 16px 28px;
   border-top: 1px solid var(--couleur-bordure);

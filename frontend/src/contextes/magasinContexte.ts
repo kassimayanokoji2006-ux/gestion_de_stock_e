@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type { EnregistrementDemo, CleRessource } from '../types'
+import type { MouvementCaissePersistant, SessionCaisse, TypeMouvementCaisse } from '../services/caisse'
 
 export type Notification = {
   id: number
@@ -8,16 +9,12 @@ export type Notification = {
   tone: 'success' | 'error' | 'info'
 }
 
-export type MouvementCaisse = {
-  id: string
-  type: string
-  amount: number
-  reason: string
-  time: string
-}
+export type MouvementCaisse = MouvementCaissePersistant
 
 export type ValeurContexteApplication = {
   resources: Record<CleRessource, EnregistrementDemo[]>
+  notificationsError: boolean
+  notificationsLoading: boolean
   companyResources: Record<CleRessource, EnregistrementDemo[]>
   openCashSessionCount: number
   openCashStores: string[]
@@ -39,12 +36,16 @@ export type ValeurContexteApplication = {
   adjustStoreProductStock: (magasin: string, code: string, delta: number) => boolean
   cashSessionOpen: boolean
   cashOpeningAmount: number
+  cashSession: SessionCaisse | null
+  cashSessions: SessionCaisse[]
   cashMovements: MouvementCaisse[]
-  startCashSession: (openingMontant: number) => void
-  closeCashSession: (countedAmount: number, expectedAmount: number) => void
-  addCashMovement: (mouvement: MouvementCaisse) => void
+  cashStorageError: string
+  startCashSession: (openingAmount: number, comment: string) => void
+  closeCashSession: (countedAmount: number, expectedAmount: number, reason: string) => void
+  addCashMovement: (type: TypeMouvementCaisse, amount: number, reason: string) => void
+  associateCashSale: (saleReference: string, sessionId: string | null) => void
   refreshData: () => Promise<boolean>
-  refreshSalesData: () => Promise<boolean>
+  refreshSalesData: (silent?: boolean) => Promise<boolean>
 }
 
 export const ContexteApplication = createContext<ValeurContexteApplication | null>(null)

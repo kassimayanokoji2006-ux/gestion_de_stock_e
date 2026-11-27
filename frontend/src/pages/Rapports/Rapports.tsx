@@ -7,7 +7,7 @@ import {
   WalletCards,
   type LucideIcon,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -24,6 +24,7 @@ import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { useApp } from '../../contextes/utiliserApplication'
+import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
 import { formaterArgent } from '../../utilitaires/formatage'
 import { telechargerPdf } from '../../utilitaires/exportPdf'
@@ -47,6 +48,26 @@ type VenteRapport = EnregistrementDemo & {
   customer: string
   method: string
   store: string
+}
+
+type SyntheseMagasin = {
+  store_id: number
+  store_name: string
+  sales_count: number
+  revenue: number | string
+  profit: number | string
+  expenses: number | string
+  purchases: number | string
+  stock_value: number | string
+  stock_products: number
+}
+
+type SyntheseDepot = {
+  name: string
+  stock_products: number
+  quantity: number | string
+  purchases: number | string
+  stock_value?: number | string
 }
 
 const chartShades = [
@@ -92,7 +113,8 @@ function debutPeriode(periode: PeriodeRapport, reference: Date) {
 }
 
 function estVenteValidee(vente: VenteRapport) {
-  return vente.status.toLocaleLowerCase('fr') === 'completed'
+  const statut = vente.status.toLocaleLowerCase('fr')
+  return statut === 'completed' || statut === 'payée' || statut === 'payee'
 }
 
 function traduireStatut(statut: string) {
@@ -248,12 +270,66 @@ export default function Rapports() {
   const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData } = useApp()
   const [period, setPeriod] = useState<PeriodeRapport>('7jours')
   const [refreshingSales, setRefreshingSales] = useState(false)
+  const [salesLoadState, setSalesLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [syntheseResult, setSyntheseResult] = useState<{
+    key: string
+    rows: SyntheseMagasin[]
+    centralWarehouse: SyntheseDepot | null
+    error: boolean
+  } | null>(null)
+  useEffect(() => {
+    let active = true
+    void refreshSalesData(true).then((success) => {
+      if (active) setSalesLoadState(success ? 'ready' : 'error')
+    })
+    return () => { active = false }
+  }, [refreshSalesData])
   const attribueMagasinIds = String(currentAccount.storeIds ?? '').split(',').filter(Boolean)
   const autoriseStores = resources.stores.filter((magasin) => (
     magasin.status === 'Actif' && (isOwner || attribueMagasinIds.includes(magasin.id))
   ))
   const aujourdhui = new Date()
   const debut = debutPeriode(period, aujourdhui)
+  const rapportFrom = debut.toISOString()
+  const rapportEndDate = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), aujourdhui.getDate(), 23, 59, 59, 999)
+  const rapportTo = rapportEndDate.toISOString()
+  const selectedStoreId = resources.stores.find((store) => store.name === activeStore)?.id
+  const syntheseRequestKey = `${activeStore}|${selectedStoreId ?? ''}|${rapportFrom}|${rapportTo}`
+  const syntheseMagasins = syntheseResult?.key === syntheseRequestKey ? syntheseResult.rows : []
+  const syntheseDepot = syntheseResult?.key === syntheseRequestKey ? syntheseResult.centralWarehouse : null
+  const syntheseMagasinsLoadState = syntheseResult?.key !== syntheseRequestKey
+    ? 'loading'
+    : syntheseResult.error ? 'error' : 'ready'
+  useEffect(() => {
+    let active = true
+    apiClient.get<{ stores: SyntheseMagasin[]; central_warehouse?: SyntheseDepot | null }>('/reports/store-summary/', {
+      params: {
+        from: rapportFrom,
+        to: rapportTo,
+        ...(activeStore === TOUS_MAGASINS ? {} : selectedStoreId ? { store: String(selectedStoreId) } : {}),
+      },
+    }).then(({ data }) => {
+      if (!active) return
+      setSyntheseResult({
+        key: syntheseRequestKey,
+        rows: data.stores.map((store) => ({
+          ...store,
+          sales_count: Number(store.sales_count),
+          revenue: Number(store.revenue),
+          profit: Number(store.profit),
+          expenses: Number(store.expenses),
+          purchases: Number(store.purchases),
+          stock_value: Number(store.stock_value),
+          stock_products: Number(store.stock_products),
+        })),
+        centralWarehouse: data.central_warehouse ?? null,
+        error: false,
+      })
+    }).catch(() => {
+      if (active) setSyntheseResult({ key: syntheseRequestKey, rows: [], centralWarehouse: null, error: true })
+    })
+    return () => { active = false }
+  }, [activeStore, rapportFrom, rapportTo, selectedStoreId, syntheseRequestKey])
   const ventesPeriode = resources.sales
     .map((vente): VenteRapport => ({
       ...vente,
@@ -281,6 +357,20 @@ export default function Rapports() {
   }, new Map<string, number>())]
     .map(([name, total]) => ({ name, total }))
     .sort((a, b) => b.total - a.total)
+  const totauxMagasins = syntheseMagasins.reduce((totaux, magasin) => ({
+    sales_count: totaux.sales_count + magasin.sales_count,
+    revenue: totaux.revenue + Number(magasin.revenue),
+    profit: totaux.profit + Number(magasin.profit),
+    expenses: totaux.expenses + Number(magasin.expenses),
+    purchases: totaux.purchases + Number(magasin.purchases),
+    stock_value: totaux.stock_value + Number(magasin.stock_value),
+    stock_products: totaux.stock_products + magasin.stock_products,
+  }), { sales_count: 0, revenue: 0, profit: 0, expenses: 0, purchases: 0, stock_value: 0, stock_products: 0 })
+  if (activeStore === TOUS_MAGASINS && syntheseDepot) {
+    totauxMagasins.purchases += Number(syntheseDepot.purchases)
+    totauxMagasins.stock_value += Number(syntheseDepot.stock_value ?? 0)
+    totauxMagasins.stock_products += syntheseDepot.stock_products
+  }
   const dateDuJour = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'long',
     day: 'numeric',
@@ -334,7 +424,8 @@ export default function Rapports() {
     if (refreshingSales) return
     setRefreshingSales(true)
     try {
-      await refreshSalesData()
+      const success = await refreshSalesData()
+      setSalesLoadState(success ? 'ready' : 'error')
     } finally {
       setRefreshingSales(false)
     }
@@ -374,6 +465,8 @@ export default function Rapports() {
           </select>
         </label>
       </div>
+      {salesLoadState === 'loading' && <p className="report-load-message" role="status">Chargement des ventes du rapport…</p>}
+      {salesLoadState === 'error' && <p className="report-load-message report-load-message--error" role="alert">Impossible de charger les ventes depuis le serveur. Cliquez sur « Actualiser » pour réessayer.</p>}
       <div className="report-dashboard-layout">
         <div className="report-main-column">
           <section className="report-kpi-grid" aria-label="Indicateurs des ventes">
@@ -412,6 +505,52 @@ export default function Rapports() {
           </section>
         </aside>
       </div>
+      <section className="report-store-summary" aria-label="Comparaison des résultats par magasin">
+        <div className="report-store-summary-heading">
+          <div><h2>Résultats par magasin</h2><p>Ventes, dépenses, achats et valeur du stock pour la période sélectionnée.</p></div>
+        </div>
+        {syntheseMagasinsLoadState === 'loading' && <p className="report-load-message" role="status">Chargement des résultats par magasin…</p>}
+        {syntheseMagasinsLoadState === 'error' && <p className="report-load-message report-load-message--error" role="alert">Impossible de charger la comparaison des magasins. Vérifiez vos droits et réessayez.</p>}
+        {syntheseMagasinsLoadState === 'ready' && syntheseMagasins.length === 0 && <p className="report-load-message">Aucun magasin accessible pour cette vue.</p>}
+        {syntheseMagasinsLoadState === 'ready' && syntheseMagasins.length > 0 && (
+          <div className="report-store-summary-table-wrap">
+            <table className="report-store-summary-table">
+              <thead><tr>
+                <th>Magasin</th><th>Ventes</th><th>Chiffre d’affaires</th><th>Bénéfice</th><th>Dépenses</th><th>Achats reçus</th><th>Valeur du stock</th><th>Références en stock</th>
+              </tr></thead>
+              <tbody>
+                {syntheseMagasins.map((magasin) => <tr key={magasin.store_id}>
+                  <th scope="row">{magasin.store_name}</th>
+                  <td>{magasin.sales_count.toLocaleString('fr-FR')}</td>
+                  <td>{formaterArgent(Number(magasin.revenue))}</td>
+                  <td>{formaterArgent(Number(magasin.profit))}</td>
+                  <td>{formaterArgent(Number(magasin.expenses))}</td>
+                  <td>{formaterArgent(Number(magasin.purchases))}</td>
+                  <td>{formaterArgent(Number(magasin.stock_value))}</td>
+                  <td>{magasin.stock_products.toLocaleString('fr-FR')}</td>
+                </tr>)}
+                {syntheseDepot && <tr className="report-central-warehouse-row">
+                  <th scope="row">{syntheseDepot.name}</th>
+                  <td>—</td><td>—</td><td>—</td><td>—</td>
+                  <td>{formaterArgent(Number(syntheseDepot.purchases))}</td>
+                  <td>{syntheseDepot.stock_value === undefined ? '—' : formaterArgent(Number(syntheseDepot.stock_value))}</td>
+                  <td>{syntheseDepot.stock_products.toLocaleString('fr-FR')}</td>
+                </tr>}
+              </tbody>
+              {activeStore === TOUS_MAGASINS && <tfoot><tr>
+                <th scope="row">Total entreprise</th>
+                <td>{totauxMagasins.sales_count.toLocaleString('fr-FR')}</td>
+                <td>{formaterArgent(totauxMagasins.revenue)}</td>
+                <td>{formaterArgent(totauxMagasins.profit)}</td>
+                <td>{formaterArgent(totauxMagasins.expenses)}</td>
+                <td>{formaterArgent(totauxMagasins.purchases)}</td>
+                <td>{formaterArgent(totauxMagasins.stock_value)}</td>
+                <td>{totauxMagasins.stock_products.toLocaleString('fr-FR')}</td>
+              </tr></tfoot>}
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   )
 }

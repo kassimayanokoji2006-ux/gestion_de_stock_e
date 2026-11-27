@@ -1,12 +1,112 @@
-import { FileUp } from 'lucide-react'
-import { useRef, type ChangeEvent } from 'react'
+import { Archive, Barcode, ChevronLeft, ChevronRight, FileUp, MapPin, Package, Pencil } from 'lucide-react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import Bouton from '../../composants/commun/Bouton'
+import BadgeStatut from '../../composants/commun/BadgeStatut'
 import PageRessource from '../../composants/commun/ResourcePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { ressourceConfigs } from '../../services/configurationsRessources'
 import { lireSpreadsheet } from '../../utilitaires/tableur'
 import type { EnregistrementDemo } from '../../types'
 import './Produits.css'
+
+type ProprietesCartesProduits = {
+  lignes: EnregistrementDemo[]
+  onEdit?: (ligne: EnregistrementDemo) => void
+  onArchive?: (ligne: EnregistrementDemo) => void
+}
+
+function CartesProduits({ lignes, onEdit, onArchive }: ProprietesCartesProduits) {
+  const [page, setPage] = useState(1)
+  const pageSize = 8
+  const pageCount = Math.max(1, Math.ceil(lignes.length / pageSize))
+  const pageActuelle = Math.min(page, pageCount)
+  const produitsVisibles = lignes.slice((pageActuelle - 1) * pageSize, pageActuelle * pageSize)
+
+  if (lignes.length === 0) {
+    return (
+      <div className="product-card-empty">
+        <Package aria-hidden="true" />
+        <strong>Aucun produit trouvé</strong>
+        <span>Modifiez les filtres ou ajoutez un produit au catalogue.</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="product-card-list">
+      <div className="product-card-grid">
+        {produitsVisibles.map((produit) => {
+          const image = typeof produit.image === 'string' ? produit.image : ''
+          const status = String(produit.status ?? 'Actif')
+          const nom = String(produit.name ?? produit.id)
+          const stock = Number(produit.stock ?? 0)
+          const prix = Number(produit.price ?? 0)
+
+          return (
+            <article className="product-card" key={produit.id}>
+              <div className="product-card-image">
+                {image
+                  ? <img src={image} alt={`Image de ${nom}`} loading="lazy" />
+                  : <Package aria-hidden="true" />}
+                <BadgeStatut status={status} />
+              </div>
+              <div className="product-card-content">
+                <div className="product-card-heading">
+                  <div>
+                    <span className="product-card-category">{String(produit.category ?? 'Non classé')}</span>
+                    <h2>{nom}</h2>
+                  </div>
+                  <strong className="product-card-price">
+                    {new Intl.NumberFormat('fr-FR').format(Number.isFinite(prix) ? prix : 0)} Ar
+                  </strong>
+                </div>
+                <div className="product-card-meta">
+                  <span><Barcode aria-hidden="true" />{String(produit.code ?? '—')}</span>
+                  <span><MapPin aria-hidden="true" />{String(produit.store ?? 'Tous les magasins')}</span>
+                </div>
+                <div className={`product-card-stock ${stock <= 0 ? 'product-card-stock--empty' : ''}`}>
+                  <span>Stock disponible</span>
+                  <strong>{new Intl.NumberFormat('fr-FR').format(Number.isFinite(stock) ? stock : 0)} {String(produit.unit ?? 'unité(s)')}</strong>
+                </div>
+                {(onEdit || onArchive) && (
+                  <div className="product-card-actions">
+                    {onEdit && (
+                      <Bouton variant="secondary" size="small" icon={<Pencil aria-hidden="true" />} onClick={() => onEdit(produit)}>
+                        Modifier
+                      </Bouton>
+                    )}
+                    {onArchive && (
+                      <button
+                        type="button"
+                        className={`product-card-archive ${status === 'Inactif' ? 'product-card-archive--restore' : ''}`}
+                        aria-label={`${status === 'Inactif' ? 'Réactiver' : 'Désactiver'} ${nom}`}
+                        onClick={() => onArchive(produit)}
+                      >
+                        <Archive aria-hidden="true" />
+                        {status === 'Inactif' ? 'Réactiver' : 'Désactiver'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </div>
+      <div className="product-card-pagination">
+        <span>{lignes.length} produit(s) · Page {pageActuelle} sur {pageCount}</span>
+        <div>
+          <button type="button" aria-label="Page précédente" disabled={pageActuelle === 1} onClick={() => setPage((valeur) => Math.max(1, valeur - 1))}>
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <button type="button" aria-label="Page suivante" disabled={pageActuelle === pageCount} onClick={() => setPage((valeur) => Math.min(pageCount, valeur + 1))}>
+            <ChevronRight aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function Produits() {
   const entreeRef = useRef<HTMLInputElement>(null)
@@ -70,6 +170,9 @@ export default function Produits() {
     <PageRessource
       config={ressourceConfigs.products}
       pageClass="products-page"
+      renderCards={(lignes, actions) => (
+        <CartesProduits lignes={lignes} onEdit={actions.onEdit} onArchive={actions.onArchive} />
+      )}
       extraActions={
         <>
           <input ref={entreeRef} className="sr-only" type="file" accept=".csv,.xlsx" onChange={importerFichier} aria-label="Importer des produits depuis un fichier CSV ou Excel" />

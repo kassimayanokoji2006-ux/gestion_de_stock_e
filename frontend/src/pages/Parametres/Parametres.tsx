@@ -4,6 +4,7 @@ import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
+import { formaterTelephone } from '../../utilitaires/telephone'
 import './Parametres.css'
 
 type OngletParametres = 'Entreprise' | 'Documents' | 'Sécurité'
@@ -93,7 +94,7 @@ export default function Parametres() {
               <label className="form-field form-field--full"><span>Raison sociale *</span><input required value={company.name} onChange={(evenement) => setCompany({ ...company, name: evenement.target.value })} /></label>
               <label className="form-field"><span>NIF</span><input value={company.nif} onChange={(evenement) => setCompany({ ...company, nif: evenement.target.value })} /></label>
               <label className="form-field"><span>STAT</span><input value={company.stat} onChange={(evenement) => setCompany({ ...company, stat: evenement.target.value })} /></label>
-              <label className="form-field"><span>Téléphone</span><input type="tel" value={company.phone} onChange={(evenement) => setCompany({ ...company, phone: evenement.target.value })} /></label>
+              <label className="form-field"><span>Téléphone</span><input type="tel" inputMode="numeric" autoComplete="tel" placeholder="000 00 000 00" maxLength={13} pattern="[0-9]{3} [0-9]{2} [0-9]{3} [0-9]{2}" title="Saisissez 10 chiffres au format 000 00 000 00." value={formaterTelephone(company.phone)} onChange={(evenement) => setCompany({ ...company, phone: formaterTelephone(evenement.target.value) })} /></label>
               <label className="form-field"><span>Adresse e-mail</span><input type="email" value={company.email} onChange={(evenement) => setCompany({ ...company, email: evenement.target.value })} /></label>
               <label className="form-field form-field--full"><span>Adresse</span><input value={company.address} onChange={(evenement) => setCompany({ ...company, address: evenement.target.value })} /></label>
             </div>

@@ -11,6 +11,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -25,8 +26,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Link } from 'react-router-dom'
-import { useState, type ChangeEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import TitrePage from '../../composants/commun/TitrePage'
 import CarteStatistique from '../../composants/commun/CarteStatistique'
 import BadgeStatut from '../../composants/commun/BadgeStatut'
@@ -35,6 +36,7 @@ import FenetreModale from '../../composants/commun/FenetreModale'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { EnregistrementDemo } from '../../types'
 import { useApp } from '../../contextes/utiliserApplication'
+import { apiClient } from '../../services/api'
 import { formaterArgent } from '../../utilitaires/formatage'
 import './TableauDeBord.css'
 
@@ -56,6 +58,14 @@ const periodeOptions = [
 
 type PeriodeTableauDeBord = (typeof periodeOptions)[number]['value']
 type DetailTableauDeBord = 'sales' | 'purchases' | 'customers' | 'stock' | 'receivables' | 'cash'
+function dateApi(date: Date, endOfDay = false) {
+  const boundary = new Date(
+    date.getFullYear(), date.getMonth(), date.getDate(),
+    endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0,
+  )
+  return boundary.toISOString()
+}
+
 type VueRepartition = 'inventory' | 'stores'
 
 type LigneDetailTableauDeBord = {
@@ -195,21 +205,78 @@ export default function TableauDeBord() {
     resources,
     companyResources,
     activeStore,
+    setActiveStore,
     isOwner,
     cashSessionOpen,
     openCashSessionCount,
     openCashStores,
     currentAccount,
+    hasPermission,
   } = useApp()
+  const navigate = useNavigate()
   const [period, setPeriod] = useState<PeriodeTableauDeBord>('7days')
-  const [selectedDashboardStore, setSelectedDashboardStore] = useState(TOUS_MAGASINS)
   const [distributionView, setDistributionView] = useState<VueRepartition>('inventory')
   const [detail, setDetail] = useState<DetailTableauDeBord | null>(null)
+  const [dashboardStats, setDashboardStats] = useState<{
+    count: number
+    revenue: number
+    profit: number
+    topProducts: { product_name_snapshot: string; quantity: number }[]
+  } | null>(null)
+  const [centralWarehouseStats, setCentralWarehouseStats] = useState<{
+    quantity: number
+    product_count: number
+    in_transit_quantity: number
+    stock_value?: number
+  } | null>(null)
 
   const maintenant = new Date()
   const aujourdhui = debutOfJour(maintenant)
   const debut = periodeDebut(period, aujourdhui)
-  const tableauDeBordMagasin = isOwner ? selectedDashboardStore : activeStore
+  const dashboardStartDate = dateApi(debut)
+  const dashboardEndDate = dateApi(aujourdhui, true)
+  const tableauDeBordMagasin = activeStore
+  const storeIdForStats = (isOwner && tableauDeBordMagasin === TOUS_MAGASINS
+    ? undefined
+    : [...companyResources.stores, ...resources.stores].find((store) => store.name === tableauDeBordMagasin)?.id)
+  useEffect(() => {
+    if (!hasPermission('Statistiques des ventes')) return
+    let active = true
+    apiClient.get<{
+      count: number
+      revenue: string | number
+      profit: string | number
+      top_products: { product_name_snapshot: string; quantity: string | number }[]
+    }>('/sales/stats/', {
+      params: { from: dashboardStartDate, to: dashboardEndDate, ...(storeIdForStats ? { store: String(storeIdForStats) } : {}) },
+    }).then(({ data }) => {
+      if (active) setDashboardStats({
+        count: data.count,
+        revenue: Number(data.revenue),
+        profit: Number(data.profit),
+        topProducts: data.top_products.map((product) => ({ ...product, quantity: Number(product.quantity) })),
+      })
+    }).catch(() => { if (active) setDashboardStats(null) })
+    return () => { active = false }
+  }, [hasPermission, dashboardStartDate, dashboardEndDate, storeIdForStats])
+  useEffect(() => {
+    if (!hasPermission('Consulter le dépôt central')) return
+    let active = true
+    apiClient.get<{
+      quantity: string | number
+      product_count: number
+      in_transit_quantity: string | number
+      stock_value?: string | number
+    }>('/central-warehouse/').then(({ data }) => {
+      if (active) setCentralWarehouseStats({
+        quantity: Number(data.quantity),
+        product_count: Number(data.product_count),
+        in_transit_quantity: Number(data.in_transit_quantity),
+        ...(data.stock_value === undefined ? {} : { stock_value: Number(data.stock_value) }),
+      })
+    }).catch(() => { if (active) setCentralWarehouseStats(null) })
+    return () => { active = false }
+  }, [hasPermission])
   const tableauDeBordScope = isOwner && tableauDeBordMagasin === TOUS_MAGASINS
     ? 'toute votre entreprise'
     : tableauDeBordMagasin || 'votre compte'
@@ -218,6 +285,7 @@ export default function TableauDeBord() {
     : records.filter((enregistrement) => enregistrement.store === tableauDeBordMagasin)
   const tableauDeBordStores = isOwner ? companyResources.stores : resources.stores
   const ventes = scopeRecords(isOwner ? companyResources.sales : resources.sales)
+    .filter((vente) => !['Annulée', 'cancelled', 'Remboursée', 'refunded'].includes(String(vente.status)))
   const achats = scopeRecords(isOwner ? companyResources.purchases : resources.purchases)
   const customers = scopeRecords(isOwner ? companyResources.customers : resources.customers)
   const suppliers = scopeRecords(isOwner ? companyResources.suppliers : resources.suppliers)
@@ -294,6 +362,7 @@ export default function TableauDeBord() {
   const repartitionDonnees = distributionView === 'inventory' ? inventaireRepartition : ventesByMagasin
   const repartitionTotal = repartitionDonnees.reduce((sum, entree) => sum + entree.value, 0)
   const periodeLibelle = periodeOptions.find((option) => option.value === period)?.label ?? '7 derniers jours'
+  const visibleDashboardStats = hasPermission('Statistiques des ventes') ? dashboardStats : null
 
   const recentActivite: RecentActivite[] = [
     ...ventes.map((vente) => ({
@@ -409,7 +478,7 @@ export default function TableauDeBord() {
   }
 
   function selectionnerTableauDeBordMagasin(evenement: ChangeEvent<HTMLSelectElement>) {
-    setSelectedDashboardStore(evenement.target.value)
+    setActiveStore(evenement.target.value)
   }
 
   function selectionnerPeriode(evenement: ChangeEvent<HTMLSelectElement>) {
@@ -443,7 +512,7 @@ export default function TableauDeBord() {
             {isOwner && (
               <label className="dashboard-control">
                 <span>Magasin</span>
-                <select aria-label="Magasin du tableau de bord" value={selectedDashboardStore} onChange={selectionnerTableauDeBordMagasin}>
+                <select aria-label="Magasin du tableau de bord" value={activeStore} onChange={selectionnerTableauDeBordMagasin}>
                   <option value={TOUS_MAGASINS}>Tous les magasins</option>
                   {tableauDeBordStores.filter((magasin) => magasin.status === 'Actif').map((magasin) => (
                     <option key={magasin.id} value={String(magasin.name)}>{String(magasin.name)}</option>
@@ -456,11 +525,12 @@ export default function TableauDeBord() {
       />
 
       <section className="stats-grid" aria-label="Indicateurs clés">
-        <CarteStatistique label="Chiffre d’affaires" value={formaterArgent(ventesTotal)} trend={tendanceChiffreAffaires} detail={tendanceChiffreAffaires ? 'vs période précédente' : `${periodeVentes.length} vente(s) · ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
-        <CarteStatistique label="Nombre de ventes" value={new Intl.NumberFormat('fr-FR').format(periodeVentes.length)} trend={tendanceNombreVentes} detail={tendanceNombreVentes ? 'vs période précédente' : `Sur ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={ShoppingCart} tone="sky" onClick={() => setDetail('sales')} />
-        <CarteStatistique label="Bénéfice" value="—" detail="Coûts par vente non disponibles" icon={TrendingUp} tone="green" />
+        <CarteStatistique label="Chiffre d’affaires" value={formaterArgent(visibleDashboardStats?.revenue ?? ventesTotal)} trend={tendanceChiffreAffaires} detail={tendanceChiffreAffaires ? 'vs période précédente' : `${visibleDashboardStats?.count ?? periodeVentes.length} vente(s) · ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
+        <CarteStatistique label="Nombre de ventes" value={new Intl.NumberFormat('fr-FR').format(visibleDashboardStats?.count ?? periodeVentes.length)} trend={tendanceNombreVentes} detail={tendanceNombreVentes ? 'vs période précédente' : `Sur ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={ShoppingCart} tone="sky" onClick={() => setDetail('sales')} />
+        <CarteStatistique label="Bénéfice brut" value={visibleDashboardStats ? formaterArgent(visibleDashboardStats.profit) : '—'} detail={visibleDashboardStats ? 'Ventes moins coût des articles' : 'Statistiques indisponibles'} icon={TrendingUp} tone="green" />
         <CarteStatistique label="Valeur du stock" value={formaterArgent(inventaireValeur)} detail="Valorisation au prix de vente" icon={Boxes} tone="blue" onClick={() => setDetail('stock')} />
         <CarteStatistique label="Stock à surveiller" value={String(basStock.length)} detail={`${basStock.filter((produit) => produit.status === 'Rupture').length} rupture(s) · ${basStock.filter((produit) => produit.status === 'Stock bas').length} stock(s) bas`} icon={Package} tone="amber" onClick={() => setDetail('stock')} />
+        {centralWarehouseStats && <CarteStatistique label="Stock du dépôt central" value={centralWarehouseStats.stock_value === undefined ? `${new Intl.NumberFormat('fr-FR').format(centralWarehouseStats.quantity)} article(s)` : formaterArgent(centralWarehouseStats.stock_value)} detail={`${centralWarehouseStats.product_count} référence(s) · ${new Intl.NumberFormat('fr-FR').format(centralWarehouseStats.in_transit_quantity)} en transit`} icon={Warehouse} tone="sky" onClick={() => navigate('/central-warehouse')} />}
       </section>
 
       <section className="dashboard-glance" aria-label="Autres indicateurs">
@@ -530,8 +600,16 @@ export default function TableauDeBord() {
               </div>
             </>
           )}
-          <div className="profit-note"><TrendingUp aria-hidden="true" /><span>Le bénéfice sera affiché lorsque le détail des coûts par vente sera disponible.</span></div>
         </article>
+
+        {visibleDashboardStats && <article className="panel top-products-panel">
+          <div className="panel-heading">
+            <div><span className="panel-kicker">VENTES</span><h2>Produits les plus vendus</h2><p>Quantités vendues · {periodeLibelle.toLocaleLowerCase('fr')}</p></div>
+          </div>
+          {visibleDashboardStats.topProducts.length === 0
+            ? <div className="chart-empty-state">Aucun produit vendu sur cette période.</div>
+            : <ol className="top-products-list">{visibleDashboardStats.topProducts.map((product, index) => <li key={product.product_name_snapshot}><span>{index + 1}</span><strong>{product.product_name_snapshot}</strong><b>{product.quantity.toLocaleString('fr-FR')}</b></li>)}</ol>}
+        </article>}
 
         <article className="panel distribution-panel">
           <div className="panel-heading">

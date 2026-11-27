@@ -9,6 +9,9 @@ import { useApp } from '../../contextes/utiliserApplication'
 import { DEPOT_CENTRAL, TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
+import AffectationsProduits from '../AffectationsProduits/AffectationsProduits'
+import TransfertsStock from '../TransfertsStock/TransfertsStock'
+import EntreesSorties from '../EntreesSorties/EntreesSorties'
 import './Stock.css'
 
 type ModeDialogue = 'movement' | 'inventory' | 'transfer'
@@ -48,6 +51,7 @@ export default function Stock() {
   const [search, setSearch] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState<VueStock>('all')
   const [categoryFilter, setCategoryFilter] = useState('Toutes les catégories')
+  const [stockSection, setStockSection] = useState<'inventaire' | 'affectations' | 'transferts' | 'mouvements'>('inventaire')
   const [actualisationEnCours, setActualisationEnCours] = useState(false)
   const produit = resources.products.find((article) => article.id === productId)
   const compteDifference = Number(countedQuantity) - Number(produit?.stock ?? 0)
@@ -64,7 +68,7 @@ export default function Stock() {
     : String(transfertDestinations[0]?.name ?? '')
 
   const visibleMovements = useMemo(() => resources.stock.filter((article) => {
-    const matchesMagasin = activeStore === TOUS_MAGASINS || article.store === activeStore || article.destination === activeStore
+    const matchesMagasin = activeStore === TOUS_MAGASINS || article.store === activeStore || article.source === activeStore || article.destination === activeStore
     const matchesRechercher = Object.values(article).some((valeur) => String(valeur).toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr')))
     return matchesMagasin && matchesRechercher
   }), [resources.stock, activeStore, search])
@@ -293,8 +297,29 @@ export default function Stock() {
     }
   }
 
+  const ongletsStock = (
+    <div className="stock-view-tabs stock-section-tabs" role="tablist" aria-label="Sections de gestion des stocks">
+      <button type="button" className={stockSection === 'inventaire' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} onClick={() => setStockSection('inventaire')}>Inventaire</button>
+      <button type="button" className={stockSection === 'affectations' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} onClick={() => setStockSection('affectations')}>Affectations produits</button>
+      <button type="button" className={stockSection === 'transferts' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} onClick={() => setStockSection('transferts')}>Transferts entre magasins</button>
+      <button type="button" className={stockSection === 'mouvements' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} onClick={() => setStockSection('mouvements')}>Entrées / Sorties</button>
+    </div>
+  )
+
+  if (stockSection !== 'inventaire') {
+    return (
+      <div className="stock-page">
+        {ongletsStock}
+        {stockSection === 'affectations' && <AffectationsProduits />}
+        {stockSection === 'transferts' && <TransfertsStock />}
+        {stockSection === 'mouvements' && <EntreesSorties />}
+      </div>
+    )
+  }
+
   return (
     <div className="stock-page">
+      {ongletsStock}
       <TitrePage eyebrow="Inventaires & mouvements" title="Gestion des stocks" description="Suivez vos stocks en temps réel et gérez vos mouvements facilement." actions={<><Bouton variant="secondary" icon={<RefreshCw className={actualisationEnCours ? 'stock-refresh-icon stock-refresh-icon--active' : 'stock-refresh-icon'} />} disabled={actualisationEnCours} onClick={() => void actualiserDonnees()}>{actualisationEnCours ? 'Actualisation…' : 'Actualiser'}</Bouton><Bouton icon={<Plus />} disabled={!activeStore || activeStore === TOUS_MAGASINS || (!peutRecevoir && !peutAjuster)} onClick={() => afficherDialog('movement')}>Nouveau mouvement</Bouton></>} />
       <section className="stats-grid stock-stats">
         <CarteStatistique label="Références suivies" value={String(resources.products.length)} detail="Produits suivis" icon={Package} tone="blue" />

@@ -5,6 +5,7 @@ import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { EnregistrementDemo, ConfigurationRessource } from '../../types'
 import { telechargerPdf } from '../../utilitaires/exportPdf'
 import { telechargerXlsx } from '../../utilitaires/tableur'
+import { formaterTelephone } from '../../utilitaires/telephone'
 import Bouton from './Bouton'
 import TableauDonnees from './TableauDonnees'
 import FenetreModale from './FenetreModale'
@@ -15,6 +16,13 @@ type Proprietes = {
   pageClass?: string
   canAdd?: boolean
   canEdit?: boolean
+  renderCards?: (
+    rows: EnregistrementDemo[],
+    actions: {
+      onEdit?: (ligne: EnregistrementDemo) => void
+      onArchive?: (ligne: EnregistrementDemo) => void
+    },
+  ) => ReactNode
   filterRows?: (ligne: EnregistrementDemo) => boolean
   selectedStatus?: string
   onStatusChange?: (statut: string) => void
@@ -42,14 +50,16 @@ function prochainCodeProduit(categorie: string, produits: EnregistrementDemo[]) 
   return `${prefix}--${String(maximum + 1).padStart(4, '0')}`
 }
 
-export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
+export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, renderCards, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
   const { resources, companyResources, addRecord, updateRecord, notify, activeStore } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<EnregistrementDemo | null>(null)
   const [categoryDraft, setCategoryDraft] = useState('')
+  const [telephoneDraft, setTelephoneDraft] = useState('')
   const rows = resources[config.key]
+  const champsFormulaire = config.fields.filter((champ) => !(config.key === 'products' && champ.name === 'code'))
   const peutModifierInScope = (Boolean(activeStore) && activeStore !== TOUS_MAGASINS) || config.key === 'stores'
 
   const statutOptions = useMemo(() => [
@@ -96,7 +106,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
       notify('Image trop volumineuse', 'La taille maximale de l’image est de 5 Mo.', 'error')
       return
     }
-    const champsEnregistrement = Object.fromEntries(config.fields.map((champ) => {
+    const champsEnregistrement = Object.fromEntries(champsFormulaire.map((champ) => {
       const valeur = formulaireDonnees.get(champ.name)
       if (champ.type === 'file') {
         return [champ.name, valeur instanceof File && valeur.size > 0 ? valeur : '']
@@ -114,16 +124,6 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
           }
         : {}),
     } as Omit<EnregistrementDemo, 'id'>
-    if (config.key === 'products' && !enregistrement.auto_generate_code) {
-      const code = String(enregistrement.code ?? '').toLocaleLowerCase('fr')
-      const codeActuel = String(editingRecord?.code ?? '').toLocaleLowerCase('fr')
-      if (companyResources.products.some((article) => (
-        String(article.code).toLocaleLowerCase('fr') === code && code !== codeActuel
-      ))) {
-        notify('Code produit déjà utilisé', 'Le code produit doit rester unique pour toute l’entreprise.', 'error')
-        return
-      }
-    }
     if (config.key === 'stores') {
       const nom = String(enregistrement.name ?? '').trim().toLocaleLowerCase('fr')
       if (resources.stores.some((magasin) => String(magasin.name).trim().toLocaleLowerCase('fr') === nom && magasin.id !== editingRecord?.id)) {
@@ -135,7 +135,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
       updateRecord(config.key, { ...editingRecord, ...enregistrement, id: editingRecord.id, status: typeof enregistrement.status === 'string' ? enregistrement.status : editingRecord.status })
       notify('Modifications enregistrées', 'Les changements ont été transmis au serveur.', 'success')
     } else {
-      const identifiant = `${config.key.toUpperCase().slice(0, 3)}-${Date.now().toString().slice(-5)}`
+      const identifiant = `${config.key.toUpperCase().slice(0, 3)}-${String(resources[config.key].length + 1).padStart(5, '0')}`
       addRecord(config.key, { id: identifiant, ...enregistrement, status: typeof enregistrement.status === 'string' && enregistrement.status ? enregistrement.status : config.defaultStatus ?? 'Actif' })
       notify('Entrée ajoutée', 'Cette entrée a été transmise au serveur.', 'success')
     }
@@ -146,6 +146,8 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   function ouvrirEditor(enregistrement?: EnregistrementDemo) {
     setEditingRecord(enregistrement ?? null)
     setCategoryDraft(String(enregistrement?.category ?? ''))
+    const champTelephone = config.fields.find((champ) => champ.type === 'tel')
+    setTelephoneDraft(formaterTelephone(champTelephone ? enregistrement?.[champTelephone.name] : ''))
     setIsModalOpen(true)
   }
 
@@ -195,12 +197,17 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
         </label>
         <span className="results-count">{filteredRows.length} résultat{filteredRows.length > 1 ? 's' : ''}</span>
       </div>
-      <TableauDonnees
-        columns={config.columns}
-        rows={filteredRows}
-        onEdit={config.editable === false || !peutModifierInScope || !canEdit ? undefined : ouvrirEditor}
-        onArchive={config.deactivatable && peutModifierInScope && canEdit ? toggleActif : undefined}
-      />
+      {renderCards ? renderCards(filteredRows, {
+        onEdit: config.editable === false || !peutModifierInScope || !canEdit ? undefined : ouvrirEditor,
+        onArchive: config.deactivatable && peutModifierInScope && canEdit ? toggleActif : undefined,
+      }) : (
+        <TableauDonnees
+          columns={config.columns}
+          rows={filteredRows}
+          onEdit={config.editable === false || !peutModifierInScope || !canEdit ? undefined : ouvrirEditor}
+          onArchive={config.deactivatable && peutModifierInScope && canEdit ? toggleActif : undefined}
+        />
+      )}
       {isModalOpen && (
         <FenetreModale title={editingRecord ? `Modifier ${config.title.toLocaleLowerCase('fr')}` : config.addLabel} description="Les modifications sont conservées dans cette session." onClose={() => {
           setIsModalOpen(false)
@@ -209,42 +216,44 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
           <form className="resource-modal-form" encType="multipart/form-data" onSubmit={submitEnregistrement}>
             <div className="resource-modal-fields">
               <div className="form-grid">
-                {config.fields.map((champ) => (
-              <label className={`form-field ${champ.type === 'textarea' ? 'form-field--full' : ''}`} key={champ.name}>
-                <span>{champ.label}{champ.required && <em> *</em>}</span>
-                {champ.type === 'file' ? (
-                  <>
-                    <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" />
-                    {typeof editingRecord?.image === 'string' && editingRecord.image && (
-                      <img className="product-image-preview" src={editingRecord.image} alt={`Image actuelle de ${String(editingRecord.name ?? 'ce produit')}`} />
+                {champsFormulaire.map((champ) => (
+                  <label className={`form-field ${champ.type === 'textarea' ? 'form-field--full' : ''}`} key={champ.name}>
+                    <span>{champ.label}{champ.required && <em> *</em>}</span>
+                    {champ.type === 'file' ? (
+                      <>
+                        <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" />
+                        {typeof editingRecord?.image === 'string' && editingRecord.image && (
+                          <img className="product-image-preview" src={editingRecord.image} alt={`Image actuelle de ${String(editingRecord.name ?? 'ce produit')}`} />
+                        )}
+                        <small>JPG, PNG ou WebP · 5 Mo maximum. L’image est facultative.</small>
+                      </>
+                    ) : champ.type === 'select' ? (
+                      <select name={champ.name} required={champ.required} defaultValue={String(editingRecord?.[champ.name] ?? '')}>
+                        <option value="" disabled>Choisir une option</option>
+                        {champ.options?.map((option) => <option key={option}>{option}</option>)}
+                      </select>
+                    ) : champ.type === 'textarea' ? (
+                      <textarea name={champ.name} required={champ.required} rows={3} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
+                    ) : champ.type === 'tel' ? (
+                      <input
+                        name={champ.name}
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        placeholder="000 00 000 00"
+                        maxLength={13}
+                        pattern="[0-9]{3} [0-9]{2} [0-9]{3} [0-9]{2}"
+                        title="Saisissez 10 chiffres au format 000 00 000 00."
+                        required={champ.required}
+                        value={telephoneDraft}
+                        onChange={(event) => setTelephoneDraft(formaterTelephone(event.target.value))}
+                      />
+                    ) : config.key === 'products' && champ.name === 'category' ? (
+                      <input name={champ.name} type="text" required={champ.required} value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)} />
+                    ) : (
+                      <input name={champ.name} type={champ.type ?? 'text'} required={champ.required} min={champ.type === 'number' ? 0 : undefined} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
                     )}
-                    <small>JPG, PNG ou WebP · 5 Mo maximum. L’image est facultative.</small>
-                  </>
-                ) : champ.type === 'select' ? (
-                  <select name={champ.name} required={champ.required} defaultValue={String(editingRecord?.[champ.name] ?? '')}>
-                    <option value="" disabled>Choisir une option</option>
-                    {champ.options?.map((option) => <option key={option}>{option}</option>)}
-                  </select>
-                ) : champ.type === 'textarea' ? (
-                  <textarea name={champ.name} required={champ.required} rows={3} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
-                ) : config.key === 'products' && champ.name === 'category' ? (
-                  <input name={champ.name} type="text" required={champ.required} value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)} />
-                ) : config.key === 'products' && champ.name === 'code' ? (
-                  <>
-                    <input
-                      name={champ.name}
-                      type="text"
-                      required={champ.required}
-                      readOnly
-                      value={editingRecord ? String(editingRecord.code ?? '') : categoryDraft ? prochainCodeProduit(categoryDraft, companyResources.products) : ''}
-                      placeholder="Saisi automatiquement après la catégorie"
-                    />
-                    {!editingRecord && <small>Code généré automatiquement à partir de la catégorie.</small>}
-                  </>
-                ) : (
-                  <input name={champ.name} type={champ.type ?? 'text'} required={champ.required} min={champ.type === 'number' ? 0 : undefined} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
-                )}
-              </label>
+                  </label>
                 ))}
                 {config.key === 'products' && !editingRecord && (
                   <label className="product-store-option">

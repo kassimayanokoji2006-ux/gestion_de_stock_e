@@ -9,8 +9,12 @@ import type { EnregistrementDemo } from '../../types'
 import './Utilisateurs.css'
 
 const permissions = [
+  'Consulter les ventes',
   'Vendre',
+  'Historique des ventes',
+  'Détails d’une vente',
   'Annuler une vente',
+  'Statistiques des ventes',
   'Voir prix d’achat et marges',
   'Gérer les produits et les prix',
   'Réceptions et mouvements de stock',
@@ -25,10 +29,11 @@ const permissions = [
   'Valider les ventes sous le prix d’achat',
   'Débloquer un crédit',
   'Clôture forcée de caisse',
+  'Accéder au tableau de bord',
 ]
 
 const templates: Record<string, string[]> = {
-  Caissier: ['Vendre', 'Ouvrir et clôturer sa caisse', 'Consulter clients et crédit'],
+  Caissier: ['Consulter les ventes', 'Vendre', 'Historique des ventes', 'Détails d’une vente', 'Ouvrir et clôturer sa caisse', 'Consulter clients et crédit', 'Accéder au tableau de bord'],
   Magasinier: [
     'Gérer les produits et les prix',
     'Réceptions et mouvements de stock',

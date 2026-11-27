@@ -17,6 +17,7 @@ import {
   TrendingUp,
   Users,
   Wallet,
+  Warehouse,
   ChevronDown,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
@@ -34,9 +35,10 @@ const groups = [
     label: 'Activité',
     links: [
       { to: '/sales', label: 'Ventes', icon: ShoppingCart },
-      { to: '/cash', label: 'Caisse', icon: Wallet },
+      { to: '/cash', label: 'Gestion de caisse', icon: Wallet },
       { to: '/purchases', label: 'Achats', icon: ShoppingBag },
       { to: '/stock', label: 'Stocks & inventaires', icon: Boxes },
+      { to: '/central-warehouse', label: 'Dépôt central', icon: Warehouse },
       { to: '/products', label: 'Produits', icon: Package },
     ],
   },

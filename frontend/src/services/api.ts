@@ -25,6 +25,7 @@ export type ApiUser = {
   status: 'active' | 'inactive'
   discount_limit_percent: string
   store_ids: number[]
+  permissions: string[]
 }
 
 export async function connecter(email: string, password: string) {

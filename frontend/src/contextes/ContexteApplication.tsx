@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { ValeurContexteApplication, MouvementCaisse, Notification } from './magasinContexte'
+import type { ValeurContexteApplication, Notification } from './magasinContexte'
 import { ContexteApplication } from './magasinContexte'
 import type { EnregistrementDemo, CleRessource } from '../types'
 import { apiClient, connecter, deconnecter, hasToken, type ApiUser } from '../services/api'
+import {
+  CLE_STOCKAGE_CAISSE,
+  creerIdentifiantCaisse,
+  enregistrerDonneesCaisse,
+  lireDonneesCaisse,
+  type MouvementCaissePersistant,
+  type SessionCaisse,
+  type TypeMouvementCaisse,
+} from '../services/caisse'
+import { permissionCodes, permissionLabels } from '../services/permissions'
 import { TOUS_MAGASINS } from '../donnees/donneesDemo'
 
 const resourceEndpoints: Partial<Record<CleRessource, string>> = {
@@ -54,20 +64,6 @@ const roleLabels: Record<ApiUser['role'], string> = {
   cashier: 'Caissier',
   storekeeper: 'Magasinier',
   accountant: 'Comptable',
-}
-
-const permissionRoles: Record<string, ApiUser['role'][]> = {
-  Vendre: ['owner', 'manager', 'cashier'],
-  'Ouvrir et clôturer sa caisse': ['owner', 'manager', 'cashier'],
-  'Gérer les produits et les prix': ['owner', 'manager'],
-  'Réceptions et mouvements de stock': ['owner', 'manager', 'storekeeper'],
-  'Ajuster le stock et valider les inventaires': ['owner', 'manager', 'storekeeper'],
-  'Achats et fournisseurs': ['owner', 'manager', 'storekeeper', 'accountant'],
-  'Consulter clients et crédit': ['owner', 'manager', 'cashier', 'accountant'],
-  'Gérer clients et crédit': ['owner', 'manager', 'accountant'],
-  'Clients et crédit': ['owner', 'manager', 'cashier', 'accountant'],
-  Dépenses: ['owner', 'manager', 'accountant'],
-  'Rapports et exports': ['owner', 'manager', 'accountant'],
 }
 
 function formaterEnregistrement(cle: CleRessource, record: Record<string, unknown>, storeNames: Map<number, string>, stockRows: Record<string, unknown>[] = []): EnregistrementDemo {
@@ -124,8 +120,22 @@ function formaterEnregistrement(cle: CleRessource, record: Record<string, unknow
       status: statusLabel,
       storeIds: Array.isArray(record.store_ids) ? record.store_ids.join(',') : '',
       stores: '',
-      permissions: '',
+      permissions: Array.isArray(record.permissions) ? record.permissions.map((code) => permissionLabels[String(code)] ?? String(code)).join(',') : '',
       discountLimit: Number(record.discount_limit_percent ?? 0),
+    }
+  }
+  if (cle === 'notifications') {
+    const statut = !record.is_active ? 'Résolue' : record.is_read ? 'Lue' : 'Non lue'
+    return {
+      id,
+      store: String(record.store_name ?? store),
+      title: String(record.title ?? ''),
+      detail: String(record.detail ?? ''),
+      alertType: String(record.alert_type ?? ''),
+      date: String(record.created_at ?? ''),
+      status: statut,
+      isRead: Boolean(record.is_read),
+      isActive: Boolean(record.is_active),
     }
   }
   const base: Record<string, unknown> = { ...record, id, store, status: statusLabel }
@@ -140,6 +150,26 @@ function formaterEnregistrement(cle: CleRessource, record: Record<string, unknow
   } else if (cle === 'sales') {
     base.total = Number(record.total_amount ?? 0)
     base.date = String(record.sold_at ?? '')
+    if (Array.isArray(record.items)) {
+      base.items = JSON.stringify(record.items.flatMap((item) => {
+        if (typeof item !== 'object' || item === null) return []
+        const line = item as Record<string, unknown>
+        return [{
+          id: String(line.product ?? line.id ?? ''),
+          name: String(line.product_name_snapshot ?? ''),
+          unit: String(line.unit_snapshot ?? ''),
+          price: Number(line.unit_price ?? 0),
+          quantity: Number(line.quantity ?? 0),
+        }]
+      }))
+    }
+    base.status = record.status === 'completed'
+      ? 'Payée'
+      : record.status === 'cancelled' || record.status === 'voided'
+        ? 'Annulée'
+        : record.status === 'refunded'
+          ? 'Remboursée'
+        : String(record.status ?? 'En attente')
   } else if (cle === 'purchases') {
     base.amount = Number(record.total_amount ?? 0)
     base.date = String(record.ordered_at ?? '')
@@ -166,6 +196,20 @@ function statutApi(statut: unknown) {
   return statut
 }
 
+function utilisateurAutorise(user: ApiUser | null, ...codes: string[]) {
+  return Boolean(user && (user.role === 'owner' || codes.some((code) => user.permissions.includes(code))))
+}
+
+function requeteMagasinActif(stores: EnregistrementDemo[], activeStore: string, user: ApiUser | null) {
+  if (!user || (user.role === 'owner' && activeStore === TOUS_MAGASINS)) return undefined
+  const assigned = new Set(user.store_ids)
+  const available = stores.filter((store) => (
+    store.status === 'Actif' && (user.role === 'owner' || assigned.has(Number(store.id)))
+  ))
+  const selected = available.find((store) => store.name === activeStore) ?? available[0]
+  return selected ? { params: { store: String(selected.id) } } : undefined
+}
+
 export function FournisseurApplication({ children }: { children: ReactNode }) {
   const [resources, setResources] = useState(emptyResources)
   const [activeStore, setActiveStoreState] = useState('')
@@ -173,8 +217,47 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [signedIn, setSignedIn] = useState(hasToken)
   const [notices, setNotices] = useState<Notification[]>([])
-  const [cashSession, setCashSession] = useState<Record<string, unknown> | null>(null)
-  const [cashMovements, setCashMovements] = useState<MouvementCaisse[]>([])
+  const [notificationsError, setNotificationsError] = useState(false)
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  const [cashData, setCashData] = useState(() => {
+    try {
+      return { ...lireDonneesCaisse(), error: '' }
+    } catch (error) {
+      return {
+        sessions: [] as SessionCaisse[],
+        movements: [] as MouvementCaissePersistant[],
+        error: error instanceof Error ? error.message : 'Les données locales de caisse sont indisponibles.',
+      }
+    }
+  })
+  const cashSessions = cashData.sessions
+  const cashMovements = cashData.movements
+  const cashSession = cashSessions.find((session) => session.status === 'open' && session.store === activeStore) ?? null
+
+  useEffect(() => {
+    function synchroniserCaisse(event: StorageEvent) {
+      if (event.key && event.key !== CLE_STOCKAGE_CAISSE) return
+      try {
+        setCashData({ ...lireDonneesCaisse(), error: '' })
+      } catch (error) {
+        setCashData((current) => ({
+          ...current,
+          error: error instanceof Error ? error.message : 'Les données locales de caisse sont indisponibles.',
+        }))
+      }
+    }
+    window.addEventListener('storage', synchroniserCaisse)
+    return () => window.removeEventListener('storage', synchroniserCaisse)
+  }, [])
+
+  const mettreAJourCaisse = useCallback((miseAJour: (
+    donnees: { sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] },
+  ) => { sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] }) => {
+    const donnees = lireDonneesCaisse()
+    const suivantes = miseAJour(donnees)
+    enregistrerDonneesCaisse(suivantes)
+    setCashData({ ...suivantes, error: '' })
+  }, [])
 
   const notify = useCallback<ValeurContexteApplication['notify']>((title, message, tone = 'info') => {
     setNotices((current) => [...current, { id: Date.now(), title, message, tone }])
@@ -189,7 +272,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     profile: roleLabels[currentUser.role],
     status: currentUser.status === 'active' ? 'Actif' : 'Inactif',
     storeIds: currentUser.store_ids.join(','),
-    permissions: '',
+    permissions: currentUser.permissions.map((code) => permissionLabels[code] ?? code).join(','),
   }) : ({
     id: '',
     name: '',
@@ -211,24 +294,27 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const refreshSales = useCallback(async () => {
     if (!hasToken()) return false
     try {
+      const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
       const [saleRows, storeRows, customerRows, userRows, paymentRows] = await Promise.all([
-        apiClient.get<Record<string, unknown>[]>('/sales/'),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view')
+          ? apiClient.get<Record<string, unknown>[]>(currentUser?.permissions.includes('sales_history') ? '/sales/history/' : '/sales/', storeRequest)
+          : Promise.resolve({ data: [] }),
         apiClient.get<Record<string, unknown>[]>('/stores/'),
-        apiClient.get<Record<string, unknown>[]>('/customers/'),
-        apiClient.get<Record<string, unknown>[]>('/users/'),
-        apiClient.get<Record<string, unknown>[]>('/payments/'),
+        utilisateurAutorise(currentUser, 'customers_view', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view', 'customers_view', 'purchases_manage', 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/payments/', storeRequest) : Promise.resolve({ data: [] }),
       ])
       const storeNames = new Map(storeRows.data.map((store) => [Number(store.id), String(store.name)]))
       const storesForUser = currentUser?.store_ids
       const visibleStoreRows = storeRows.data.filter((store) => (
-        store.status === 'active' && (currentUser?.role === 'owner' || !storesForUser?.length || storesForUser.includes(Number(store.id)))
+        store.status === 'active' && (currentUser?.role === 'owner' || Boolean(storesForUser?.includes(Number(store.id))))
       ))
       const selectedStore = visibleStoreRows.find((store) => store.name === activeStore) ?? visibleStoreRows[0]
       if (!activeStore && selectedStore) setActiveStoreState(String(selectedStore.name))
       const selectedStoreId = activeStore === TOUS_MAGASINS ? null : Number(selectedStore?.id)
       const inScope = (row: Record<string, unknown>) => selectedStoreId === null || !row.store || Number(row.store) === selectedStoreId
       const customerNames = new Map(customerRows.data.map((row) => [Number(row.id), String(row.name)]))
-      const sales = saleRows.data.map((row) => ({
+      const sales = saleRows.data.filter(inScope).map((row) => ({
         ...formaterEnregistrement('sales', row, storeNames),
         id: String(row.sale_number ?? row.id),
         databaseId: Number(row.id),
@@ -236,7 +322,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         customer: customerNames.get(Number(row.customer)) ?? 'Client comptoir',
         seller: String(userRows.data.find((user) => Number(user.id) === Number(row.cashier))?.full_name ?? ''),
         method: paymentMethodLabel(paymentRows.data.find((payment) => Number(payment.sale) === Number(row.id))?.method),
-      })).filter(inScope)
+      }))
       setResources((current) => ({ ...current, sales }))
       return true
     } catch (error) {
@@ -248,33 +334,34 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       }
       return false
     }
-  }, [activeStore, currentUser])
+  }, [activeStore, currentUser, stores])
 
   const refresh = useCallback(async () => {
     if (!hasToken()) return false
     try {
-      const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows, sessionRows, cashRows] = await Promise.all([
+      const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
+      const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows] = await Promise.all([
         apiClient.get<Record<string, unknown>[]>('/stores/'),
-        apiClient.get<Record<string, unknown>[]>('/store-products/'),
-        apiClient.get<Record<string, unknown>[]>('/products/'),
-        apiClient.get<Record<string, unknown>[]>('/suppliers/'),
-        apiClient.get<Record<string, unknown>[]>('/customers/'),
-        apiClient.get<Record<string, unknown>[]>('/sales/'),
-        apiClient.get<Record<string, unknown>[]>('/purchases/'),
-        apiClient.get<Record<string, unknown>[]>('/stock-movements/'),
-        apiClient.get<Record<string, unknown>[]>('/stock-transfers/'),
-        apiClient.get<Record<string, unknown>[]>('/payments/'),
-        apiClient.get<Record<string, unknown>[]>('/expenses/'),
-        apiClient.get<Record<string, unknown>[]>('/users/'),
-        apiClient.get<Record<string, unknown>[]>('/activity-logs/'),
-        apiClient.get<Record<string, unknown>[]>('/cash-sessions/'),
-        apiClient.get<Record<string, unknown>[]>('/cash-movements/'),
+        utilisateurAutorise(currentUser, 'stock_view', 'sales_view', 'sales_create', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/store-products/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_create', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/products/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/suppliers/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'customers_view', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view')
+          ? apiClient.get<Record<string, unknown>[]>(currentUser?.permissions.includes('sales_history') ? '/sales/history/' : '/sales/', storeRequest)
+          : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/purchases/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'stock_view', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/stock-movements/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'stock_manage') ? apiClient.get<Record<string, unknown>[]>('/stock-transfers/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view', 'customers_view', 'purchases_manage', 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/payments/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/expenses/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/activity-logs/', storeRequest) : Promise.resolve({ data: [] }),
       ])
       const storeNames = new Map(storeRows.data.map((store) => [Number(store.id), String(store.name)]))
       const stockData = stockRows.data
       const storesForUser = currentUser?.store_ids as number[] | undefined
       const visibleStoreRows = storeRows.data.filter((store) => (
-        store.status === 'active' && (currentUser?.role === 'owner' || !storesForUser?.length || storesForUser.includes(Number(store.id)))
+        store.status === 'active' && (currentUser?.role === 'owner' || Boolean(storesForUser?.includes(Number(store.id))))
       ))
       const selectedStore = visibleStoreRows.find((store) => store.name === activeStore) ?? visibleStoreRows[0]
       if (!activeStore && selectedStore) setActiveStoreState(String(selectedStore.name))
@@ -302,7 +389,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         }))
       newResources.stock.push(...transferRows.data
         .filter((transfer) => transfer.status === 'in_transit' && (
-          selectedStoreId === null || Number(transfer.destination_store) === selectedStoreId
+          selectedStoreId === null || Number(transfer.source_store) === selectedStoreId || Number(transfer.destination_store) === selectedStoreId
         ))
         .flatMap((transfer) => (Array.isArray(transfer.items) ? transfer.items : [])
           .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null)
@@ -324,7 +411,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
           }))))
       newResources.suppliers = supplierRows.data.map((row) => formaterEnregistrement('suppliers', row, storeNames)).filter(inScope)
       newResources.customers = customerRows.data.map((row) => formaterEnregistrement('customers', row, storeNames)).filter(inScope)
-      newResources.sales = saleRows.data.map((row) => ({
+      newResources.sales = saleRows.data.filter(inScope).map((row) => ({
         ...formaterEnregistrement('sales', row, storeNames),
         id: String(row.sale_number ?? row.id),
         databaseId: Number(row.id),
@@ -332,7 +419,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         customer: customerNames.get(Number(row.customer)) ?? 'Client comptoir',
         seller: String(userRows.data.find((user) => Number(user.id) === Number(row.cashier))?.full_name ?? ''),
         method: paymentMethodLabel(paymentRows.data.find((payment) => Number(payment.sale) === Number(row.id))?.method),
-      })).filter(inScope)
+      }))
       newResources.purchases = purchaseRows.data.map((row) => ({
         ...formaterEnregistrement('purchases', row, storeNames),
         id: String(row.purchase_number ?? row.id),
@@ -348,6 +435,16 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       newResources.expenses = expenseRows.data.map((row) => formaterEnregistrement('expenses', row, storeNames)).filter(inScope)
       newResources.users = userRows.data.map((row) => formaterEnregistrement('users', row, storeNames))
       newResources.activity = activityRows.data.map((row) => formaterEnregistrement('activity', row, storeNames)).filter(inScope)
+      setNotificationsLoading(true)
+      try {
+        const notificationRows = await apiClient.get<Record<string, unknown>[]>('/notifications/', storeRequest)
+        newResources.notifications = notificationRows.data.map((row) => formaterEnregistrement('notifications', row, storeNames))
+        setNotificationsError(false)
+      } catch {
+        setNotificationsError(true)
+      } finally {
+        setNotificationsLoading(false)
+      }
       const salesInScope = saleRows.data.filter(inScope)
       const paymentsInScope = paymentRows.data.filter(inScope)
       newResources.receivables = salesInScope
@@ -373,18 +470,10 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
           .filter((receivable) => receivable.customer === customer.name)
           .reduce((sum, receivable) => sum + Number(receivable.amount) - Number(receivable.paid), 0),
       }))
-      const openSession = sessionRows.data.find((row) => row.status === 'open' && Number(row.store) === selectedStoreId) ?? null
-      setCashSession(openSession)
-      setCashMovements(cashRows.data.filter((row) => !openSession || Number((row.cash_session as Record<string, unknown>)?.id ?? row.cash_session) === Number(openSession.id)).map((row) => ({
-        id: String(row.id),
-        type: row.movement_type === 'in' ? 'Entrée' : 'Sortie',
-        amount: Number(row.amount),
-        reason: String(row.reason),
-        time: String(row.occurred_at),
-      })))
       setResources(newResources)
       return true
     } catch (error) {
+      setNotificationsLoading(false)
       if (axiosIsUnauthorized(error)) {
         sessionStorage.removeItem('stockmanager-auth-token')
         setSignedIn(false)
@@ -398,19 +487,21 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         salesUpdated
           ? 'Les ventes sont à jour, mais certaines autres données n’ont pas pu être actualisées.'
           : 'Impossible de charger les données du serveur. Vérifiez que le backend Django fonctionne.',
-        salesUpdated ? 'warning' : 'error',
+        salesUpdated ? 'info' : 'error',
       )
       return false
     }
-  }, [activeStore, currentUser, notify, refreshSales])
+  }, [activeStore, currentUser, notify, refreshSales, stores])
 
-  const refreshSalesData = useCallback(async () => {
+  const refreshSalesData = useCallback(async (silent = false) => {
     const success = await refreshSales()
-    notify(
-      success ? 'Ventes actualisées' : 'Actualisation impossible',
-      success ? 'L’historique des ventes et les indicateurs sont à jour.' : 'Impossible d’actualiser les ventes. Réessayez dans quelques instants.',
-      success ? 'success' : 'error',
-    )
+    if (!silent) {
+      notify(
+        success ? 'Ventes actualisées' : 'Actualisation impossible',
+        success ? 'L’historique des ventes et les indicateurs sont à jour.' : 'Impossible d’actualiser les ventes. Réessayez dans quelques instants.',
+        success ? 'success' : 'error',
+      )
+    }
     return success
   }, [notify, refreshSales])
 
@@ -549,6 +640,10 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   }, [activeStore, callRefresh, currentUser, notify, resources.products, resources.sales, stores])
 
   const updateRecord = useCallback<ValeurContexteApplication['updateRecord']>((key, record) => {
+    if (key === 'notifications') {
+      void callRefresh(apiClient.patch(`/notifications/${record.id}/`, { is_read: Boolean(record.isRead) }))
+      return
+    }
     if (key === 'receivables') {
       const sale = resources.sales.find((item) => item.id === record.id)
       if (!sale) {
@@ -617,32 +712,105 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     if (!currentUser) return false
     if (currentUser.role === 'owner') return true
     const requested = Array.isArray(permission) ? permission : [permission]
-    return requested.some((item) => permissionRoles[item]?.includes(currentUser.role))
+    const assigned = new Set(currentUser.permissions)
+    return requested.some((item) => (permissionCodes[item] ?? [item]).some((code) => assigned.has(code)))
   }, [currentUser])
 
-  const selectedStoreId = Number(stores.find((store) => store.name === activeStore)?.id)
-  const startCashSession = useCallback<ValeurContexteApplication['startCashSession']>((openingAmount) => {
-    if (!selectedStoreId) return
-    void callRefresh(apiClient.post('/cash-sessions/open/', { store: selectedStoreId, opening_amount: openingAmount }))
-  }, [callRefresh, selectedStoreId])
-  const closeCashSession = useCallback<ValeurContexteApplication['closeCashSession']>((countedAmount, expectedAmount) => {
-    if (!cashSession?.id) return
-    void callRefresh(apiClient.post(`/cash-sessions/${cashSession.id}/close/`, {
-      counted_amount: countedAmount,
-      expected_amount: expectedAmount,
-    }))
-  }, [callRefresh, cashSession])
-  const addCashMovement = useCallback<ValeurContexteApplication['addCashMovement']>((movement) => {
-    if (!cashSession?.id || !currentUser) return
-    void callRefresh(apiClient.post('/cash-movements/', {
-      cash_session: cashSession.id,
-      movement_type: movement.type === 'Entrée' ? 'in' : 'out',
-      amount: movement.amount,
-      reason: movement.reason,
-      created_by: currentUser.id,
-      occurred_at: new Date().toISOString(),
-    }))
-  }, [callRefresh, cashSession, currentUser])
+  const startCashSession = useCallback<ValeurContexteApplication['startCashSession']>((openingAmount, comment) => {
+    if (!activeStore || activeStore === TOUS_MAGASINS || !currentUser) {
+      throw new Error('Sélectionnez un magasin et connectez-vous avant d’ouvrir une caisse.')
+    }
+    if (!Number.isFinite(openingAmount) || openingAmount < 0) {
+      throw new Error('Le fonds initial doit être un montant positif ou nul.')
+    }
+    const session: SessionCaisse = {
+      id: creerIdentifiantCaisse('CAI'),
+      store: activeStore,
+      cashierId: String(currentUser.id),
+      cashier: currentUser.full_name,
+      openedAt: new Date().toISOString(),
+      openingAmount,
+      openingComment: comment.trim(),
+      saleRefs: [],
+      status: 'open',
+    }
+    mettreAJourCaisse((donnees) => {
+      if (donnees.sessions.some((article) => article.store === activeStore && article.status === 'open')) {
+        throw new Error('Une caisse est déjà ouverte pour ce magasin. Clôturez-la avant d’en ouvrir une autre.')
+      }
+      return { ...donnees, sessions: [...donnees.sessions, session] }
+    })
+  }, [activeStore, currentUser, mettreAJourCaisse])
+  const closeCashSession = useCallback<ValeurContexteApplication['closeCashSession']>((countedAmount, expectedAmount, reason) => {
+    if (!cashSession) throw new Error('Aucune session ouverte ne peut être clôturée pour ce magasin.')
+    if (cashSession.cashierId !== String(currentUser?.id ?? '')) {
+      throw new Error(`Seul ${cashSession.cashier} peut clôturer cette session.`)
+    }
+    if (!Number.isFinite(countedAmount) || countedAmount < 0 || !Number.isFinite(expectedAmount)) {
+      throw new Error('Les montants de clôture sont invalides.')
+    }
+    const difference = countedAmount - expectedAmount
+    if (difference !== 0 && !reason.trim()) throw new Error('Une justification est obligatoire lorsque la caisse présente un écart.')
+    mettreAJourCaisse((donnees) => {
+      if (!donnees.sessions.some((session) => session.id === cashSession.id && session.status === 'open')) {
+        throw new Error('Cette session a déjà été clôturée ou n’est plus disponible.')
+      }
+      return {
+        ...donnees,
+        sessions: donnees.sessions.map((session) => session.id === cashSession.id
+          ? {
+          ...session,
+          status: 'closed',
+          closedAt: new Date().toISOString(),
+          countedAmount,
+          expectedAmount,
+          difference,
+          closingReason: reason.trim(),
+        }
+          : session),
+      }
+    })
+  }, [cashSession, currentUser, mettreAJourCaisse])
+  const addCashMovement = useCallback<ValeurContexteApplication['addCashMovement']>((type: TypeMouvementCaisse, amount: number, reason: string) => {
+    if (!cashSession) throw new Error('Aucun mouvement ne peut être ajouté lorsque la caisse est clôturée.')
+    if (cashSession.cashierId !== String(currentUser?.id ?? '')) {
+      throw new Error(`Seul ${cashSession.cashier} peut modifier cette caisse.`)
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || !reason.trim()) {
+      throw new Error('Saisissez un montant supérieur à zéro et un motif.')
+    }
+    const now = new Date()
+    const movement: MouvementCaissePersistant = {
+      id: creerIdentifiantCaisse('MVT'),
+      sessionId: cashSession.id,
+      type,
+      amount,
+      reason: reason.trim(),
+      occurredAt: now.toISOString(),
+      reference: `MVT-${now.getTime()}`,
+    }
+    mettreAJourCaisse((donnees) => {
+      if (!donnees.sessions.some((session) => session.id === cashSession.id && session.status === 'open')) {
+        throw new Error('La session est clôturée. Aucun nouveau mouvement n’a été enregistré.')
+      }
+      return { ...donnees, movements: [...donnees.movements, movement] }
+    })
+  }, [cashSession, currentUser, mettreAJourCaisse])
+  const associateCashSale = useCallback<ValeurContexteApplication['associateCashSale']>((saleReference, sessionId) => {
+    if (!sessionId) return
+    if (!saleReference.trim()) throw new Error('La référence de vente est requise pour l’association à la caisse.')
+    mettreAJourCaisse((donnees) => {
+      const session = donnees.sessions.find((article) => article.id === sessionId)
+      if (!session) throw new Error('La session de caisse associée à cette vente est introuvable.')
+      if (session.saleRefs.includes(saleReference)) return donnees
+      return {
+        ...donnees,
+        sessions: donnees.sessions.map((article) => article.id === sessionId
+          ? { ...article, saleRefs: [...article.saleRefs, saleReference] }
+          : article),
+      }
+    })
+  }, [mettreAJourCaisse])
   const adjustStoreProductStock = useCallback<ValeurContexteApplication['adjustStoreProductStock']>((store, code, delta) => {
     const product = resources.products.find((item) => item.code === code && item.store === store)
     const storeId = Number(stores.find((item) => item.name === store)?.id)
@@ -667,9 +835,11 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
 
   const value = useMemo<ValeurContexteApplication>(() => ({
     resources,
+    notificationsError,
+    notificationsLoading,
     companyResources: resources,
-    openCashSessionCount: cashSession ? 1 : 0,
-    openCashStores: cashSession ? [activeStore] : [],
+    openCashSessionCount: cashSessions.filter((session) => session.status === 'open').length,
+    openCashStores: cashSessions.filter((session) => session.status === 'open').map((session) => session.store),
     activeStore,
     setActiveStore,
     currentAccount,
@@ -686,18 +856,22 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     addRecord,
     updateRecord,
     adjustStoreProductStock,
-    cashSessionOpen: cashSession?.status === 'open',
-    cashOpeningAmount: Number(cashSession?.opening_amount ?? 0),
+    cashSessionOpen: cashSession !== null,
+    cashOpeningAmount: cashSession?.openingAmount ?? 0,
+    cashSession,
+    cashSessions,
     cashMovements,
+    cashStorageError: cashData.error,
     startCashSession,
     closeCashSession,
     addCashMovement,
+    associateCashSale,
     refreshData: refresh,
     refreshSalesData,
   }), [
-    resources, cashSession, activeStore, setActiveStore, currentAccount, isOwner, hasPermission,
+    resources, notificationsError, notificationsLoading, cashSession, cashSessions, cashData.error, activeStore, setActiveStore, currentAccount, isOwner, hasPermission,
     notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, updateRecord,
-    adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, refresh,
+    adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, associateCashSale, refresh,
     refreshSalesData,
   ])
 
@@ -752,6 +926,7 @@ function mapPayload(key: CleRessource, record: EnregistrementDemo, stores: Enreg
       discount_limit_percent: record.discountLimit ?? 5,
       password: record.password,
       store_ids: String(record.storeIds ?? '').split(',').filter(Boolean).map(Number),
+      permissions: String(record.permissions ?? '').split(',').map((label) => label.trim()).filter(Boolean).flatMap((label) => permissionCodes[label] ?? [label]),
     }
   }
   if (key === 'customers') {

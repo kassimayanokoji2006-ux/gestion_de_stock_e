@@ -34,6 +34,34 @@ class BusinessSettings(models.Model):
 
     class Meta:
         db_table = "business_settings"
+        permissions = [
+            ("view_purchase_costs", "Can view purchase costs and margins"),
+            ("products_manage", "Can manage products and prices"),
+            ("stock_view", "Can view stock"),
+            ("stock_manage", "Can manage stock"),
+            ("purchases_manage", "Can manage purchases and suppliers"),
+            ("cash_manage", "Can manage cash sessions"),
+            ("customers_view", "Can view customers and credit"),
+            ("customers_manage", "Can manage customers and credit"),
+            ("expenses_manage", "Can manage expenses"),
+            ("reports_view", "Can view reports and exports"),
+            ("discount_approve", "Can approve discounts above limit"),
+            ("below_cost_approve", "Can approve sales below cost"),
+            ("credit_approve", "Can approve credit exceptions"),
+            ("cash_force_close", "Can force close cash sessions"),
+            ("dashboard_view", "Can view dashboard"),
+            ("users_manage", "Can manage users"),
+            ("stores_manage", "Can manage stores"),
+            ("central_warehouse_view", "Can view the central warehouse"),
+            ("central_stock_view", "Can view central stock"),
+            ("central_stock_manage", "Can manage central warehouse stock"),
+            ("central_movements_view", "Can view central warehouse movements"),
+            ("central_transfer_create", "Can dispatch central warehouse transfers"),
+            ("central_transfer_history", "Can view central transfer history"),
+            ("central_transfer_validate", "Can validate central transfers"),
+            ("central_transfer_receive", "Can confirm central transfer receipts"),
+            ("central_purchase_receive", "Can receive purchases into the central warehouse"),
+        ]
         constraints = [
             models.CheckConstraint(condition=Q(id=1), name="chk_bs_singleton"),
             models.CheckConstraint(condition=Q(vat_rate__gte=0, vat_rate__lte=100), name="chk_bs_vat"),
@@ -85,6 +113,18 @@ class Store(models.Model):
                 name="chk_stores_format",
             ),
         ]
+
+
+class CentralWarehouse(models.Model):
+    """The single company-wide warehouse for this database/company."""
+    id = UnsignedTinyIntegerField(primary_key=True, default=1)
+    name = models.CharField(max_length=160, default="Dépôt central")
+    created_at = CurrentTimestampDateTimeField()
+    updated_at = AutoUpdatedTimestampDateTimeField()
+
+    class Meta:
+        db_table = "central_warehouses"
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="chk_single_central_warehouse")]
 
 
 class DocumentSequence(models.Model):
@@ -240,6 +280,24 @@ class StoreProduct(models.Model):
             models.Index(fields=("product",), name="idx_sp_product"),
             models.Index(fields=("store", "on_hand_quantity"), name="idx_sp_store_qty"),
         ]
+
+
+class CentralWarehouseStock(models.Model):
+    id = UnsignedBigAutoField(primary_key=True)
+    warehouse = models.ForeignKey(CentralWarehouse, on_delete=models.PROTECT, related_name="stocks")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="central_warehouse_stocks")
+    on_hand_quantity = models.DecimalField(max_digits=18, decimal_places=3, default=0)
+    average_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    updated_at = AutoUpdatedTimestampDateTimeField()
+
+    class Meta:
+        db_table = "central_warehouse_stocks"
+        constraints = [
+            models.UniqueConstraint(fields=("warehouse", "product"), name="uq_cw_stock_product"),
+            models.CheckConstraint(condition=Q(on_hand_quantity__gte=0, average_cost__gte=0), name="chk_cw_stock_values"),
+        ]
+        indexes = [models.Index(fields=("product", "on_hand_quantity"), name="idx_cw_stock_product_qty")]
 
 
 class Customer(models.Model):
@@ -531,12 +589,30 @@ class Sale(models.Model):
         choices=CreditStatus.choices,
     )
     writeoff_reason = models.CharField(max_length=500, null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        "stockmanager.User",
+        null=True,
+        blank=True,
+        db_index=False,
+        on_delete=models.PROTECT,
+        related_name="cancelled_sales",
+    )
+    cancellation_reason = models.CharField(max_length=500, null=True, blank=True)
     notes = models.TextField(null=True, blank=True)
     created_at = CurrentTimestampDateTimeField()
     updated_at = AutoUpdatedTimestampDateTimeField()
 
     class Meta:
         db_table = "sales"
+        permissions = [
+            ("sales_view", "Can view sales"),
+            ("sales_create", "Can create sales"),
+            ("sales_history", "Can view sales history"),
+            ("sales_detail", "Can view sale details"),
+            ("sales_cancel", "Can cancel sales"),
+            ("sales_stats", "Can view sales statistics"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=("store", "sale_number"), name="uq_sales_store_number"),
             models.CheckConstraint(
@@ -763,6 +839,170 @@ class StockTransferItem(models.Model):
             models.CheckConstraint(condition=Q(unit_cost_snapshot__gte=0), name="chk_transfer_item_cost"),
         ]
         indexes = [models.Index(fields=("product",), name="idx_transfer_item_product")]
+
+
+class CentralWarehouseReceipt(models.Model):
+    id = UnsignedBigAutoField(primary_key=True)
+    warehouse = models.ForeignKey(CentralWarehouse, on_delete=models.PROTECT, related_name="receipts")
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="central_receipts")
+    receipt_number = models.CharField(max_length=40, unique=True, null=True, blank=True)
+    supplier_invoice_number = models.CharField(max_length=80, null=True, blank=True)
+    received_at = models.DateTimeField()
+    subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    shipping_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    notes = models.TextField(null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="central_receipts")
+    created_at = CurrentTimestampDateTimeField()
+
+    class Meta:
+        db_table = "central_warehouse_receipts"
+        indexes = [models.Index(fields=("received_at",), name="idx_cwr_received_date")]
+        constraints = [models.CheckConstraint(condition=Q(subtotal__gte=0, shipping_cost__gte=0, total_amount__gte=0), name="chk_cwr_amounts")]
+
+
+class CentralWarehouseReceiptItem(models.Model):
+    id = UnsignedBigAutoField(primary_key=True)
+    receipt = models.ForeignKey(CentralWarehouseReceipt, on_delete=models.PROTECT, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="central_receipt_items")
+    quantity = models.DecimalField(max_digits=18, decimal_places=3)
+    unit_cost = models.DecimalField(max_digits=18, decimal_places=2)
+    line_total = models.DecimalField(max_digits=18, decimal_places=2)
+
+    class Meta:
+        db_table = "central_warehouse_receipt_items"
+        constraints = [
+            models.UniqueConstraint(fields=("receipt", "product"), name="uq_cwri_receipt_product"),
+            models.CheckConstraint(condition=Q(quantity__gt=0, unit_cost__gte=0, line_total__gte=0), name="chk_cwri_amounts"),
+        ]
+
+
+class CentralStockTransfer(models.Model):
+    class Status(models.TextChoices):
+        IN_TRANSIT = "in_transit", "In transit"
+        RECEIVED = "received", "Received"
+
+    id = UnsignedBigAutoField(primary_key=True)
+    warehouse = models.ForeignKey(CentralWarehouse, on_delete=models.PROTECT, related_name="transfers")
+    destination_store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="central_transfers")
+    transfer_number = models.CharField(max_length=40, unique=True, null=True, blank=True)
+    status = models.CharField(max_length=20, default=Status.IN_TRANSIT, choices=Status.choices)
+    reason = models.CharField(max_length=500)
+    shipped_at = models.DateTimeField()
+    received_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="central_transfers_created")
+    received_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name="central_transfers_received")
+    created_at = CurrentTimestampDateTimeField()
+    updated_at = AutoUpdatedTimestampDateTimeField()
+
+    class Meta:
+        db_table = "central_stock_transfers"
+        constraints = [models.CheckConstraint(condition=Q(status__in=("in_transit", "received")), name="chk_cst_status")]
+        indexes = [models.Index(fields=("destination_store", "status"), name="idx_cst_dest_status"), models.Index(fields=("shipped_at",), name="idx_cst_shipped_date")]
+
+
+class CentralStockTransferItem(models.Model):
+    id = UnsignedBigAutoField(primary_key=True)
+    transfer = models.ForeignKey(CentralStockTransfer, on_delete=models.PROTECT, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="central_transfer_items")
+    quantity_sent = models.DecimalField(max_digits=18, decimal_places=3)
+    quantity_received = models.DecimalField(max_digits=18, decimal_places=3, null=True, blank=True)
+    unit_cost_snapshot = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    class Meta:
+        db_table = "central_stock_transfer_items"
+        constraints = [
+            models.UniqueConstraint(fields=("transfer", "product"), name="uq_csti_transfer_product"),
+            models.CheckConstraint(condition=Q(quantity_sent__gt=0), name="chk_csti_sent_qty"),
+            models.CheckConstraint(condition=Q(quantity_received__isnull=True) | Q(quantity_received__gte=0), name="chk_csti_received_qty"),
+            models.CheckConstraint(condition=Q(unit_cost_snapshot__gte=0), name="chk_csti_cost"),
+        ]
+        indexes = [models.Index(fields=("product",), name="idx_csti_product")]
+
+
+class CentralInboundTransfer(models.Model):
+    class Status(models.TextChoices):
+        IN_TRANSIT = "in_transit", "In transit"
+        RECEIVED = "received", "Received"
+
+    id = UnsignedBigAutoField(primary_key=True)
+    warehouse = models.ForeignKey(CentralWarehouse, on_delete=models.PROTECT, related_name="inbound_transfers")
+    source_store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="central_inbound_transfers")
+    transfer_number = models.CharField(max_length=40, unique=True, null=True, blank=True)
+    status = models.CharField(max_length=20, default=Status.IN_TRANSIT, choices=Status.choices)
+    reason = models.CharField(max_length=500)
+    shipped_at = models.DateTimeField()
+    received_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="central_inbound_transfers_created")
+    received_by = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="central_inbound_transfers_received",
+    )
+    created_at = CurrentTimestampDateTimeField()
+    updated_at = AutoUpdatedTimestampDateTimeField()
+
+    class Meta:
+        db_table = "central_inbound_transfers"
+        constraints = [models.CheckConstraint(condition=Q(status__in=("in_transit", "received")), name="chk_cit_status")]
+        indexes = [models.Index(fields=("source_store", "shipped_at"), name="idx_cit_source_date")]
+
+
+class CentralInboundTransferItem(models.Model):
+    id = UnsignedBigAutoField(primary_key=True)
+    transfer = models.ForeignKey(CentralInboundTransfer, on_delete=models.PROTECT, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="central_inbound_transfer_items")
+    quantity_sent = models.DecimalField(max_digits=18, decimal_places=3)
+    quantity_received = models.DecimalField(max_digits=18, decimal_places=3, null=True, blank=True)
+    unit_cost_snapshot = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    class Meta:
+        db_table = "central_inbound_transfer_items"
+        constraints = [
+            models.UniqueConstraint(fields=("transfer", "product"), name="uq_cit_item_product"),
+            models.CheckConstraint(condition=Q(quantity_sent__gt=0), name="chk_cit_sent_qty"),
+            models.CheckConstraint(
+                condition=Q(quantity_received__isnull=True) | Q(quantity_received__gte=0),
+                name="chk_cit_received_qty",
+            ),
+            models.CheckConstraint(condition=Q(unit_cost_snapshot__gte=0), name="chk_cit_cost"),
+        ]
+        indexes = [models.Index(fields=("product",), name="idx_cit_item_product")]
+
+
+class CentralWarehouseMovement(models.Model):
+    class MovementType(models.TextChoices):
+        RECEIPT = "receipt", "Receipt"
+        TRANSFER_IN = "transfer_in", "Transfer in"
+        TRANSFER_OUT = "transfer_out", "Transfer out"
+        ADJUSTMENT = "adjustment", "Adjustment"
+
+    id = UnsignedBigAutoField(primary_key=True)
+    warehouse = models.ForeignKey(CentralWarehouse, on_delete=models.PROTECT, related_name="movements")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="central_warehouse_movements")
+    movement_type = models.CharField(max_length=16, choices=MovementType.choices)
+    quantity_delta = models.DecimalField(max_digits=18, decimal_places=3)
+    unit_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    reason = models.CharField(max_length=500)
+    occurred_at = models.DateTimeField()
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="central_warehouse_movements")
+    receipt_item = models.ForeignKey(CentralWarehouseReceiptItem, null=True, blank=True, on_delete=models.PROTECT, related_name="movements")
+    transfer_item = models.ForeignKey(CentralStockTransferItem, null=True, blank=True, on_delete=models.PROTECT, related_name="movements")
+    created_at = CurrentTimestampDateTimeField()
+
+    class Meta:
+        db_table = "central_warehouse_movements"
+        constraints = [
+            models.CheckConstraint(condition=~Q(quantity_delta=0), name="chk_cwm_nonzero_delta"),
+            models.CheckConstraint(condition=Q(unit_cost__gte=0), name="chk_cwm_cost"),
+            models.CheckConstraint(condition=Q(movement_type__in=("receipt", "transfer_in", "transfer_out", "adjustment")), name="chk_cwm_type"),
+            models.CheckConstraint(condition=Q(receipt_item__isnull=True) | Q(transfer_item__isnull=True), name="chk_cwm_single_reference"),
+            models.UniqueConstraint(fields=("receipt_item",), name="uq_cwm_receipt_item"),
+            models.UniqueConstraint(fields=("transfer_item",), name="uq_cwm_transfer_item"),
+        ]
+        indexes = [models.Index(fields=("warehouse", "product", "occurred_at"), name="idx_cwm_stock_date")]
 
 
 class InventoryCount(models.Model):
@@ -1198,4 +1438,46 @@ class ActivityLog(models.Model):
             models.Index(fields=("store", "created_at"), name="idx_al_store_date"),
             models.Index(fields=("actor_user", "created_at"), name="idx_al_actor_date"),
             models.Index(fields=("entity_type", "entity_id"), name="idx_al_entity"),
+        ]
+
+
+class AlertNotification(models.Model):
+    class AlertType(models.TextChoices):
+        LOW_STOCK = "low_stock", "Stock faible"
+        OVERDUE_CREDIT = "overdue_credit", "Cr\u00e9ance en retard"
+        OPEN_CASH_SESSION = "open_cash_session", "Caisse ouverte longtemps"
+
+    id = UnsignedBigAutoField(primary_key=True)
+    recipient = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="alert_notifications",
+    )
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.PROTECT,
+        related_name="alert_notifications",
+    )
+    alert_key = models.CharField(max_length=160)
+    alert_type = models.CharField(max_length=32, choices=AlertType.choices)
+    title = models.CharField(max_length=200)
+    detail = models.CharField(max_length=500)
+    is_read = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = CurrentTimestampDateTimeField()
+    updated_at = AutoUpdatedTimestampDateTimeField()
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "alert_notifications"
+        constraints = [
+            models.UniqueConstraint(fields=("recipient", "alert_key"), name="uq_alert_recipient_key"),
+            models.CheckConstraint(
+                condition=Q(alert_type__in=("low_stock", "overdue_credit", "open_cash_session")),
+                name="chk_alert_type",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("recipient", "is_active", "created_at"), name="idx_alert_rec_active_date"),
+            models.Index(fields=("store", "is_active"), name="idx_alert_store_active"),
         ]

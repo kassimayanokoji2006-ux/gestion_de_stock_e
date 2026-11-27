@@ -1,6 +1,7 @@
 import { Archive, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pencil, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EnregistrementDemo, ColonneRessource } from '../../types'
+import { estColonneTelephone, formaterTelephone } from '../../utilitaires/telephone'
 import BadgeStatut from './BadgeStatut'
 
 type Proprietes = {
@@ -17,6 +18,7 @@ type Proprietes = {
 function formaterCellule(cle: string, valeur: string | number | boolean | File | undefined) {
   if (valeur === undefined || valeur === '') return '—'
   if (valeur instanceof File) return valeur.name
+  if (estColonneTelephone(cle)) return formaterTelephone(valeur) || '—'
   if (cle === 'image' && typeof valeur === 'string') {
     return <img className="product-image-thumbnail" src={valeur} alt="" loading="lazy" />
   }

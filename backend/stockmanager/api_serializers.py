@@ -1,6 +1,7 @@
 import re
 
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import Permission
 from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
@@ -8,7 +9,15 @@ from rest_framework import serializers
 
 from .models import (
     ActivityLog,
+    AlertNotification,
     BusinessSettings,
+    CentralInboundTransfer,
+    CentralInboundTransferItem,
+    CentralStockTransfer,
+    CentralStockTransferItem,
+    CentralWarehouseMovement,
+    CentralWarehouseReceipt,
+    CentralWarehouseStock,
     CashMovement,
     CashSession,
     Customer,
@@ -53,39 +62,92 @@ class LoginSerializer(serializers.Serializer):
 class UserSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=False, min_length=8)
     store_ids = serializers.ListField(child=serializers.IntegerField(), write_only=True, required=False)
+    permissions = serializers.ListField(child=serializers.CharField(), required=False, write_only=True)
 
     class Meta:
         model = User
-        fields = ("id", "email", "full_name", "phone", "role", "status", "discount_limit_percent", "password", "store_ids")
+        fields = ("id", "email", "full_name", "phone", "role", "status", "discount_limit_percent", "password", "store_ids", "permissions")
         read_only_fields = ("id",)
+
+    def validate_store_ids(self, values):
+        ids = list(dict.fromkeys(values))
+        if Store.objects.filter(pk__in=ids).count() != len(ids):
+            raise serializers.ValidationError("Un ou plusieurs magasins sont introuvables.")
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user and user.role != User.Role.OWNER:
+            assigned = set(user.store_assignments.values_list("store_id", flat=True))
+            if not set(ids).issubset(assigned):
+                raise serializers.ValidationError("Vous ne pouvez attribuer que les magasins auxquels vous avez accès.")
+        return ids
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if not self.instance and attrs.get("role", User.Role.CASHIER) != User.Role.OWNER and not attrs.get("store_ids"):
+            raise serializers.ValidationError({"store_ids": "Attribuez au moins un magasin à cet utilisateur."})
+        if self.instance and self.instance.role != User.Role.OWNER and attrs.get("store_ids") == []:
+            raise serializers.ValidationError({"store_ids": "Un utilisateur doit conserver au moins un magasin attribué."})
+        return attrs
+
+    def validate_permissions(self, values):
+        codenames = list(dict.fromkeys(values))
+        permissions = list(Permission.objects.filter(
+            content_type__app_label="stockmanager",
+            codename__in=codenames,
+        ))
+        found = {permission.codename for permission in permissions}
+        missing = sorted(set(codenames) - found)
+        if missing:
+            raise serializers.ValidationError(f"Permissions inconnues : {', '.join(missing)}")
+        return permissions
+
+    def _save_assignments(self, user, store_ids=None, permissions=None):
+        if store_ids is not None:
+            request_user = getattr(self.context.get("request"), "user", None)
+            if request_user and request_user.role != User.Role.OWNER:
+                assigned = set(request_user.store_assignments.values_list("store_id", flat=True))
+                store_ids = list(set(user.store_assignments.values_list("store_id", flat=True)) - assigned) + list(store_ids)
+            UserStore.objects.filter(user=user).delete()
+            for index, store_id in enumerate(dict.fromkeys(store_ids)):
+                UserStore.objects.create(user=user, store_id=store_id, is_default=index == 0)
+        if permissions is not None:
+            user.user_permissions.set(permissions)
 
     def create(self, validated_data):
         password = validated_data.pop("password", None)
         store_ids = validated_data.pop("store_ids", [])
+        permissions = validated_data.pop("permissions", [])
         if not password:
             raise serializers.ValidationError({"password": "Un mot de passe est requis."})
-        user = User.objects.create_user(password=password, **validated_data)
-        for index, store_id in enumerate(store_ids):
-            UserStore.objects.create(user=user, store_id=store_id, is_default=index == 0)
+        with transaction.atomic():
+            user = User.objects.create_user(password=password, **validated_data)
+            self._save_assignments(user, store_ids, permissions)
         return user
 
     def update(self, instance, validated_data):
         password = validated_data.pop("password", None)
         store_ids = validated_data.pop("store_ids", None)
+        permissions = validated_data.pop("permissions", None)
         for field, value in validated_data.items():
             setattr(instance, field, value)
         if password:
             instance.set_password(password)
-        instance.save()
-        if store_ids is not None:
-            UserStore.objects.filter(user=instance).delete()
-            for index, store_id in enumerate(store_ids):
-                UserStore.objects.create(user=instance, store_id=store_id, is_default=index == 0)
+        with transaction.atomic():
+            instance.save()
+            self._save_assignments(instance, store_ids, permissions)
         return instance
 
     def to_representation(self, instance):
         output = super().to_representation(instance)
-        output["store_ids"] = list(instance.store_assignments.values_list("store_id", flat=True))
+        store_ids = instance.store_assignments.values_list("store_id", flat=True)
+        request_user = getattr(self.context.get("request"), "user", None)
+        if request_user and request_user.role != User.Role.OWNER:
+            assigned = request_user.store_assignments.values_list("store_id", flat=True)
+            store_ids = store_ids.filter(store_id__in=assigned)
+        output["store_ids"] = list(store_ids)
+        output["permissions"] = sorted(instance.user_permissions.filter(
+            content_type__app_label="stockmanager",
+        ).values_list("codename", flat=True))
         return output
 
 class StoreSerializer(serializers.ModelSerializer):
@@ -112,6 +174,13 @@ class StoreProductSerializer(serializers.ModelSerializer):
         model = StoreProduct
         fields = ("id", "store", "product", "on_hand_quantity", "reorder_level", "average_cost", "is_active")
         read_only_fields = ("id",)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or (user.role != User.Role.OWNER and not user.has_perm("stockmanager.view_purchase_costs")):
+            data.pop("average_cost", None)
+        return data
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -140,6 +209,17 @@ class ProductSerializer(serializers.ModelSerializer):
             "initial_stock", "reorder_level", "average_cost", "auto_generate_code",
         )
         read_only_fields = ("id",)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        user = getattr(self.context.get("request"), "user", None)
+        store = attrs.get("store")
+        if user and user.role != User.Role.OWNER:
+            if store and not user.store_assignments.filter(store=store).exists():
+                raise serializers.ValidationError({"store": "Vous n’avez pas accès à ce magasin."})
+            if attrs.get("initial_stock", 0) > 0 and not user.has_perm("stockmanager.stock_manage"):
+                raise serializers.ValidationError({"initial_stock": "Permission requise : gestion du stock."})
+        return attrs
 
     def create(self, validated_data):
         category_name = validated_data.pop("category_label", "").strip()
@@ -244,7 +324,22 @@ class CashSessionSerializer(SimpleModelSerializer):
         model = CashSession
 
 
+class SaleLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SaleItem
+        fields = ("id", "product", "product_code_snapshot", "product_name_snapshot", "unit_snapshot", "quantity", "unit_price", "unit_cost_snapshot", "line_total")
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or (user.role != User.Role.OWNER and not user.has_perm("stockmanager.view_purchase_costs")):
+            data.pop("unit_cost_snapshot", None)
+        return data
+
+
 class SaleSerializer(SimpleModelSerializer):
+    items = SaleLineSerializer(many=True, read_only=True)
+
     class Meta(SimpleModelSerializer.Meta):
         model = Sale
 
@@ -252,6 +347,13 @@ class SaleSerializer(SimpleModelSerializer):
 class SaleItemSerializer(SimpleModelSerializer):
     class Meta(SimpleModelSerializer.Meta):
         model = SaleItem
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or (user.role != User.Role.OWNER and not user.has_perm("stockmanager.view_purchase_costs")):
+            data.pop("unit_cost_snapshot", None)
+        return data
 
 
 class PurchaseSerializer(SimpleModelSerializer):
@@ -268,6 +370,11 @@ class StockMovementSerializer(SimpleModelSerializer):
     class Meta(SimpleModelSerializer.Meta):
         model = StockMovement
         read_only_fields = ("id", "created_at", "created_by")
+        fields = "__all__"
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    product_code = serializers.CharField(source="product.code", read_only=True)
+    store_name = serializers.CharField(source="store.name", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
 
     def update(self, instance, validated_data):
         raise serializers.ValidationError("Le registre des mouvements de stock est immuable.")
@@ -312,6 +419,122 @@ class StockTransferSerializer(serializers.ModelSerializer):
             "created_by",
             "received_by",
             "items",
+        )
+        read_only_fields = fields
+
+
+class CentralWarehouseStockSerializer(serializers.ModelSerializer):
+    product_code = serializers.CharField(source="product.code", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    unit = serializers.CharField(source="product.unit", read_only=True)
+    retail_price = serializers.DecimalField(source="product.retail_price", max_digits=18, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = CentralWarehouseStock
+        fields = ("id", "product", "product_code", "product_name", "unit", "retail_price", "on_hand_quantity", "average_cost", "is_active", "updated_at")
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or (user.role != User.Role.OWNER and not user.has_perm("stockmanager.view_purchase_costs")):
+            data.pop("average_cost", None)
+        return data
+
+
+class CentralWarehouseMovementSerializer(serializers.ModelSerializer):
+    product_code = serializers.CharField(source="product.code", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    unit = serializers.CharField(source="product.unit", read_only=True)
+    actor_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    receipt_number = serializers.CharField(source="receipt_item.receipt.receipt_number", read_only=True, allow_null=True)
+    transfer_number = serializers.CharField(source="transfer_item.transfer.transfer_number", read_only=True, allow_null=True)
+
+    class Meta:
+        model = CentralWarehouseMovement
+        fields = (
+            "id", "product", "product_code", "product_name", "unit", "movement_type", "quantity_delta",
+            "unit_cost", "reason", "occurred_at", "created_by", "actor_name", "receipt_number", "transfer_number",
+        )
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if not user or (user.role != User.Role.OWNER and not user.has_perm("stockmanager.view_purchase_costs")):
+            data.pop("unit_cost", None)
+        return data
+
+
+class CentralStockTransferItemSerializer(serializers.ModelSerializer):
+    product_code = serializers.CharField(source="product.code", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    unit = serializers.CharField(source="product.unit", read_only=True)
+
+    class Meta:
+        model = CentralStockTransferItem
+        fields = ("id", "product", "product_code", "product_name", "unit", "quantity_sent", "quantity_received", "unit_cost_snapshot")
+        read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or (user.role != User.Role.OWNER and not user.has_perm("stockmanager.view_purchase_costs")):
+            data.pop("unit_cost_snapshot", None)
+        return data
+
+
+class CentralStockTransferSerializer(serializers.ModelSerializer):
+    destination_store_name = serializers.CharField(source="destination_store.name", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    received_by_name = serializers.CharField(source="received_by.full_name", read_only=True, allow_null=True)
+    items = CentralStockTransferItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CentralStockTransfer
+        fields = (
+            "id", "transfer_number", "status", "destination_store", "destination_store_name", "reason",
+            "shipped_at", "received_at", "created_by", "created_by_name", "received_by", "received_by_name", "items",
+        )
+        read_only_fields = fields
+
+
+class CentralInboundTransferItemSerializer(serializers.ModelSerializer):
+    product_code = serializers.CharField(source="product.code", read_only=True)
+    product_name = serializers.CharField(source="product.name", read_only=True)
+    unit = serializers.CharField(source="product.unit", read_only=True)
+
+    class Meta:
+        model = CentralInboundTransferItem
+        fields = ("id", "product", "product_code", "product_name", "unit", "quantity_sent", "quantity_received", "unit_cost_snapshot")
+        read_only_fields = fields
+
+
+class CentralInboundTransferSerializer(serializers.ModelSerializer):
+    source_store_name = serializers.CharField(source="source_store.name", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    received_by_name = serializers.CharField(source="received_by.full_name", read_only=True, allow_null=True)
+    items = CentralInboundTransferItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CentralInboundTransfer
+        fields = (
+            "id", "transfer_number", "status", "source_store", "source_store_name", "reason",
+            "shipped_at", "received_at", "created_by", "created_by_name", "received_by", "received_by_name", "items",
+        )
+        read_only_fields = fields
+
+
+class CentralWarehouseReceiptSerializer(serializers.ModelSerializer):
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+
+    class Meta:
+        model = CentralWarehouseReceipt
+        fields = (
+            "id", "receipt_number", "supplier", "supplier_name", "supplier_invoice_number", "received_at",
+            "subtotal", "shipping_cost", "total_amount", "notes", "created_by", "created_by_name",
         )
         read_only_fields = fields
 
@@ -387,6 +610,27 @@ class ActivityLogSerializer(SimpleModelSerializer):
         raise serializers.ValidationError("Le journal d'activité est immuable.")
 
 
+class AlertNotificationSerializer(serializers.ModelSerializer):
+    store_name = serializers.CharField(source="store.name", read_only=True)
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AlertNotification
+        fields = (
+            "id", "store", "store_name", "alert_key", "alert_type", "title", "detail",
+            "is_read", "is_active", "status", "created_at", "updated_at", "resolved_at",
+        )
+        read_only_fields = (
+            "id", "store", "store_name", "alert_key", "alert_type", "title", "detail",
+            "is_active", "status", "created_at", "updated_at", "resolved_at",
+        )
+
+    def get_status(self, instance):
+        if not instance.is_active:
+            return "resolved"
+        return "read" if instance.is_read else "unread"
+
+
 class BusinessSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = BusinessSettings
@@ -399,3 +643,17 @@ class UserStoreSerializer(serializers.ModelSerializer):
         model = UserStore
         fields = ("user", "store", "is_default", "created_at")
         read_only_fields = ("created_at",)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        request_user = getattr(self.context.get("request"), "user", None)
+        if request_user and request_user.role != User.Role.OWNER:
+            store = attrs.get("store", getattr(self.instance, "store", None))
+            if not store or not request_user.store_assignments.filter(store=store).exists():
+                raise serializers.ValidationError({"store": "Vous ne pouvez gérer que les attributions de vos magasins."})
+            target_user = attrs.get("user", getattr(self.instance, "user", None))
+            if target_user and target_user.store_assignments.exists() and not target_user.store_assignments.filter(
+                store_id__in=request_user.store_assignments.values_list("store_id", flat=True),
+            ).exists():
+                raise serializers.ValidationError({"user": "Cet utilisateur n’appartient pas à vos magasins."})
+        return attrs

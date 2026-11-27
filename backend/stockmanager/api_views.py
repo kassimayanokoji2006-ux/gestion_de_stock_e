@@ -1,17 +1,26 @@
 from django.contrib.auth import login, logout
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from decimal import Decimal, InvalidOperation
+from datetime import datetime, time, timedelta
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from .api_serializers import (
     ActivityLogSerializer,
+    CentralInboundTransferSerializer,
+    CentralStockTransferSerializer,
+    CentralWarehouseMovementSerializer,
+    CentralWarehouseReceiptSerializer,
+    CentralWarehouseStockSerializer,
+    AlertNotificationSerializer,
     BusinessSettingsSerializer,
     CashMovementSerializer,
     CashSessionSerializer,
@@ -37,6 +46,16 @@ from .api_serializers import (
 )
 from .models import (
     ActivityLog,
+    CentralInboundTransfer,
+    CentralInboundTransferItem,
+    CentralStockTransfer,
+    CentralStockTransferItem,
+    CentralWarehouse,
+    CentralWarehouseMovement,
+    CentralWarehouseReceipt,
+    CentralWarehouseReceiptItem,
+    CentralWarehouseStock,
+    AlertNotification,
     BusinessSettings,
     CashMovement,
     CashSession,
@@ -77,10 +96,155 @@ def next_document_number(store, document_type, prefix):
 
 
 def can_manage_stock(user, *stores):
-    if user.role not in (User.Role.OWNER, User.Role.MANAGER, User.Role.STOREKEEPER):
+    if user.role == User.Role.OWNER:
+        return True
+    if not user.has_perm("stockmanager.stock_manage"):
         return False
     assigned_store_ids = set(user.store_assignments.values_list("store_id", flat=True))
-    return not assigned_store_ids or all(store.pk in assigned_store_ids for store in stores)
+    return bool(assigned_store_ids) and all(store.pk in assigned_store_ids for store in stores)
+
+
+def user_can_access_store(user, store):
+    return user.role == User.Role.OWNER or user.store_assignments.filter(store_id=getattr(store, "pk", store)).exists()
+
+
+def parse_store_date(value, field_name, *, end_of_day=False):
+    # Django's parse_datetime also accepts date-only values as midnight. Parse
+    # those first so an inclusive `to=YYYY-MM-DD` covers the entire day.
+    parsed_date = parse_date(value)
+    if parsed_date is not None and len(value) == 10:
+        parsed = datetime.combine(parsed_date, time.max if end_of_day else time.min)
+    else:
+        parsed = parse_datetime(value)
+    if parsed is None:
+        raise ValidationError({field_name: "Date invalide (AAAA-MM-JJ ou ISO 8601)."})
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed)
+    return parsed
+
+
+def synchronize_user_alerts(user):
+    """Create, refresh, and resolve alerts for the stores visible to this user."""
+    if user.role == User.Role.OWNER:
+        store_ids = list(Store.objects.filter(status="active").values_list("id", flat=True))
+    else:
+        store_ids = list(Store.objects.filter(
+            status="active",
+            user_assignments__user=user,
+        ).values_list("id", flat=True))
+    now = timezone.now()
+    alerts = []
+
+    low_stock_rows = StoreProduct.objects.select_related("store", "product").filter(
+        store_id__in=store_ids,
+        store__status="active",
+        is_active=True,
+        product__status="active",
+        on_hand_quantity__lte=F("reorder_level"),
+    )
+    for stock in low_stock_rows:
+        alerts.append({
+            "key": f"low-stock:{stock.store_id}:{stock.product_id}",
+            "store_id": stock.store_id,
+            "type": AlertNotification.AlertType.LOW_STOCK,
+            "title": f"Stock faible : {stock.product.name}",
+            "detail": (
+                f"Il reste {stock.on_hand_quantity} {stock.product.unit}. "
+                f"Le seuil de réapprovisionnement est {stock.reorder_level}."
+            ),
+        })
+
+    overdue_sales = list(Sale.objects.select_related("store", "customer").filter(
+        store_id__in=store_ids,
+        store__status="active",
+        status=Sale.Status.COMPLETED,
+        credit_status__in=(Sale.CreditStatus.OPEN, Sale.CreditStatus.DISPUTED),
+        due_at__isnull=False,
+        due_at__lt=now,
+    ).values(
+        "id", "store_id", "sale_number", "due_at", "total_amount", "customer__name",
+    ))
+    if overdue_sales:
+        sale_ids = [sale["id"] for sale in overdue_sales]
+        paid_by_sale = {
+            row["sale_id"]: row["paid"] or Decimal("0")
+            for row in Payment.objects.filter(
+                sale_id__in=sale_ids,
+                status=Payment.Status.CONFIRMED,
+                direction=Payment.Direction.IN,
+            ).values("sale_id").annotate(paid=Sum("amount"))
+        }
+        for sale in overdue_sales:
+            remaining = Decimal(sale["total_amount"]) - paid_by_sale.get(sale["id"], Decimal("0"))
+            if remaining <= 0:
+                continue
+            customer = sale["customer__name"] or "Client comptoir"
+            remaining_label = f"{remaining:,.0f}".replace(",", "\u202f")
+            alerts.append({
+                "key": f"overdue-credit:{sale['store_id']}:{sale['id']}",
+                "store_id": sale["store_id"],
+                "type": AlertNotification.AlertType.OVERDUE_CREDIT,
+                "title": f"Créance en retard : {sale['sale_number']}",
+                "detail": (
+                    f"{customer} — solde de {remaining_label} Ar, "
+                    f"échéance du {timezone.localtime(sale['due_at']):%d/%m/%Y}."
+                ),
+            })
+
+    stale_sessions = CashSession.objects.filter(
+        store_id__in=store_ids,
+        store__status="active",
+        status=CashSession.Status.OPEN,
+        opened_at__lte=now - timedelta(hours=24),
+    ).values("id", "store_id", "opened_at")
+    for session in stale_sessions:
+        alerts.append({
+            "key": f"open-cash-session:{session['store_id']}:{session['id']}",
+            "store_id": session["store_id"],
+            "type": AlertNotification.AlertType.OPEN_CASH_SESSION,
+            "title": "Session de caisse ouverte depuis plus de 24 h",
+            "detail": f"Session #{session['id']} ouverte le {timezone.localtime(session['opened_at']):%d/%m/%Y à %H:%M}.",
+        })
+
+    current_keys = set()
+    for alert in alerts:
+        current_keys.add(alert["key"])
+        notification, created = AlertNotification.objects.get_or_create(
+            recipient=user,
+            alert_key=alert["key"],
+            defaults={
+                "store_id": alert["store_id"],
+                "alert_type": alert["type"],
+                "title": alert["title"],
+                "detail": alert["detail"],
+            },
+        )
+        changed_fields = []
+        for field, value in (
+            ("store_id", alert["store_id"]),
+            ("alert_type", alert["type"]),
+            ("title", alert["title"]),
+            ("detail", alert["detail"]),
+        ):
+            if getattr(notification, field) != value:
+                setattr(notification, field, value)
+                changed_fields.append(field)
+        if not notification.is_active:
+            notification.is_active = True
+            notification.is_read = False
+            notification.resolved_at = None
+            changed_fields.extend(("is_active", "is_read", "resolved_at"))
+        if changed_fields and not created:
+            notification.save(update_fields=(*set(changed_fields), "updated_at"))
+
+    active_notifications = AlertNotification.objects.filter(
+        recipient=user,
+        store_id__in=store_ids,
+        is_active=True,
+    )
+    if current_keys:
+        active_notifications = active_notifications.exclude(alert_key__in=current_keys)
+    active_notifications.update(is_active=False, resolved_at=now, updated_at=now)
 
 
 @api_view(["POST"])
@@ -107,34 +271,396 @@ def current_user(request):
     return Response(UserSerializer(request.user).data)
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def store_report_summary(request):
+    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.reports_view"):
+        raise PermissionDenied("Permission requise : consultation des rapports.")
+
+    stores = Store.objects.all().order_by("name")
+    if request.user.role != User.Role.OWNER:
+        stores = stores.filter(pk__in=request.user.store_assignments.values_list("store_id", flat=True))
+    requested_store = request.query_params.get("store")
+    if requested_store:
+        try:
+            requested_store = int(requested_store)
+        except (TypeError, ValueError):
+            raise ValidationError({"store": "Identifiant de magasin invalide."})
+        if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store_id=requested_store).exists():
+            raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
+        stores = stores.filter(pk=requested_store)
+
+    start = request.query_params.get("from")
+    end = request.query_params.get("to")
+    start_at = parse_store_date(start, "from") if start else None
+    end_at = parse_store_date(end, "to", end_of_day=True) if end else None
+    rows = []
+    for store in stores:
+        sales = Sale.objects.filter(store=store, status=Sale.Status.COMPLETED)
+        purchases = Purchase.objects.filter(store=store, status=Purchase.Status.RECEIVED)
+        expenses = Expense.objects.filter(store=store, status__in=(Expense.Status.APPROVED, Expense.Status.PAID))
+        if start_at:
+            sales = sales.filter(sold_at__gte=start_at)
+            purchases = purchases.filter(ordered_at__gte=start_at)
+            expenses = expenses.filter(occurred_at__gte=start_at)
+        if end_at:
+            sales = sales.filter(sold_at__lte=end_at)
+            purchases = purchases.filter(ordered_at__lte=end_at)
+            expenses = expenses.filter(occurred_at__lte=end_at)
+
+        sales_totals = sales.aggregate(count=Count("id"), revenue=Sum("total_amount"))
+        sale_cost = SaleItem.objects.filter(sale__in=sales).aggregate(
+            total=Sum(ExpressionWrapper(
+                F("unit_cost_snapshot") * F("quantity"),
+                output_field=DecimalField(max_digits=38, decimal_places=3),
+            )),
+        )["total"] or Decimal("0")
+        purchase_total = purchases.aggregate(total=Sum("total_amount"))["total"] or Decimal("0")
+        expense_total = expenses.aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        stock = StoreProduct.objects.filter(store=store, is_active=True)
+        stock_value = stock.aggregate(total=Sum(ExpressionWrapper(
+            F("on_hand_quantity") * F("average_cost"),
+            output_field=DecimalField(max_digits=38, decimal_places=3),
+        )))["total"] or Decimal("0")
+        rows.append({
+            "store_id": store.pk,
+            "store_name": store.name,
+            "sales_count": sales_totals["count"],
+            "revenue": sales_totals["revenue"] or Decimal("0"),
+            "profit": (sales_totals["revenue"] or Decimal("0")) - sale_cost,
+            "expenses": expense_total,
+            "purchases": purchase_total,
+            "stock_value": stock_value,
+            "stock_products": stock.filter(on_hand_quantity__gt=0).count(),
+        })
+
+    totals = {
+        key: sum((row[key] for row in rows), Decimal("0") if key not in ("sales_count", "stock_products") else 0)
+        for key in ("sales_count", "revenue", "profit", "expenses", "purchases", "stock_value", "stock_products")
+    }
+    central = None
+    if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.central_stock_view"):
+        central_warehouse = CentralWarehouse.objects.filter(pk=1).first()
+        if central_warehouse:
+            central_stock = CentralWarehouseStock.objects.filter(warehouse=central_warehouse)
+            stock_value = central_stock.aggregate(total=Sum(ExpressionWrapper(
+                F("on_hand_quantity") * F("average_cost"),
+                output_field=DecimalField(max_digits=38, decimal_places=3),
+            )))['total'] or Decimal("0")
+            central_receipts = CentralWarehouseReceipt.objects.filter(warehouse=central_warehouse)
+            if start_at:
+                central_receipts = central_receipts.filter(received_at__gte=start_at)
+            if end_at:
+                central_receipts = central_receipts.filter(received_at__lte=end_at)
+            central = {
+                "name": central_warehouse.name,
+                "stock_products": central_stock.filter(on_hand_quantity__gt=0).count(),
+                "quantity": central_stock.aggregate(total=Sum("on_hand_quantity"))["total"] or Decimal("0"),
+                "purchases": central_receipts.aggregate(total=Sum("total_amount"))["total"] or Decimal("0"),
+            }
+            if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs"):
+                central["stock_value"] = stock_value
+            in_transit = CentralStockTransferItem.objects.filter(
+                transfer__warehouse=central_warehouse,
+                transfer__status=CentralStockTransfer.Status.IN_TRANSIT,
+            ).aggregate(total=Sum(ExpressionWrapper(
+                F("quantity_sent") * F("unit_cost_snapshot"),
+                output_field=DecimalField(max_digits=38, decimal_places=3),
+            )))['total'] or Decimal("0")
+            central["in_transit_value"] = in_transit if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs") else None
+            if not requested_store:
+                totals["purchases"] += central["purchases"]
+    return Response({"stores": rows, "totals": totals, "central_warehouse": central})
+
+
 class ScopedModelViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+
     def get_queryset(self):
         queryset = super().get_queryset()
+        user = self.request.user
+        model = queryset.model
+        assigned_ids = user.store_assignments.values_list("store_id", flat=True)
+        if user.role != User.Role.OWNER:
+            if model is StockTransfer:
+                queryset = queryset.filter(Q(source_store_id__in=assigned_ids) | Q(destination_store_id__in=assigned_ids))
+            elif any(field.name == "store" for field in model._meta.fields):
+                queryset = queryset.filter(store_id__in=assigned_ids)
+            elif model is SaleItem:
+                queryset = queryset.filter(sale__store_id__in=assigned_ids)
+            elif model is PurchaseItem:
+                queryset = queryset.filter(purchase__store_id__in=assigned_ids)
+            elif model is CashMovement:
+                queryset = queryset.filter(cash_session__store_id__in=assigned_ids)
         store_id = self.request.query_params.get("store")
-        if store_id and any(field.name == "store" for field in queryset.model._meta.fields):
-            queryset = queryset.filter(store_id=store_id)
+        if store_id:
+            try:
+                store_id = int(store_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"store": "Identifiant de magasin invalide."})
+            if user.role != User.Role.OWNER and not user.store_assignments.filter(store_id=store_id).exists():
+                raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
+            if any(field.name == "store" for field in model._meta.fields):
+                queryset = queryset.filter(store_id=store_id)
+            elif model is StockTransfer:
+                queryset = queryset.filter(Q(source_store_id=store_id) | Q(destination_store_id=store_id))
+            elif model is SaleItem:
+                queryset = queryset.filter(sale__store_id=store_id)
+            elif model is PurchaseItem:
+                queryset = queryset.filter(purchase__store_id=store_id)
+            elif model is CashMovement:
+                queryset = queryset.filter(cash_session__store_id=store_id)
+
+        date_field = {
+            Sale: "sold_at",
+            Purchase: "ordered_at",
+            StockMovement: "occurred_at",
+            CashSession: "opened_at",
+            Expense: "occurred_at",
+            Payment: "paid_at",
+            CashMovement: "occurred_at",
+            ActivityLog: "created_at",
+            InventoryCount: "started_at",
+            StockTransfer: "shipped_at",
+        }.get(model)
+        if date_field:
+            start = self.request.query_params.get("from")
+            end = self.request.query_params.get("to")
+            if start:
+                queryset = queryset.filter(**{f"{date_field}__gte": parse_store_date(start, "from")})
+            if end:
+                queryset = queryset.filter(**{f"{date_field}__lte": parse_store_date(end, "to", end_of_day=True)})
         return queryset
+
+
+class HasResourcePermission(BasePermission):
+    """Enforce per-user Django permissions at the API boundary."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if user.role == User.Role.OWNER:
+            return True
+        action = getattr(view, "action", "")
+        groups = getattr(view, "permission_map", {})
+        required = groups.get(action)
+        if required is None:
+            return True
+        alternatives = required if required and isinstance(required[0], tuple) else (required,)
+        return any(all(user.has_perm(f"stockmanager.{code}") for code in group) for group in alternatives)
 
 
 class UserViewSet(ScopedModelViewSet):
     queryset = User.objects.all().order_by("full_name")
     serializer_class = UserSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("users_manage",) for action in ("list", "retrieve", "create", "update", "partial_update", "destroy")}
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.role == User.Role.OWNER:
+            store_id = self.request.query_params.get("store")
+            if store_id:
+                try:
+                    store_id = int(store_id)
+                except (TypeError, ValueError):
+                    raise ValidationError({"store": "Identifiant de magasin invalide."})
+                queryset = queryset.filter(store_assignments__store_id=store_id).distinct()
+            return queryset
+        assigned = user.store_assignments.values_list("store_id", flat=True)
+        queryset = queryset.filter(store_assignments__store_id__in=assigned).distinct()
+        store_id = self.request.query_params.get("store")
+        if store_id:
+            try:
+                store_id = int(store_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"store": "Identifiant de magasin invalide."})
+            if not user.store_assignments.filter(store_id=store_id).exists():
+                raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
+            queryset = queryset.filter(store_assignments__store_id=store_id)
+        return queryset
+
+    def perform_create(self, serializer):
+        if serializer.validated_data.get("role") == User.Role.OWNER:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"role": "Le rôle propriétaire est réservé au compte principal."})
+        serializer.save()
+
+    def perform_update(self, serializer):
+        if serializer.validated_data.get("role") == User.Role.OWNER and self.request.user.role != User.Role.OWNER:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Seul le propriétaire peut attribuer le rôle propriétaire.")
+        if self.get_object().role == User.Role.OWNER and serializer.validated_data.get("role", User.Role.OWNER) != User.Role.OWNER:
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"role": "Le rôle du propriétaire ne peut pas être modifié."})
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if instance.role == User.Role.OWNER:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Le compte propriétaire ne peut pas être supprimé.")
+        instance.status = User.Status.INACTIVE
+        instance.save(update_fields=["status", "updated_at"])
 
 
 class StoreViewSet(ScopedModelViewSet):
     queryset = Store.objects.all().order_by("name")
     serializer_class = StoreSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("stores_manage",) for action in ("create", "update", "partial_update", "destroy")}
+
+    def create(self, request, *args, **kwargs):
+        if request.user.role != User.Role.OWNER:
+            raise PermissionDenied("Seul le propriétaire peut créer un magasin.")
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if request.user.role != User.Role.OWNER:
+            raise PermissionDenied("Seul le propriétaire peut modifier un magasin.")
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        if request.user.role != User.Role.OWNER:
+            raise PermissionDenied("Seul le propriétaire peut modifier un magasin.")
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if request.user.role != User.Role.OWNER:
+            raise PermissionDenied("Seul le propriétaire peut supprimer un magasin.")
+        return super().destroy(request, *args, **kwargs)
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.role != User.Role.OWNER:
+            queryset = queryset.filter(pk__in=self.request.user.store_assignments.values_list("store_id", flat=True))
+        return queryset
 
 
 class StoreProductViewSet(ScopedModelViewSet):
     queryset = StoreProduct.objects.select_related("store", "product").all()
     serializer_class = StoreProductSerializer
     http_method_names = ["get", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("stock_view",), ("sales_view",), ("sales_create",), ("products_manage",)), "retrieve": (("stock_view",), ("sales_view",), ("sales_create",), ("products_manage",))}
+
+
+@api_view(["GET", "PUT"])
+@permission_classes([IsAuthenticated])
+def product_availability(request):
+    user = request.user
+    if request.method == "GET":
+        if user.role != User.Role.OWNER and not (
+            user.has_perm("stockmanager.stock_view")
+            or user.has_perm("stockmanager.products_manage")
+            or user.has_perm("stockmanager.stock_manage")
+            or user.has_perm("stockmanager.central_stock_view")
+            or user.has_perm("stockmanager.central_stock_manage")
+            or user.has_perm("stockmanager.central_transfer_create")
+            or user.has_perm("stockmanager.central_transfer_history")
+            or user.has_perm("stockmanager.central_transfer_receive")
+        ):
+            raise PermissionDenied("Permission requise : consultation des stocks ou gestion des produits.")
+        stores = Store.objects.filter(status="active").order_by("name")
+        if user.role != User.Role.OWNER:
+            stores = stores.filter(pk__in=user.store_assignments.values_list("store_id", flat=True))
+        can_access_central = user.role == User.Role.OWNER or any(user.has_perm(f"stockmanager.{code}") for code in (
+            "central_stock_view", "central_stock_manage", "central_transfer_create", "central_transfer_history", "central_transfer_receive",
+        ))
+        store_rows = list(stores)
+        store_ids = [store.pk for store in store_rows]
+        stocks = {
+            (row.product_id, row.store_id): row
+            for row in StoreProduct.objects.filter(store_id__in=store_ids).select_related("product")
+        }
+        warehouse = get_central_warehouse()
+        central_stocks = {
+            row.product_id: row
+            for row in CentralWarehouseStock.objects.filter(warehouse=warehouse)
+        }
+        products = Product.objects.filter(status="active").select_related("category").order_by("name")
+        return Response({
+            "locations": [
+                *[{"id": store.pk, "type": "store", "name": store.name} for store in store_rows],
+                *([{"id": warehouse.pk, "type": "central", "name": warehouse.name}] if can_access_central else []),
+            ],
+            "products": [
+                {
+                    "id": product.pk,
+                    "code": product.code,
+                    "name": product.name,
+                    "category": product.category.name if product.category else "",
+                    "unit": product.unit,
+                    "locations": [
+                        *[{
+                            "id": store.pk,
+                            "type": "store",
+                            "assigned": bool((stock := stocks.get((product.pk, store.pk))) and stock.is_active),
+                            "stock": str(stock.on_hand_quantity if stock else 0),
+                        } for store in store_rows],
+                        *([{
+                            "id": warehouse.pk,
+                            "type": "central",
+                            "assigned": bool((central_stock := central_stocks.get(product.pk)) and central_stock.is_active),
+                            "stock": str(central_stock.on_hand_quantity if central_stock else 0),
+                        }] if can_access_central else []),
+                    ],
+                }
+                for product in products
+            ],
+        })
+
+    if user.role != User.Role.OWNER and not user.has_perm("stockmanager.products_manage"):
+        raise PermissionDenied("Permission requise : gestion des produits.")
+    try:
+        product_id = int(request.data.get("product"))
+        location_id = int(request.data.get("location_id"))
+        location_type = str(request.data.get("location_type"))
+        assigned = request.data.get("assigned")
+        if not isinstance(assigned, bool) or location_type not in ("store", "central"):
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValidationError({"detail": "Produit, emplacement et état d’affectation invalides."})
+
+    product = get_object_or_404(Product, pk=product_id, status="active")
+    with transaction.atomic():
+        if location_type == "store":
+            store = get_object_or_404(Store.objects.select_for_update(), pk=location_id, status="active")
+            if user.role != User.Role.OWNER and not user.store_assignments.filter(store=store).exists():
+                raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
+            stock = StoreProduct.objects.select_for_update().filter(store=store, product=product).first()
+            if stock and not assigned and stock.on_hand_quantity > 0:
+                raise ValidationError({"assigned": "Le produit doit être à zéro avant de retirer son affectation."})
+            if stock is None and assigned:
+                stock = StoreProduct.objects.create(store=store, product=product, on_hand_quantity=0)
+            if stock:
+                stock.is_active = assigned
+                stock.save(update_fields=["is_active", "updated_at"])
+        else:
+            if user.role != User.Role.OWNER and not (
+                user.has_perm("stockmanager.central_stock_manage") or user.has_perm("stockmanager.products_manage")
+            ):
+                raise PermissionDenied("Permission requise : consultation du stock central.")
+            warehouse = get_central_warehouse(lock=True)
+            stock = CentralWarehouseStock.objects.select_for_update().filter(warehouse=warehouse, product=product).first()
+            if stock and not assigned and stock.on_hand_quantity > 0:
+                raise ValidationError({"assigned": "Le produit doit être à zéro avant de retirer son affectation."})
+            if stock is None and assigned:
+                stock = CentralWarehouseStock.objects.create(warehouse=warehouse, product=product, on_hand_quantity=0)
+            if stock:
+                stock.is_active = assigned
+                stock.save(update_fields=["is_active", "updated_at"])
+    return Response({"product": product.pk, "location_type": location_type, "location_id": location_id, "assigned": assigned})
 
 
 class ProductViewSet(ScopedModelViewSet):
     queryset = Product.objects.select_related("category").all().order_by("name")
     serializer_class = ProductSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {
+        "list": (("sales_view",), ("sales_create",), ("products_manage",)),
+        "retrieve": (("sales_view",), ("sales_create",), ("products_manage",)),
+        **{action: ("products_manage",) for action in ("create", "update", "partial_update", "destroy")},
+    }
 
     def create(self, request, *args, **kwargs):
         data = request.data.copy()
@@ -167,28 +693,81 @@ class ProductViewSet(ScopedModelViewSet):
 class ProductCategoryViewSet(ScopedModelViewSet):
     queryset = ProductCategory.objects.all().order_by("name")
     serializer_class = ProductCategorySerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("sales_view",), ("sales_create",), ("products_manage",)), "retrieve": (("sales_view",), ("sales_create",), ("products_manage",)), **{action: ("products_manage",) for action in ("create", "update", "partial_update", "destroy")}}
 
 
 class CustomerViewSet(ScopedModelViewSet):
     queryset = Customer.objects.all().order_by("name")
     serializer_class = CustomerSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("customers_view",), ("sales_create",), ("reports_view",)), "retrieve": (("customers_view",), ("sales_create",), ("reports_view",)), **{action: ("customers_manage",) for action in ("create", "update", "partial_update", "destroy")}}
 
 
 class SupplierViewSet(ScopedModelViewSet):
     queryset = Supplier.objects.all().order_by("name")
     serializer_class = SupplierSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {
+        "list": (("purchases_manage",), ("central_purchase_receive",)),
+        "retrieve": (("purchases_manage",), ("central_purchase_receive",)),
+        **{action: ("purchases_manage",) for action in ("create", "update", "partial_update", "destroy")},
+    }
 
 
 class CashSessionViewSet(ScopedModelViewSet):
     queryset = CashSession.objects.all().order_by("-opened_at")
     serializer_class = CashSessionSerializer
     http_method_names = ["get", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("cash_manage",), ("sales_create",)), "retrieve": (("cash_manage",), ("sales_create",))}
 
 
 class SaleViewSet(ScopedModelViewSet):
-    queryset = Sale.objects.select_related("store", "customer", "cashier", "cash_session").all().order_by("-sold_at")
+    queryset = Sale.objects.select_related("store", "customer", "cashier", "cash_session").prefetch_related("items", "payments").all().order_by("-sold_at", "-pk")
     serializer_class = SaleSerializer
     http_method_names = ["get", "post", "patch", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {
+        "list": (("sales_view",), ("sales_history",), ("reports_view",)),
+        "retrieve": ("sales_detail",),
+        "checkout": ("sales_create",),
+        "history": ("sales_history",),
+        "cancel": ("sales_cancel",),
+        "stats": ("sales_stats",),
+        "partial_update": ("customers_manage",),
+    }
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        params = self.request.query_params
+        if params.get("status"):
+            if params["status"] not in Sale.Status.values:
+                from rest_framework.exceptions import ValidationError
+                raise ValidationError({"status": "Statut de vente invalide."})
+            queryset = queryset.filter(status=params["status"])
+        if params.get("user") or params.get("cashier"):
+            queryset = queryset.filter(cashier_id=params.get("user") or params.get("cashier"))
+        return queryset
+
+    @action(detail=False, methods=["get"])
+    def history(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+        return Response(self.get_serializer(queryset, many=True).data)
+
+    @action(detail=False, methods=["get"])
+    def stats(self, request):
+        queryset = self.filter_queryset(self.get_queryset()).filter(status=Sale.Status.COMPLETED)
+        totals = queryset.aggregate(revenue=Sum("total_amount"))
+        sale_ids = list(queryset.values_list("id", flat=True))
+        cost = sum((line.unit_cost_snapshot * line.quantity for line in SaleItem.objects.filter(sale_id__in=sale_ids)), Decimal("0"))
+        items = SaleItem.objects.filter(sale_id__in=sale_ids).values("product_name_snapshot").annotate(quantity=Sum("quantity")).order_by("-quantity")[:10]
+        return Response({
+            "count": queryset.count(),
+            "revenue": totals["revenue"] or Decimal("0"),
+            "profit": (totals["revenue"] or Decimal("0")) - cost,
+            "top_products": list(items),
+        })
 
     def create(self, request, *args, **kwargs):
         return Response(
@@ -268,6 +847,8 @@ class SaleViewSet(ScopedModelViewSet):
 
             with transaction.atomic():
                 store = Store.objects.select_for_update().get(pk=data["store"], status="active")
+                if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=store).exists():
+                    return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
                 cash_session = None
                 if sale_type == Sale.SaleType.RETAIL or method == Payment.Method.CASH:
                     cash_session = get_object_or_404(
@@ -393,17 +974,90 @@ class SaleViewSet(ScopedModelViewSet):
             return Response({"detail": "Les données de la vente sont invalides."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(SaleSerializer(sale).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            return Response({"reason": "Le motif d’annulation est obligatoire."}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            sale = Sale.objects.select_for_update().filter(pk=pk).first()
+            if sale is None:
+                return Response({"detail": "Vente introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=sale.store).exists():
+                return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
+            if sale.status != Sale.Status.COMPLETED:
+                return Response({"detail": "Seule une vente validée peut être annulée."}, status=status.HTTP_409_CONFLICT)
+
+            now = timezone.now()
+            for line in sale.items.select_related("product").all():
+                stock = StoreProduct.objects.select_for_update().get(store=sale.store, product=line.product)
+                stock.on_hand_quantity += line.quantity
+                stock.save(update_fields=["on_hand_quantity", "updated_at"])
+                StockMovement.objects.create(
+                    store=sale.store,
+                    product=line.product,
+                    movement_type=StockMovement.MovementType.RETURN,
+                    quantity_delta=line.quantity,
+                    unit_cost=line.unit_cost_snapshot,
+                    reason=f"Annulation {sale.sale_number}: {reason}",
+                    occurred_at=now,
+                    created_by=request.user,
+                    sale_item=line,
+                )
+
+            for payment in sale.payments.filter(
+                direction=Payment.Direction.IN,
+                status=Payment.Status.CONFIRMED,
+            ):
+                Payment.objects.create(
+                    store=payment.store,
+                    direction=Payment.Direction.OUT,
+                    method=payment.method,
+                    amount=payment.amount,
+                    reference=f"Annulation {sale.sale_number}",
+                    status=Payment.Status.CONFIRMED,
+                    paid_at=now,
+                    customer=payment.customer,
+                    sale=sale,
+                    cash_session=payment.cash_session,
+                    recorded_by=request.user,
+                    verified_by=request.user,
+                    verified_at=now,
+                    verification_note=reason,
+                )
+
+            sale.status = Sale.Status.CANCELLED
+            sale.credit_status = Sale.CreditStatus.NONE
+            sale.cancelled_at = now
+            sale.cancelled_by = request.user
+            sale.cancellation_reason = reason
+            sale.save(update_fields=["status", "credit_status", "cancelled_at", "cancelled_by", "cancellation_reason", "updated_at"])
+            ActivityLog.objects.create(
+                store=sale.store,
+                actor_user=request.user,
+                action="sale_cancelled",
+                entity_type="sale",
+                entity_id=str(sale.pk),
+                summary=f"Vente {sale.sale_number} annulée.",
+                details={"reason": reason},
+            )
+        return Response(self.get_serializer(sale).data)
+
 
 class SaleItemViewSet(ScopedModelViewSet):
     queryset = SaleItem.objects.select_related("sale", "product").all()
     serializer_class = SaleItemSerializer
     http_method_names = ["get", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("sales_detail",), ("sales_history",)), "retrieve": (("sales_detail",), ("sales_history",))}
 
 
 class PurchaseViewSet(ScopedModelViewSet):
     queryset = Purchase.objects.select_related("store", "supplier", "created_by").all().order_by("-ordered_at")
     serializer_class = PurchaseSerializer
     http_method_names = ["get", "post", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("purchases_manage",) for action in ("list", "retrieve", "create", "receive")}
 
     def create(self, request, *args, **kwargs):
         return Response(
@@ -426,6 +1080,8 @@ class PurchaseViewSet(ScopedModelViewSet):
                 raise InvalidOperation
             with transaction.atomic():
                 store = Store.objects.select_for_update().get(pk=data["store"], status="active")
+                if not user_can_access_store(request.user, store):
+                    return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
                 cash_session = None
                 if paid_amount and method == Payment.Method.CASH:
                     cash_session = CashSession.objects.select_for_update().filter(
@@ -519,14 +1175,414 @@ class PurchaseItemViewSet(ScopedModelViewSet):
     queryset = PurchaseItem.objects.select_related("purchase", "product").all()
     serializer_class = PurchaseItemSerializer
     http_method_names = ["get", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": ("purchases_manage",), "retrieve": ("purchases_manage",)}
+    http_method_names = ["get", "head", "options"]
 
 
 class StockMovementViewSet(ScopedModelViewSet):
     queryset = StockMovement.objects.select_related("store", "product", "created_by").all().order_by("-occurred_at")
     serializer_class = StockMovementSerializer
-    http_method_names = ["get", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("stock_view",), ("reports_view",), ("stock_manage",)), "retrieve": (("stock_view",), ("reports_view",), ("stock_manage",)), **{action: ("stock_manage",) for action in ("create", "update", "partial_update", "destroy")}}
 
 
+def get_central_warehouse(*, lock=False):
+    manager = CentralWarehouse.objects.select_for_update() if lock else CentralWarehouse.objects
+    warehouse, _ = manager.get_or_create(pk=1, defaults={"name": "Dépôt central"})
+    return warehouse
+
+
+class CentralWarehouseViewSet(viewsets.ViewSet):
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {
+        "list": (("central_warehouse_view",), ("central_stock_view",), ("central_movements_view",), ("central_transfer_create",), ("central_transfer_history",), ("central_transfer_receive",), ("central_purchase_receive",)),
+        "stock": (("central_stock_view",), ("central_transfer_create",), ("central_transfer_history",), ("central_purchase_receive",)),
+        "movements": (("central_movements_view",), ("central_transfer_create",)),
+        "catalog": (("central_stock_view",), ("central_transfer_create",), ("central_purchase_receive",)),
+        "receipts": ("central_purchase_receive",),
+        "adjust": ("central_stock_manage",),
+    }
+
+    def list(self, request):
+        warehouse = get_central_warehouse()
+        stocks = CentralWarehouseStock.objects.filter(warehouse=warehouse, is_active=True).select_related("product")
+        totals = stocks.aggregate(
+            quantity=Sum("on_hand_quantity"),
+            value=Sum(ExpressionWrapper(F("on_hand_quantity") * F("average_cost"), output_field=DecimalField(max_digits=38, decimal_places=2))),
+        )
+        transit = CentralStockTransferItem.objects.filter(
+            transfer__warehouse=warehouse,
+            transfer__status=CentralStockTransfer.Status.IN_TRANSIT,
+        ).aggregate(quantity=Sum("quantity_sent"))["quantity"] or Decimal("0")
+        data = {
+            "id": warehouse.pk,
+            "name": warehouse.name,
+            "product_count": stocks.filter(on_hand_quantity__gt=0).count(),
+            "quantity": totals["quantity"] or Decimal("0"),
+            "in_transit_quantity": transit,
+        }
+        if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs"):
+            data["stock_value"] = totals["value"] or Decimal("0")
+        return Response(data)
+
+    @action(detail=False, methods=["get"])
+    def stock(self, request):
+        warehouse = get_central_warehouse()
+        queryset = CentralWarehouseStock.objects.filter(warehouse=warehouse, is_active=True).select_related("product").order_by("product__name")
+        product_id = request.query_params.get("product")
+        search = request.query_params.get("search")
+        if product_id:
+            try:
+                queryset = queryset.filter(product_id=int(product_id))
+            except (TypeError, ValueError):
+                raise ValidationError({"product": "Identifiant de produit invalide."})
+        if search:
+            queryset = queryset.filter(Q(product__name__icontains=search) | Q(product__code__icontains=search))
+        return Response(CentralWarehouseStockSerializer(queryset, many=True, context={"request": request}).data)
+
+    @action(detail=False, methods=["get"])
+    def catalog(self, request):
+        products = Product.objects.filter(status="active").order_by("name")
+        return Response(ProductSerializer(products, many=True).data)
+
+    @action(detail=False, methods=["get"])
+    def movements(self, request):
+        queryset = CentralWarehouseMovement.objects.filter(warehouse_id=1).select_related(
+            "product", "created_by", "receipt_item__receipt", "transfer_item__transfer",
+        ).order_by("-occurred_at", "-pk")
+        product_id = request.query_params.get("product")
+        start = request.query_params.get("from")
+        end = request.query_params.get("to")
+        if product_id:
+            try:
+                queryset = queryset.filter(product_id=int(product_id))
+            except (TypeError, ValueError):
+                raise ValidationError({"product": "Identifiant de produit invalide."})
+        if start:
+            queryset = queryset.filter(occurred_at__gte=parse_store_date(start, "from"))
+        if end:
+            queryset = queryset.filter(occurred_at__lte=parse_store_date(end, "to", end_of_day=True))
+        return Response(CentralWarehouseMovementSerializer(queryset, many=True).data)
+
+    @action(detail=False, methods=["post"], url_path="adjust")
+    def adjust(self, request):
+        try:
+            product_id = int(request.data["product"])
+            delta = Decimal(str(request.data["quantity_delta"]))
+            reason = str(request.data.get("reason", "")).strip()
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            raise ValidationError({"detail": "Produit, quantité et motif sont requis."})
+        if (
+            product_id <= 0 or not delta.is_finite() or delta == 0
+            or delta != delta.quantize(Decimal("0.001"))
+            or abs(delta) >= Decimal("1000000000000000") or not reason or len(reason) > 500
+        ):
+            raise ValidationError({"detail": "Quantité ou motif invalide."})
+        product = get_object_or_404(Product, pk=product_id, status="active")
+        with transaction.atomic():
+            warehouse = get_central_warehouse(lock=True)
+            stock = CentralWarehouseStock.objects.select_for_update().filter(
+                warehouse=warehouse, product=product,
+            ).first()
+            if stock is None:
+                if delta < 0:
+                    raise ValidationError({"quantity_delta": "Stock central insuffisant."})
+                stock = CentralWarehouseStock.objects.create(warehouse=warehouse, product=product)
+            if not stock.is_active:
+                raise ValidationError({"product": "Affectez d’abord ce produit au dépôt central."})
+            if stock.on_hand_quantity + delta < 0:
+                raise ValidationError({"quantity_delta": "Stock central insuffisant."})
+            stock.on_hand_quantity += delta
+            stock.save(update_fields=["on_hand_quantity", "updated_at"])
+            movement = CentralWarehouseMovement.objects.create(
+                warehouse=warehouse,
+                product=product,
+                movement_type=CentralWarehouseMovement.MovementType.ADJUSTMENT,
+                quantity_delta=delta,
+                unit_cost=stock.average_cost,
+                reason=reason,
+                occurred_at=timezone.now(),
+                created_by=request.user,
+            )
+        return Response(CentralWarehouseMovementSerializer(movement, context={"request": request}).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["post"], url_path="receipts")
+    def receipts(self, request):
+        data = request.data
+        try:
+            supplier_id = int(data["supplier"])
+            shipping_cost = Decimal(str(data.get("shipping_cost", "0")))
+            items_data = data["items"]
+            if not isinstance(items_data, list) or not items_data:
+                raise ValueError
+            items = {}
+            for row in items_data:
+                product_id = int(row["product"])
+                quantity = Decimal(str(row["quantity"]))
+                unit_cost = Decimal(str(row["unit_cost"]))
+                if (
+                    product_id <= 0 or not quantity.is_finite() or not unit_cost.is_finite()
+                    or quantity <= 0 or unit_cost < 0 or quantity != quantity.quantize(Decimal("0.001"))
+                    or product_id in items
+                ):
+                    raise ValueError
+                items[product_id] = (quantity, unit_cost)
+            if not shipping_cost.is_finite() or shipping_cost < 0:
+                raise ValueError
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            return Response({"detail": "Fournisseur, frais et lignes de réception invalides."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            warehouse = get_central_warehouse(lock=True)
+            supplier = Supplier.objects.filter(pk=supplier_id, status="active").first()
+            products = {item.pk: item for item in Product.objects.filter(pk__in=sorted(items), status="active")}
+            if not supplier or len(products) != len(items):
+                return Response({"detail": "Fournisseur ou produit introuvable/inactif."}, status=status.HTTP_400_BAD_REQUEST)
+            subtotal = sum((quantity * unit_cost for quantity, unit_cost in items.values()), Decimal("0")).quantize(Decimal("0.01"))
+            received_at = timezone.now()
+            receipt = CentralWarehouseReceipt.objects.create(
+                warehouse=warehouse,
+                supplier=supplier,
+                supplier_invoice_number=str(data.get("supplier_invoice_number", ""))[:80] or None,
+                received_at=received_at,
+                subtotal=subtotal,
+                shipping_cost=shipping_cost,
+                total_amount=subtotal + shipping_cost,
+                notes=str(data.get("notes", ""))[:2000],
+                created_by=request.user,
+            )
+            receipt.receipt_number = f"DC-R-{receipt.pk:08d}"
+            receipt.save(update_fields=["receipt_number"])
+            stock_rows = {
+                row.product_id: row
+                for row in CentralWarehouseStock.objects.select_for_update().filter(
+                    warehouse=warehouse, product_id__in=sorted(items),
+                ).order_by("product_id")
+            }
+            for product_id in sorted(items):
+                product = products[product_id]
+                quantity, unit_cost = items[product_id]
+                stock = stock_rows.get(product_id)
+                if stock is None:
+                    stock = CentralWarehouseStock.objects.create(warehouse=warehouse, product=product)
+                    stock_rows[product_id] = stock
+                stock.is_active = True
+                line_total = (quantity * unit_cost).quantize(Decimal("0.01"))
+                receipt_item = CentralWarehouseReceiptItem.objects.create(
+                    receipt=receipt, product=product, quantity=quantity, unit_cost=unit_cost, line_total=line_total,
+                )
+                previous_quantity = stock.on_hand_quantity
+                new_quantity = previous_quantity + quantity
+                stock.average_cost = (
+                    (previous_quantity * stock.average_cost + quantity * unit_cost) / new_quantity
+                ).quantize(Decimal("0.01")) if new_quantity else unit_cost
+                stock.on_hand_quantity = new_quantity
+                stock.save(update_fields=["average_cost", "on_hand_quantity", "is_active", "updated_at"])
+                CentralWarehouseMovement.objects.create(
+                    warehouse=warehouse,
+                    product=product,
+                    movement_type=CentralWarehouseMovement.MovementType.RECEIPT,
+                    quantity_delta=quantity,
+                    unit_cost=unit_cost,
+                    reason=f"Réception fournisseur {receipt.receipt_number}",
+                    occurred_at=received_at,
+                    created_by=request.user,
+                    receipt_item=receipt_item,
+                )
+        return Response(CentralWarehouseReceiptSerializer(receipt).data, status=status.HTTP_201_CREATED)
+
+
+class CentralStockTransferViewSet(ScopedModelViewSet):
+    queryset = CentralStockTransfer.objects.select_related(
+        "destination_store", "created_by", "received_by",
+    ).prefetch_related("items__product").all().order_by("-shipped_at", "-pk")
+    serializer_class = CentralStockTransferSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {
+        "list": ("central_transfer_history",),
+        "retrieve": (("central_transfer_history",), ("central_transfer_create",), ("central_transfer_receive",)),
+        "dispatch_transfer": ("central_transfer_create", "central_transfer_validate"),
+        "receive": ("central_transfer_receive",),
+    }
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.role != User.Role.OWNER:
+            queryset = queryset.filter(destination_store_id__in=user.store_assignments.values_list("store_id", flat=True))
+        store_id = self.request.query_params.get("store")
+        if store_id:
+            try:
+                store_id = int(store_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"store": "Identifiant de magasin invalide."})
+            if not user_can_access_store(user, store_id):
+                raise PermissionDenied("Vous n'avez pas accès à ce magasin.")
+            queryset = queryset.filter(destination_store_id=store_id)
+        start = self.request.query_params.get("from")
+        end = self.request.query_params.get("to")
+        product_id = self.request.query_params.get("product")
+        if start:
+            queryset = queryset.filter(shipped_at__gte=parse_store_date(start, "from"))
+        if end:
+            queryset = queryset.filter(shipped_at__lte=parse_store_date(end, "to", end_of_day=True))
+        if product_id:
+            try:
+                queryset = queryset.filter(items__product_id=int(product_id))
+            except (TypeError, ValueError):
+                raise ValidationError({"product": "Identifiant de produit invalide."})
+        return queryset.distinct()
+
+    def create(self, request, *args, **kwargs):
+        return Response({"detail": "Utilisez l'action dispatch pour créer un transfert."}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    @action(detail=False, methods=["post"], url_path="dispatch")
+    def dispatch_transfer(self, request):
+        data = request.data
+        try:
+            destination_id = int(data["destination_store"])
+            reason = str(data.get("reason", "Approvisionnement du magasin")).strip()[:500]
+            lines = data["items"]
+            if not reason or not isinstance(lines, list) or not lines:
+                raise ValueError
+            quantities = {}
+            for line in lines:
+                product_id = int(line["product"])
+                quantity = Decimal(str(line["quantity"]))
+                if product_id <= 0 or not quantity.is_finite() or quantity <= 0 or quantity != quantity.quantize(Decimal("0.001")):
+                    raise ValueError
+                quantities[product_id] = quantities.get(product_id, Decimal("0")) + quantity
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            return Response({"detail": "Magasin destinataire, motif ou produits/quantités invalides."}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            warehouse = get_central_warehouse(lock=True)
+            destination = Store.objects.select_for_update().filter(pk=destination_id, status="active").first()
+            if destination is None:
+                return Response({"destination_store": "Magasin destinataire introuvable ou inactif."}, status=status.HTTP_400_BAD_REQUEST)
+            if not user_can_access_store(request.user, destination):
+                return Response({"detail": "Vous n'avez pas accès au magasin destinataire."}, status=status.HTTP_403_FORBIDDEN)
+            products = {product.pk: product for product in Product.objects.filter(pk__in=sorted(quantities), status="active")}
+            stocks = {
+                row.product_id: row
+                for row in CentralWarehouseStock.objects.select_for_update().filter(
+                    warehouse=warehouse, product_id__in=sorted(quantities), is_active=True,
+                ).order_by("product_id")
+            }
+            if len(products) != len(quantities) or len(stocks) != len(quantities):
+                return Response({"items": "Un ou plusieurs produits ne sont pas disponibles dans le dépôt."}, status=status.HTTP_400_BAD_REQUEST)
+            for product_id, quantity in quantities.items():
+                if stocks[product_id].on_hand_quantity < quantity:
+                    return Response({"items": f"Quantité centrale insuffisante pour {products[product_id].name}."}, status=status.HTTP_400_BAD_REQUEST)
+            shipped_at = timezone.now()
+            transfer = CentralStockTransfer.objects.create(
+                warehouse=warehouse,
+                destination_store=destination,
+                reason=reason,
+                shipped_at=shipped_at,
+                created_by=request.user,
+            )
+            transfer.transfer_number = f"DC-T-{transfer.pk:08d}"
+            transfer.save(update_fields=["transfer_number"])
+            for product_id, quantity in quantities.items():
+                stock = stocks[product_id]
+                item = CentralStockTransferItem.objects.create(
+                    transfer=transfer,
+                    product=products[product_id],
+                    quantity_sent=quantity,
+                    unit_cost_snapshot=stock.average_cost,
+                )
+                stock.on_hand_quantity -= quantity
+                stock.save(update_fields=["on_hand_quantity", "updated_at"])
+                CentralWarehouseMovement.objects.create(
+                    warehouse=warehouse,
+                    product=products[product_id],
+                    movement_type=CentralWarehouseMovement.MovementType.TRANSFER_OUT,
+                    quantity_delta=-quantity,
+                    unit_cost=stock.average_cost,
+                    reason=f"Transfert {transfer.transfer_number} vers {destination.name}",
+                    occurred_at=shipped_at,
+                    created_by=request.user,
+                    transfer_item=item,
+                )
+            ActivityLog.objects.create(
+                store=destination,
+                actor_user=request.user,
+                action="central_stock_transfer_dispatched",
+                entity_type="central_stock_transfer",
+                entity_id=str(transfer.pk),
+                summary=f"Transfert {transfer.transfer_number} expédié depuis le dépôt central.",
+            )
+        return Response(self.get_serializer(transfer).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="receive")
+    def receive(self, request, pk=None):
+        with transaction.atomic():
+            transfer = CentralStockTransfer.objects.select_for_update().select_related("destination_store").filter(pk=pk).first()
+            if transfer is None:
+                return Response({"detail": "Transfert central introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            if transfer.status != CentralStockTransfer.Status.IN_TRANSIT:
+                return Response({"detail": "Ce transfert a déjà été réceptionné."}, status=status.HTTP_409_CONFLICT)
+            if not user_can_access_store(request.user, transfer.destination_store):
+                return Response({"detail": "Vous ne pouvez pas réceptionner pour ce magasin."}, status=status.HTTP_403_FORBIDDEN)
+            store = Store.objects.select_for_update().get(pk=transfer.destination_store_id, status="active")
+            items = list(transfer.items.select_for_update().select_related("product").order_by("product_id"))
+            stocks = {
+                row.product_id: row
+                for row in StoreProduct.objects.select_for_update().filter(
+                    store=store, product_id__in=[item.product_id for item in items],
+                ).order_by("product_id")
+            }
+            if any(not row.is_active for row in stocks.values()):
+                return Response({"detail": "Un produit est désactivé dans ce magasin."}, status=status.HTTP_400_BAD_REQUEST)
+            received_at = timezone.now()
+            for item in items:
+                stock = stocks.get(item.product_id)
+                if stock is None:
+                    stock = StoreProduct.objects.create(
+                        store=store,
+                        product=item.product,
+                        on_hand_quantity=Decimal("0"),
+                        average_cost=item.unit_cost_snapshot,
+                    )
+                    stocks[item.product_id] = stock
+                previous_quantity = stock.on_hand_quantity
+                new_quantity = previous_quantity + item.quantity_sent
+                if stock.average_cost == 0:
+                    stock.average_cost = item.unit_cost_snapshot
+                elif new_quantity:
+                    stock.average_cost = (
+                        (previous_quantity * stock.average_cost + item.quantity_sent * item.unit_cost_snapshot) / new_quantity
+                    ).quantize(Decimal("0.01"))
+                stock.on_hand_quantity = new_quantity
+                stock.save(update_fields=["on_hand_quantity", "average_cost", "updated_at"])
+                item.quantity_received = item.quantity_sent
+                item.save(update_fields=["quantity_received"])
+                StockMovement.objects.create(
+                    store=store,
+                    product=item.product,
+                    movement_type=StockMovement.MovementType.TRANSFER_IN,
+                    quantity_delta=item.quantity_sent,
+                    unit_cost=item.unit_cost_snapshot,
+                    reason=f"Réception du transfert central {transfer.transfer_number}.",
+                    occurred_at=received_at,
+                    created_by=request.user,
+                )
+            transfer.status = CentralStockTransfer.Status.RECEIVED
+            transfer.received_at = received_at
+            transfer.received_by = request.user
+            transfer.save(update_fields=["status", "received_at", "received_by", "updated_at"])
+            ActivityLog.objects.create(
+                store=store,
+                actor_user=request.user,
+                action="central_stock_transfer_received",
+                entity_type="central_stock_transfer",
+                entity_id=str(transfer.pk),
+                summary=f"Transfert {transfer.transfer_number} réceptionné depuis le dépôt central.",
+            )
+        return Response(self.get_serializer(transfer).data)
 class StockTransferViewSet(ScopedModelViewSet):
     queryset = StockTransfer.objects.select_related(
         "source_store",
@@ -535,6 +1591,8 @@ class StockTransferViewSet(ScopedModelViewSet):
         "received_by",
     ).prefetch_related("items__product").all().order_by("-shipped_at")
     serializer_class = StockTransferSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("stock_manage",) for action in ("list", "retrieve", "create", "dispatch_transfer", "receive")}
     http_method_names = ["get", "post", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -591,6 +1649,10 @@ class StockTransferViewSet(ScopedModelViewSet):
             stores = {store.pk: store for store in locked_stores}
             if source_id not in stores or destination_id not in stores:
                 return Response({"store": "Les magasins source et destination doivent être actifs."}, status=status.HTTP_400_BAD_REQUEST)
+            source_store = stores[source_id]
+            destination_store = stores[destination_id]
+            if not can_manage_stock(request.user, source_store, destination_store):
+                return Response({"detail": "Vous n’êtes pas autorisé à gérer le stock de ces magasins."}, status=status.HTTP_403_FORBIDDEN)
 
             products = {
                 product.pk: product
@@ -614,10 +1676,6 @@ class StockTransferViewSet(ScopedModelViewSet):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-            source_store = stores[source_id]
-            destination_store = stores[destination_id]
-            if not can_manage_stock(request.user, source_store, destination_store):
-                return Response({"detail": "Vous n’êtes pas autorisé à gérer le stock de ces magasins."}, status=status.HTTP_403_FORBIDDEN)
             shipped_at = timezone.now()
             transfer = StockTransfer.objects.create(
                 source_store=source_store,
@@ -749,6 +1807,8 @@ class InventoryCountViewSet(ScopedModelViewSet):
         "validated_by",
     ).prefetch_related("lines__product").all().order_by("-started_at")
     serializer_class = InventoryCountSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("stock_manage",) for action in ("list", "retrieve", "create", "record")}
     http_method_names = ["get", "post", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -870,11 +1930,15 @@ class InventoryCountViewSet(ScopedModelViewSet):
 class ExpenseCategoryViewSet(ScopedModelViewSet):
     queryset = ExpenseCategory.objects.all().order_by("name")
     serializer_class = ExpenseCategorySerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("expenses_manage",) for action in ("list", "retrieve", "create", "update", "partial_update", "destroy")}
 
 
 class ExpenseViewSet(ScopedModelViewSet):
     queryset = Expense.objects.select_related("store", "category", "created_by").all().order_by("-occurred_at")
     serializer_class = ExpenseSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("expenses_manage",) for action in ("list", "retrieve", "create", "record", "update", "partial_update", "destroy")}
     http_method_names = ["get", "post", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -892,6 +1956,8 @@ class ExpenseViewSet(ScopedModelViewSet):
                 raise InvalidOperation
             with transaction.atomic():
                 store = Store.objects.select_for_update().get(pk=data["store"], status="active")
+                if not user_can_access_store(request.user, store):
+                    return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
                 category, _ = ExpenseCategory.objects.get_or_create(name=str(data["category"]).strip())
                 approved = data.get("status") in ("Validée", "approved", "paid")
                 method = data.get("method")
@@ -946,6 +2012,8 @@ class ExpenseViewSet(ScopedModelViewSet):
 class PaymentViewSet(ScopedModelViewSet):
     queryset = Payment.objects.select_related("store", "sale", "purchase", "expense").all().order_by("-paid_at")
     serializer_class = PaymentSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": (("sales_view",), ("sales_history",), ("reports_view",), ("customers_view",), ("purchases_manage",), ("expenses_manage",)), "retrieve": (("sales_view",), ("sales_history",), ("reports_view",), ("customers_view",), ("purchases_manage",), ("expenses_manage",)), "record": (("customers_manage",), ("purchases_manage",)), "create": ("credit_approve",), "update": (("customers_manage",), ("purchases_manage",)), "partial_update": (("customers_manage",), ("purchases_manage",))}
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -965,6 +2033,8 @@ class PaymentViewSet(ScopedModelViewSet):
         try:
             with transaction.atomic():
                 payment = Payment.objects.select_for_update().get(pk=kwargs["pk"])
+                if not user_can_access_store(request.user, payment.store):
+                    return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
                 if payment.status != Payment.Status.PENDING:
                     return Response(
                         {"detail": "Seul un paiement en attente peut être vérifié."},
@@ -1034,6 +2104,8 @@ class PaymentViewSet(ScopedModelViewSet):
                     sale_number=data["sale"],
                     store_id=data["store"],
                 )
+                if not user_can_access_store(request.user, sale.store):
+                    return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
                 if sale.credit_status not in (Sale.CreditStatus.OPEN, Sale.CreditStatus.DISPUTED):
                     return Response({"sale": "Cette vente n’accepte plus de paiement."}, status=status.HTTP_400_BAD_REQUEST)
                 paid_total = sale.payments.filter(status=Payment.Status.CONFIRMED).aggregate(
@@ -1082,6 +2154,8 @@ class CashMovementViewSet(ScopedModelViewSet):
     queryset = CashMovement.objects.select_related("cash_session", "created_by").all().order_by("-occurred_at")
     serializer_class = CashMovementSerializer
     http_method_names = ["get", "post", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {"list": ("cash_manage",), "retrieve": ("cash_manage",), "create": ("cash_manage",)}
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -1092,9 +2166,11 @@ class CashMovementViewSet(ScopedModelViewSet):
             session = CashSession.objects.select_for_update().filter(
                 pk=serializer.validated_data["cash_session"].pk,
                 status=CashSession.Status.OPEN,
-            ).first()
+            ).select_related("store").first()
             if session is None:
                 return Response({"cash_session": "Une session de caisse ouverte est requise."}, status=status.HTTP_400_BAD_REQUEST)
+            if not user_can_access_store(request.user, session.store):
+                return Response({"detail": "Vous n’avez pas accès à cette caisse."}, status=status.HTTP_403_FORBIDDEN)
             self.perform_create(serializer)
         headers = self.get_success_headers(serializer.data)
         return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
@@ -1106,15 +2182,47 @@ class CashMovementViewSet(ScopedModelViewSet):
 class ActivityLogViewSet(ScopedModelViewSet):
     queryset = ActivityLog.objects.select_related("store", "actor_user").all().order_by("-created_at")
     serializer_class = ActivityLogSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("reports_view",) for action in ("list", "retrieve", "create")}
     http_method_names = ["get", "post", "head", "options"]
 
     def perform_create(self, serializer):
+        store = serializer.validated_data.get("store")
+        if store and not user_can_access_store(self.request.user, store):
+            raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
         serializer.save(actor_user=self.request.user)
+
+
+class AlertNotificationViewSet(ScopedModelViewSet):
+    queryset = AlertNotification.objects.select_related("store").all().order_by("-is_active", "is_read", "-created_at")
+    serializer_class = AlertNotificationSerializer
+    http_method_names = ["get", "patch", "post", "head", "options"]
+
+    def get_queryset(self):
+        return super().get_queryset().filter(recipient=self.request.user)
+
+    def list(self, request, *args, **kwargs):
+        self.get_queryset()
+        synchronize_user_alerts(request.user)
+        return super().list(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        serializer.save()
+
+    @action(detail=False, methods=["post"], url_path="mark-all-read")
+    def mark_all_read(self, request):
+        self.get_queryset()
+        synchronize_user_alerts(request.user)
+        queryset = self.filter_queryset(self.get_queryset()).filter(is_active=True, is_read=False)
+        count = queryset.update(is_read=True, updated_at=timezone.now())
+        return Response({"updated": count})
 
 
 class BusinessSettingsViewSet(ScopedModelViewSet):
     queryset = BusinessSettings.objects.all()
     serializer_class = BusinessSettingsSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("stores_manage",) for action in ("list", "retrieve", "update", "partial_update")}
 
     def get_object(self):
         obj, _ = BusinessSettings.objects.get_or_create(id=1, defaults={"name": "StockManager"})
@@ -1126,15 +2234,213 @@ class UserStoreViewSet(ScopedModelViewSet):
     serializer_class = UserStoreSerializer
     lookup_field = "user_id"
     http_method_names = ["get", "post", "delete", "head", "options"]
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {action: ("users_manage",) for action in ("list", "retrieve", "create", "destroy")}
 
     def get_object(self):
-        return UserStore.objects.get(user_id=self.kwargs["pk"], store_id=self.request.query_params["store"])
+        store_id = self.request.query_params.get("store")
+        if not store_id:
+            raise NotFound("L’identifiant du magasin est requis.")
+        return get_object_or_404(self.filter_queryset(self.get_queryset()), user_id=self.kwargs["pk"], store_id=store_id)
+
+
+class CentralInboundTransferViewSet(ScopedModelViewSet):
+    queryset = CentralInboundTransfer.objects.select_related(
+        "warehouse", "source_store", "created_by", "received_by",
+    ).prefetch_related("items__product").all().order_by("-shipped_at", "-pk")
+    serializer_class = CentralInboundTransferSerializer
+    permission_classes = [IsAuthenticated, HasResourcePermission]
+    permission_map = {
+        "list": (("stock_view",), ("central_transfer_receive",)),
+        "retrieve": (("stock_view",), ("central_transfer_receive",)),
+        "dispatch_transfer": ("stock_manage",),
+        "receive": ("central_transfer_receive",),
+    }
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.role != User.Role.OWNER and not user.has_perm("stockmanager.central_transfer_receive"):
+            queryset = queryset.filter(source_store_id__in=user.store_assignments.values_list("store_id", flat=True))
+        store_id = self.request.query_params.get("store")
+        if store_id:
+            try:
+                store_id = int(store_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"store": "Identifiant de magasin invalide."})
+            if not user_can_access_store(user, store_id):
+                raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
+            queryset = queryset.filter(source_store_id=store_id)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        return Response({"detail": "Utilisez l’action dispatch pour créer un transfert."}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    @action(detail=False, methods=["post"], url_path="dispatch")
+    def dispatch_transfer(self, request):
+        try:
+            source_id = int(request.data["source_store"])
+            reason = str(request.data.get("reason", "")).strip()
+            lines = request.data["items"]
+            if not reason or len(reason) > 500 or not isinstance(lines, list) or not lines:
+                raise ValueError
+            quantities = {}
+            for line in lines:
+                product_id = int(line["product"])
+                quantity = Decimal(str(line["quantity"]))
+                if (
+                    product_id <= 0 or not quantity.is_finite() or quantity <= 0
+                    or quantity != quantity.quantize(Decimal("0.001"))
+                    or quantity >= Decimal("1000000000000000")
+                ):
+                    raise ValueError
+                quantities[product_id] = quantities.get(product_id, Decimal("0")) + quantity
+        except (KeyError, TypeError, ValueError, InvalidOperation):
+            raise ValidationError({"detail": "Magasin source, motif ou produits/quantités invalides."})
+
+        with transaction.atomic():
+            source = Store.objects.select_for_update().filter(pk=source_id, status="active").first()
+            if source is None:
+                raise ValidationError({"source_store": "Magasin source introuvable ou inactif."})
+            if not can_manage_stock(request.user, source):
+                raise PermissionDenied("Vous n’êtes pas autorisé à gérer le stock de ce magasin.")
+            products = {
+                product.pk: product
+                for product in Product.objects.filter(pk__in=sorted(quantities), status="active")
+            }
+            if len(products) != len(quantities):
+                raise ValidationError({"items": "Un ou plusieurs produits sont introuvables ou inactifs."})
+            stocks = {
+                stock.product_id: stock
+                for stock in StoreProduct.objects.select_for_update().filter(
+                    store=source, product_id__in=sorted(quantities), is_active=True,
+                ).order_by("product_id")
+            }
+            if len(stocks) != len(quantities):
+                raise ValidationError({"items": "Un ou plusieurs produits ne sont pas affectés au magasin source."})
+            if any(stocks[product_id].on_hand_quantity < quantity for product_id, quantity in quantities.items()):
+                raise ValidationError({"items": "Le stock disponible est insuffisant pour ce transfert."})
+
+            warehouse = get_central_warehouse(lock=True)
+            shipped_at = timezone.now()
+            transfer = CentralInboundTransfer.objects.create(
+                warehouse=warehouse,
+                source_store=source,
+                reason=reason,
+                shipped_at=shipped_at,
+                created_by=request.user,
+            )
+            transfer.transfer_number = f"DC-RE-{transfer.pk:08d}"
+            transfer.save(update_fields=["transfer_number"])
+            for product_id, quantity in quantities.items():
+                product = products[product_id]
+                stock = stocks[product_id]
+                CentralInboundTransferItem.objects.create(
+                    transfer=transfer,
+                    product=product,
+                    quantity_sent=quantity,
+                    unit_cost_snapshot=stock.average_cost,
+                )
+                stock.on_hand_quantity -= quantity
+                stock.save(update_fields=["on_hand_quantity", "updated_at"])
+                StockMovement.objects.create(
+                    store=source,
+                    product=product,
+                    movement_type=StockMovement.MovementType.TRANSFER_OUT,
+                    quantity_delta=-quantity,
+                    unit_cost=stock.average_cost,
+                    reason=f"Transfert {transfer.transfer_number} vers le dépôt central. {reason}",
+                    occurred_at=shipped_at,
+                    created_by=request.user,
+                )
+            ActivityLog.objects.create(
+                store=source,
+                actor_user=request.user,
+                action="central_inbound_transfer_dispatched",
+                entity_type="central_inbound_transfer",
+                entity_id=str(transfer.pk),
+                summary=f"Transfert {transfer.transfer_number} expédié vers le dépôt central.",
+            )
+        return Response(self.get_serializer(transfer).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="receive")
+    def receive(self, request, pk=None):
+        with transaction.atomic():
+            transfer = CentralInboundTransfer.objects.select_for_update().select_related(
+                "source_store", "warehouse",
+            ).filter(pk=pk).first()
+            if transfer is None:
+                return Response({"detail": "Transfert entrant introuvable."}, status=status.HTTP_404_NOT_FOUND)
+            if transfer.status != CentralInboundTransfer.Status.IN_TRANSIT:
+                return Response({"detail": "Ce transfert a déjà été réceptionné."}, status=status.HTTP_409_CONFLICT)
+            if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.central_transfer_receive"):
+                raise PermissionDenied("Permission requise : réception d’un transfert du dépôt.")
+            warehouse = get_central_warehouse(lock=True)
+            items = list(transfer.items.select_for_update().select_related("product").order_by("product_id"))
+            stock_rows = {
+                row.product_id: row
+                for row in CentralWarehouseStock.objects.select_for_update().filter(
+                    warehouse=warehouse, product_id__in=[item.product_id for item in items],
+                ).order_by("product_id")
+            }
+            received_at = timezone.now()
+            for item in items:
+                stock = stock_rows.get(item.product_id)
+                if stock is None:
+                    stock = CentralWarehouseStock.objects.create(
+                        warehouse=warehouse,
+                        product=item.product,
+                        on_hand_quantity=0,
+                        average_cost=item.unit_cost_snapshot,
+                        is_active=True,
+                    )
+                    stock_rows[item.product_id] = stock
+                previous = stock.on_hand_quantity
+                stock.on_hand_quantity += item.quantity_sent
+                stock.is_active = True
+                if stock.average_cost == 0:
+                    stock.average_cost = item.unit_cost_snapshot
+                elif stock.on_hand_quantity:
+                    stock.average_cost = (
+                        (previous * stock.average_cost + item.quantity_sent * item.unit_cost_snapshot)
+                        / stock.on_hand_quantity
+                    ).quantize(Decimal("0.01"))
+                stock.save(update_fields=["on_hand_quantity", "average_cost", "is_active", "updated_at"])
+                item.quantity_received = item.quantity_sent
+                item.save(update_fields=["quantity_received"])
+                CentralWarehouseMovement.objects.create(
+                    warehouse=warehouse,
+                    product=item.product,
+                    movement_type=CentralWarehouseMovement.MovementType.TRANSFER_IN,
+                    quantity_delta=item.quantity_sent,
+                    unit_cost=item.unit_cost_snapshot,
+                    reason=f"Réception du transfert {transfer.transfer_number}.",
+                    occurred_at=received_at,
+                    created_by=request.user,
+                )
+            transfer.status = CentralInboundTransfer.Status.RECEIVED
+            transfer.received_at = received_at
+            transfer.received_by = request.user
+            transfer.save(update_fields=["status", "received_at", "received_by", "updated_at"])
+            ActivityLog.objects.create(
+                store=transfer.source_store,
+                actor_user=request.user,
+                action="central_inbound_transfer_received",
+                entity_type="central_inbound_transfer",
+                entity_id=str(transfer.pk),
+                summary=f"Transfert {transfer.transfer_number} réceptionné au dépôt central.",
+            )
+        return Response(self.get_serializer(transfer).data)
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_stock_movement(request):
+    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.stock_manage"):
+        return Response({"detail": "Permission requise : gestion du stock."}, status=status.HTTP_403_FORBIDDEN)
     data = request.data.copy()
+    data.setdefault("occurred_at", timezone.now())
     delta = data.get("quantity_delta")
     movement_type = data.get("movement_type")
     store_id = data.get("store")
@@ -1159,6 +2465,8 @@ def create_stock_movement(request):
     if movement_type in (StockMovement.MovementType.DAMAGE, StockMovement.MovementType.EXPIRY) and delta > 0:
         return Response({"quantity_delta": "Une casse ou une péremption doit diminuer le stock."}, status=status.HTTP_400_BAD_REQUEST)
     store = get_object_or_404(Store, pk=store_id, status="active")
+    if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=store).exists():
+        return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
     product = get_object_or_404(Product, pk=product_id, status="active")
     serializer = StockMovementSerializer(data=data, context={"request": request})
     serializer.is_valid(raise_exception=True)
@@ -1180,6 +2488,8 @@ def create_stock_movement(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def open_cash_session(request):
+    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.cash_manage"):
+        return Response({"detail": "Permission requise : gestion de caisse."}, status=status.HTTP_403_FORBIDDEN)
     store_id = request.data.get("store")
     try:
         opening_amount = Decimal(str(request.data.get("opening_amount")))
@@ -1193,6 +2503,8 @@ def open_cash_session(request):
             store = Store.objects.select_for_update().get(pk=store_id, status="active")
         except (Store.DoesNotExist, ValueError, TypeError):
             return Response({"store": "Magasin actif introuvable."}, status=status.HTTP_400_BAD_REQUEST)
+        if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=store).exists():
+            return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
         if CashSession.objects.filter(store=store, status=CashSession.Status.OPEN).exists():
             return Response({"detail": "Une session de caisse est déjà ouverte pour ce magasin."}, status=status.HTTP_409_CONFLICT)
         session = CashSession.objects.create(
@@ -1207,6 +2519,8 @@ def open_cash_session(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def close_cash_session(request, pk):
+    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.cash_manage"):
+        return Response({"detail": "Permission requise : gestion de caisse."}, status=status.HTTP_403_FORBIDDEN)
     try:
         counted_amount = Decimal(str(request.data.get("counted_amount")))
     except (InvalidOperation, TypeError, ValueError):
@@ -1221,6 +2535,8 @@ def close_cash_session(request, pk):
         ).first()
         if session is None:
             return Response({"detail": "Session de caisse ouverte introuvable."}, status=status.HTTP_404_NOT_FOUND)
+        if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=session.store).exists():
+            return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
 
         cash_payments = Payment.objects.filter(
             cash_session=session,

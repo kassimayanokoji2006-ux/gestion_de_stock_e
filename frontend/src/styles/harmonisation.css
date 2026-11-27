@@ -244,34 +244,43 @@
 }
 
 .app-content .page-actions :is(.button--primary, .sales-history-link) {
-  border-color: #8DD3FF;
-  color: var(--couleur-bleu-marine);
-  background: #8DD3FF;
-  box-shadow: 0 4px 11px rgba(22, 119, 249, 0.18);
+  border-color: #176347;
+  color: #fff;
+  background: #176347;
+  box-shadow: 0 5px 12px rgba(23, 99, 71, 0.22);
 }
 
 .app-content .page-actions :is(.button--primary, .sales-history-link):hover:not(:disabled) {
-  border-color: #72C4F5;
-  color: var(--couleur-bleu-marine);
-  background: #72C4F5;
-  box-shadow: 0 6px 15px rgba(22, 119, 249, 0.23);
+  border-color: #0f5037;
+  color: #fff;
+  background: #0f5037;
+  box-shadow: 0 8px 18px rgba(23, 99, 71, 0.28);
 }
 
 .app-content .button--principal {
+  border-color: #176347;
   color: #fff;
-  background: linear-gradient(110deg, var(--couleur-bleu-marine), #123F78);
-  box-shadow: 0 5px 13px rgba(5, 38, 89, 0.16);
+  background: #176347;
+  box-shadow: 0 5px 13px rgba(23, 99, 71, 0.22);
 }
 
 .app-content .button--principal:hover:not(:disabled) {
-  background: linear-gradient(110deg, #031B3C, var(--couleur-bleu-marine));
-  box-shadow: 0 8px 18px rgba(5, 38, 89, 0.2);
+  border-color: #0f5037;
+  background: #0f5037;
+  box-shadow: 0 8px 18px rgba(23, 99, 71, 0.28);
 }
 
 .app-content .button--secondaire {
-  border-color: var(--couleur-bordure);
+  border-color: #245486;
   border-radius: var(--rayon-pilule);
-  color: var(--couleur-bleu-marine);
+  color: #fff;
+  background: #245486;
+}
+
+.app-content .button--secondaire:hover:not(:disabled) {
+  border-color: #173e68;
+  background: #173e68;
+  box-shadow: 0 7px 16px rgba(36, 84, 134, 0.24);
 }
 
 .app-content .stat-card {

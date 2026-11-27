@@ -58,6 +58,22 @@
   border-color: var(--couleur-nuit);
 }
 
+.report-load-message {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--couleur-bordure);
+  border-radius: 12px;
+  color: var(--couleur-estompee);
+  background: var(--couleur-surface);
+  font-size: 12px;
+}
+
+.report-load-message--error {
+  border-color: #f0c8c8;
+  color: #8e2d2d;
+  background: #fff7f7;
+}
+
 .report-dashboard-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.9fr);
@@ -444,6 +460,73 @@
   background: var(--couleur-surface);
   font-size: 10px;
   line-height: 1.6;
+}
+
+.report-store-summary {
+  margin-top: 20px;
+  padding: 22px;
+  overflow: hidden;
+  border: 1px solid var(--couleur-bordure, #e5e7eb);
+  border-radius: 18px;
+  background: var(--couleur-surface, #fff);
+}
+
+.report-store-summary-heading {
+  margin-bottom: 16px;
+}
+
+.report-store-summary-heading h2 {
+  margin: 0;
+  color: var(--couleur-texte, #111827);
+  font-size: 1.05rem;
+}
+
+.report-store-summary-heading p {
+  margin: 5px 0 0;
+  color: var(--couleur-texte-secondaire, #6b7280);
+  font-size: .86rem;
+}
+
+.report-store-summary-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.report-store-summary-table {
+  width: 100%;
+  min-width: 950px;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+.report-store-summary-table th,
+.report-store-summary-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--couleur-bordure, #e5e7eb);
+  white-space: nowrap;
+}
+
+.report-store-summary-table thead th {
+  color: var(--couleur-texte-secondaire, #6b7280);
+  font-size: .75rem;
+  font-weight: 650;
+}
+
+.report-store-summary-table tbody th,
+.report-store-summary-table tfoot th {
+  text-align: left;
+  color: var(--couleur-texte, #111827);
+}
+
+.report-store-summary-table tbody td {
+  color: var(--couleur-texte, #111827);
+  font-size: .88rem;
+}
+
+.report-store-summary-table tfoot th,
+.report-store-summary-table tfoot td {
+  border-bottom: 0;
+  font-weight: 750;
 }
 
 .report-note svg {

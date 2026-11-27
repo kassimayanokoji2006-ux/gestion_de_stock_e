@@ -1,0 +1,44 @@
+.stock-movements-page { display: grid; gap: 18px; }
+.stock-movements-page .page-heading { margin-bottom: 0; }
+.movement-entry-section, .movement-history-section { min-width: 0; border-top: 1px solid var(--couleur-bordure); padding-top: 16px; }
+.movement-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 12px; }
+.movement-form > label, .movement-filters > label { display: grid; min-width: 0; gap: 6px; }
+.movement-form label > span, .movement-filters label > span { color: var(--couleur-estompee); font-size: 11px; font-weight: 650; }
+.movement-form input, .movement-form select, .movement-filters input, .movement-filters select { width: 100%; min-width: 0; height: 39px; padding: 0 10px; border: 1px solid var(--couleur-bordure); border-radius: 7px; color: var(--couleur-texte); background: var(--couleur-surface); font: inherit; font-size: 12px; }
+.movement-kind-control { display: flex; grid-column: span 2; min-height: 40px; padding: 3px; border: 1px solid var(--couleur-bordure); border-radius: 8px; background: var(--couleur-surface-soft); }
+.movement-kind-control button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 6px; color: var(--couleur-estompee); background: transparent; cursor: pointer; font: inherit; font-size: 12px; }
+.movement-kind-control svg { width: 15px; height: 15px; }
+.movement-kind-control button.is-selected.movement-in { color: #176345; background: #dff2e9; }
+.movement-kind-control button.is-selected.movement-out { color: #963d30; background: #f9e7e2; }
+.movement-field-wide { grid-column: span 2; }
+.movement-stock-note { display: grid; min-height: 55px; align-content: center; gap: 4px; padding: 8px 11px; border-left: 3px solid #258c6a; background: #edf7f2; }
+.movement-stock-note span { color: #4b7062; font-size: 10px; }
+.movement-stock-note strong { color: #205a45; font-size: 14px; }
+.movement-form-submit { display: flex; justify-content: flex-end; }
+.movement-history-heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 13px; }
+.movement-history-heading h2 { margin: 0; color: var(--couleur-texte); font-size: 16px; }
+.movement-history-heading p { margin: 4px 0 0; color: var(--couleur-estompee); font-size: 11px; }
+.movement-filters { display: grid; grid-template-columns: minmax(230px, 1.6fr) repeat(3, minmax(145px, 1fr)); gap: 9px; margin-bottom: 12px; }
+.movement-table-scroll { overflow: auto; border: 1px solid var(--couleur-bordure); border-radius: 8px; background: var(--couleur-surface); }
+.movement-table { width: 100%; min-width: 900px; border-collapse: collapse; text-align: left; font-size: 11px; }
+.movement-table th, .movement-table td { padding: 10px; border-bottom: 1px solid var(--couleur-bordure); }
+.movement-table thead th { color: var(--couleur-estompee); background: var(--couleur-surface-soft); font-size: 10px; font-weight: 700; }
+.movement-table tbody td { color: var(--couleur-texte); }
+.movement-table td strong, .movement-table td small { display: block; }
+.movement-table td small { margin-top: 3px; color: var(--couleur-estompee); font-size: 10px; }
+.movement-type { display: inline-block; padding: 4px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; }
+.movement-type--in { color: #176345; background: #e2f3ea; }
+.movement-type--out { color: #963d30; background: #fae9e4; }
+.movement-empty { margin: 0; padding: 22px; color: var(--couleur-estompee); font-size: 12px; text-align: center; }
+.movement-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 11px; color: var(--couleur-estompee); font-size: 11px; }
+.movement-pagination > div { display: flex; gap: 7px; }
+.movement-error { margin: 0; padding: 12px; border: 1px solid #e8bbb1; border-radius: 7px; color: #963d30; background: #fff5f2; font-size: 12px; }
+@media (max-width: 900px) {
+  .movement-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .movement-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .movement-form, .movement-filters { grid-template-columns: 1fr; }
+  .movement-kind-control, .movement-field-wide { grid-column: auto; }
+  .movement-form-submit .button { width: 100%; justify-content: center; }
+}

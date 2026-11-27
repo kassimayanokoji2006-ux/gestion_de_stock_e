@@ -40,3 +40,5 @@ Le backend présent dans le dépôt ne déclare actuellement que la route Django
 - Notifications, alertes et canaux de livraison.
 
 L’autorisation doit rester contrôlée côté serveur pour chaque opération ; masquer un bouton ne constitue pas un contrôle d’accès.
+
+La gestion de caisse du frontend conserve les sessions, mouvements et références de ventes associées dans le `localStorage` du navigateur. Les ventes restent lues depuis la ressource existante ; les données de caisse locales ne sont pas synchronisées entre appareils ou navigateurs et seront à migrer vers l’API lorsque ses endpoints seront disponibles.

@@ -12,6 +12,8 @@ const pageTitles: Record<string, string> = {
   '/cash': 'Caisse',
   '/purchases': 'Achats',
   '/stock': 'Stocks & inventaires',
+  '/central-warehouse': 'Dépôt central',
+  '/central-transfers': 'Transferts du dépôt',
   '/products': 'Produits',
   '/customers': 'Clients',
   '/suppliers': 'Fournisseurs',

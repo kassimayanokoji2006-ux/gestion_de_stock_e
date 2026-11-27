@@ -1,10 +1,18 @@
 export type AutorisationPage = string | string[] | 'owner'
 
 export const pagePermissions: Record<string, AutorisationPage> = {
-  '/sales': 'Vendre',
+  '/dashboard': 'Accéder au tableau de bord',
+  '/sales': ['Consulter les ventes', 'Vendre', 'Historique des ventes'],
   '/cash': 'Ouvrir et clôturer sa caisse',
   '/products': 'Gérer les produits et les prix',
   '/stock': ['Réceptions et mouvements de stock', 'Ajuster le stock et valider les inventaires'],
+  '/product-availability': ['Gérer les produits et les prix', 'Gérer le stock du dépôt'],
+  '/stock-transfers': ['Ajuster le stock et valider les inventaires', 'Créer un transfert du dépôt', 'Historique des transferts du dépôt', 'Réceptionner un transfert du dépôt'],
+  '/central-warehouse': ['Consulter le dépôt central', 'Consulter le stock central', 'Consulter les mouvements du dépôt', 'Créer un transfert du dépôt', 'Réceptionner un transfert du dépôt', 'Réceptionner des achats au dépôt'],
+    '/stock-movements': ['Ajuster le stock et valider les inventaires', 'Gérer le stock du dépôt', 'Consulter les mouvements du dépôt'],
+  '/central-transfers/new': 'Créer un transfert du dépôt',
+  '/central-transfers': 'Historique des transferts du dépôt',
+  '/central-transfers/detail': ['Historique des transferts du dépôt', 'Créer un transfert du dépôt', 'Réceptionner un transfert du dépôt'],
   '/purchases': 'Achats et fournisseurs',
   '/suppliers': 'Achats et fournisseurs',
   '/customers': ['Consulter clients et crédit', 'Gérer clients et crédit'],

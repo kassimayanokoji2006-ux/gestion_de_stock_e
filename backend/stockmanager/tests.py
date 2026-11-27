@@ -1,12 +1,22 @@
 from decimal import Decimal
+from datetime import timedelta
 
+from django.contrib.auth.models import Permission
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from .models import (
     CashMovement,
     CashSession,
+    CentralInboundTransfer,
+    CentralStockTransfer,
+    CentralWarehouse,
+    CentralWarehouseMovement,
+    CentralWarehouseReceipt,
+    CentralWarehouseStock,
     Customer,
+    Expense,
+    ExpenseCategory,
     InventoryCount,
     InventoryCountLine,
     Payment,
@@ -20,6 +30,7 @@ from .models import (
     StoreProduct,
     Supplier,
     User,
+    UserStore,
 )
 
 
@@ -38,6 +49,33 @@ class BackendWorkflowTests(APITestCase):
             invoice_prefix="TEST",
         )
         self.client.force_authenticate(self.user)
+
+    def create_store_user(self, email, stores, permissions):
+        user = User.objects.create_user(
+            email=email,
+            full_name=email.split("@")[0],
+            password="test-password",
+            role=User.Role.MANAGER,
+        )
+        for index, store in enumerate(stores):
+            UserStore.objects.create(user=user, store=store, is_default=index == 0)
+        user.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="stockmanager",
+            codename__in=permissions,
+        ))
+        return user
+
+    def create_completed_sale(self, store, number, amount="100", *, status=Sale.Status.COMPLETED):
+        return Sale.objects.create(
+            store=store,
+            sale_number=number,
+            cashier=self.user,
+            sale_type=Sale.SaleType.RETAIL,
+            status=status,
+            sold_at=timezone.now(),
+            subtotal=Decimal(amount),
+            total_amount=Decimal(amount),
+        )
 
     def open_cash_session(self, opening_amount="100"):
         response = self.client.post(
@@ -165,6 +203,315 @@ class BackendWorkflowTests(APITestCase):
         payment = Payment.objects.get(sale_id=response.data["id"])
         self.assertEqual(payment.amount, Decimal("20"))
         self.assertEqual(Decimal(response.data["change_amount"]), Decimal("5"))
+        current_sales = self.client.get("/api/sales/")
+        self.assertEqual(current_sales.status_code, 200, current_sales.data)
+        self.assertEqual(current_sales.data[0]["id"], response.data["id"])
+        self.assertEqual(current_sales.data[0]["status"], Sale.Status.COMPLETED)
+        self.assertTrue(current_sales.data[0]["sold_at"])
+        filtered_sales = self.client.get("/api/sales/", {
+            "store": self.store.id,
+            "user": self.user.id,
+            "status": Sale.Status.COMPLETED,
+            "from": timezone.localdate().isoformat(),
+            "to": timezone.localdate().isoformat(),
+        })
+        self.assertEqual(filtered_sales.status_code, 200, filtered_sales.data)
+        self.assertEqual([sale["id"] for sale in filtered_sales.data], [response.data["id"]])
+
+    def test_sale_cancellation_restores_stock_and_reverses_confirmed_payment_once(self):
+        product = Product.objects.create(code="CANCEL-1", name="Cancel item", retail_price=Decimal("10"))
+        stock = StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        self.open_cash_session()
+        sale_response = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "items": [{"product": product.id, "quantity": "2"}],
+        }, format="json")
+        self.assertEqual(sale_response.status_code, 201, sale_response.data)
+
+        cancel_response = self.client.post(
+            f"/api/sales/{sale_response.data['id']}/cancel/",
+            {"reason": "Saisie incorrecte"},
+            format="json",
+        )
+        self.assertEqual(cancel_response.status_code, 200, cancel_response.data)
+        self.assertEqual(cancel_response.data["status"], Sale.Status.CANCELLED)
+        self.assertEqual(cancel_response.data["cancelled_by"], self.user.id)
+        self.assertEqual(cancel_response.data["cancellation_reason"], "Saisie incorrecte")
+        stock.refresh_from_db()
+        self.assertEqual(stock.on_hand_quantity, Decimal("5"))
+        self.assertEqual(StockMovement.objects.filter(sale_item__sale_id=sale_response.data["id"]).count(), 2)
+        self.assertEqual(Payment.objects.filter(sale_id=sale_response.data["id"], direction=Payment.Direction.OUT).count(), 1)
+        stats = self.client.get("/api/sales/stats/")
+        self.assertEqual(stats.status_code, 200, stats.data)
+        self.assertEqual(stats.data["count"], 0)
+        self.assertEqual(Decimal(stats.data["revenue"]), Decimal("0"))
+
+        duplicate = self.client.post(
+            f"/api/sales/{sale_response.data['id']}/cancel/",
+            {"reason": "Double demande"},
+            format="json",
+        )
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(StockMovement.objects.filter(sale_item__sale_id=sale_response.data["id"]).count(), 2)
+
+    def test_user_permissions_are_saved_returned_and_enforced(self):
+        store_permission = Permission.objects.get(content_type__app_label="stockmanager", codename="sales_view")
+        create_permission = Permission.objects.get(content_type__app_label="stockmanager", codename="sales_create")
+        payload = {
+            "email": "cashier@example.test",
+            "full_name": "Cashier",
+            "role": User.Role.CASHIER,
+            "status": User.Status.ACTIVE,
+            "password": "test-password",
+            "store_ids": [self.store.id],
+            "permissions": ["sales_view"],
+        }
+        created = self.client.post("/api/users/", payload, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertEqual(created.data["permissions"], ["sales_view"])
+        login = self.client.post("/api/auth/login/", {"email": payload["email"], "password": payload["password"]}, format="json")
+        self.assertEqual(login.status_code, 200, login.data)
+        self.assertEqual(login.data["user"]["permissions"], ["sales_view"])
+        user = User.objects.get(pk=created.data["id"])
+        self.assertTrue(user.user_permissions.filter(pk=store_permission.pk).exists())
+
+        self.client.force_authenticate(user)
+        self.assertEqual(self.client.get("/api/sales/").status_code, 200)
+        self.assertEqual(self.client.post("/api/sales/checkout/", {}, format="json").status_code, 403)
+
+        self.client.force_authenticate(self.user)
+        changed = self.client.patch(f"/api/users/{user.pk}/", {"permissions": ["sales_create"]}, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        user.refresh_from_db()
+        self.assertFalse(user.user_permissions.filter(pk=store_permission.pk).exists())
+        self.assertTrue(user.user_permissions.filter(pk=create_permission.pk).exists())
+
+    def test_reports_permission_loads_sales_for_report_without_sales_view(self):
+        product = Product.objects.create(code="REPORT-1", name="Report item", retail_price=Decimal("25"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("3"))
+        self.open_cash_session()
+        sale_response = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "items": [{"product": product.id, "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(sale_response.status_code, 201, sale_response.data)
+
+        reporter = User.objects.create_user(
+            email="reporter@example.test",
+            full_name="Reporter",
+            password="test-password",
+            role=User.Role.ACCOUNTANT,
+        )
+        UserStore.objects.create(user=reporter, store=self.store, is_default=True)
+        report_permission = Permission.objects.get(content_type__app_label="stockmanager", codename="reports_view")
+        reporter.user_permissions.add(report_permission)
+        self.client.force_authenticate(reporter)
+
+        sales = self.client.get("/api/sales/")
+        self.assertEqual(sales.status_code, 200, sales.data)
+        self.assertEqual([sale["id"] for sale in sales.data], [sale_response.data["id"]])
+        payments = self.client.get("/api/payments/")
+        self.assertEqual(payments.status_code, 200, payments.data)
+        self.assertEqual(len(payments.data), 1)
+        self.assertEqual(self.client.get("/api/customers/").status_code, 200)
+        self.assertEqual(self.client.post("/api/sales/checkout/", {}, format="json").status_code, 403)
+
+    def test_store_scope_separates_reads_and_rejects_store_parameter_bypass(self):
+        store_b = Store.objects.create(code="STORE-B", name="Store B", location="B", invoice_prefix="STOREB")
+        store_c = Store.objects.create(code="STORE-C", name="Store C", location="C", invoice_prefix="STOREC")
+        sale_a = self.create_completed_sale(self.store, "TEST-A-000001")
+        sale_b = self.create_completed_sale(store_b, "STOREB-000001", "250")
+        product = Product.objects.create(code="SCOPED-ITEM", name="Scoped item", retail_price=Decimal("100"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        StoreProduct.objects.create(store=store_b, product=product, on_hand_quantity=Decimal("11"))
+        transfer_private = StockTransfer.objects.create(
+            source_store=store_b,
+            destination_store=store_c,
+            transfer_number="STOREB-T000001",
+            reason="Private transfer",
+            shipped_at=timezone.now(),
+            created_by=self.user,
+        )
+        transfer_visible = StockTransfer.objects.create(
+            source_store=self.store,
+            destination_store=store_b,
+            transfer_number="TEST-T000001",
+            reason="Transfer involving assigned store",
+            shipped_at=timezone.now(),
+            created_by=self.user,
+        )
+        reporter = self.create_store_user("store-a-manager@example.test", [self.store], ["sales_view", "sales_detail", "stock_view", "stock_manage", "users_manage"])
+        hidden_user = User.objects.create_user(
+            email="store-b-only@example.test", full_name="Store B only", password="test-password", role=User.Role.CASHIER,
+        )
+        UserStore.objects.create(user=hidden_user, store=store_b, is_default=True)
+        multi_store_user = User.objects.create_user(
+            email="store-a-and-b@example.test", full_name="Store A and B", password="test-password", role=User.Role.CASHIER,
+        )
+        UserStore.objects.create(user=multi_store_user, store=self.store, is_default=True)
+        UserStore.objects.create(user=multi_store_user, store=store_b, is_default=False)
+        self.client.force_authenticate(reporter)
+
+        sales = self.client.get("/api/sales/")
+        self.assertEqual(sales.status_code, 200, sales.data)
+        self.assertEqual([row["id"] for row in sales.data], [sale_a.id])
+        self.assertEqual(self.client.get(f"/api/sales/?store={store_b.id}").status_code, 403)
+        stock = self.client.get("/api/store-products/")
+        self.assertEqual(stock.status_code, 200, stock.data)
+        self.assertEqual([row["store"] for row in stock.data], [self.store.id])
+        self.assertEqual(self.client.get(f"/api/store-products/?store={store_b.id}").status_code, 403)
+
+        transfers = self.client.get("/api/stock-transfers/")
+        self.assertEqual(transfers.status_code, 200, transfers.data)
+        self.assertEqual([row["id"] for row in transfers.data], [transfer_visible.id])
+        self.assertEqual(self.client.get(f"/api/stock-transfers/{transfer_private.id}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/stock-transfers/?store={store_b.id}").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/sales/{sale_b.id}/").status_code, 404)
+        users = self.client.get("/api/users/")
+        self.assertEqual(users.status_code, 200, users.data)
+        self.assertNotIn(hidden_user.id, [row["id"] for row in users.data])
+        visible_multi_store_user = next(row for row in users.data if row["id"] == multi_store_user.id)
+        self.assertEqual(visible_multi_store_user["store_ids"], [self.store.id])
+        self.assertEqual(self.client.get(f"/api/users/{hidden_user.id}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/users/?store={store_b.id}").status_code, 403)
+
+    def test_store_scope_blocks_cross_store_custom_writes(self):
+        store_b = Store.objects.create(code="WRITE-B", name="Write B", location="B", invoice_prefix="WRITEB")
+        product = Product.objects.create(code="WRITE-ITEM", name="Write item", retail_price=Decimal("10"))
+        stock_a = StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        StoreProduct.objects.create(store=store_b, product=product, on_hand_quantity=Decimal("8"))
+        session_b = CashSession.objects.create(
+            store=store_b, opened_by=self.user, status=CashSession.Status.OPEN,
+            opened_at=timezone.now(), opening_amount=Decimal("0"),
+        )
+        customer = Customer.objects.create(name="Cross-store customer", credit_limit=Decimal("100"))
+        sale_b = Sale.objects.create(
+            store=store_b, sale_number="WRITEB-000001", customer=customer, cashier=self.user,
+            sale_type=Sale.SaleType.RETAIL, status=Sale.Status.COMPLETED,
+            sold_at=timezone.now(), subtotal=Decimal("20"), total_amount=Decimal("20"),
+            credit_status=Sale.CreditStatus.OPEN,
+        )
+        payment_b = Payment.objects.create(
+            store=store_b, direction=Payment.Direction.IN, method=Payment.Method.MVOLA,
+            amount=Decimal("10"), status=Payment.Status.PENDING, paid_at=timezone.now(),
+            sale=sale_b, customer=customer, recorded_by=self.user,
+        )
+        operator = self.create_store_user(
+            "store-a-operator@example.test", [self.store],
+            ["purchases_manage", "expenses_manage", "cash_manage", "customers_manage", "stock_manage"],
+        )
+        self.client.force_authenticate(operator)
+
+        purchase = self.client.post("/api/purchases/receive/", {
+            "store": store_b.id, "supplier": 1, "product": product.id,
+            "quantity": "1", "unit_cost": "5",
+        }, format="json")
+        self.assertEqual(purchase.status_code, 403, purchase.data)
+        expense = self.client.post("/api/expenses/record/", {
+            "store": store_b.id, "amount": "10", "category": "Cross-store",
+            "description": "Must not be written", "method": "mvola", "status": "paid",
+        }, format="json")
+        self.assertEqual(expense.status_code, 403, expense.data)
+        payment = self.client.post("/api/payments/record/", {
+            "store": store_b.id, "sale": sale_b.sale_number,
+            "amount": "10", "method": "mvola", "reference": "CROSS-STORE",
+        }, format="json")
+        self.assertEqual(payment.status_code, 403, payment.data)
+        payment_update = self.client.patch(f"/api/payments/{payment_b.id}/", {"status": "confirmed"}, format="json")
+        self.assertEqual(payment_update.status_code, 403, payment_update.data)
+        movement = self.client.post("/api/cash-movements/", {
+            "cash_session": session_b.id, "movement_type": "in", "amount": "10",
+            "reason": "Cross-store cash movement", "occurred_at": timezone.now().isoformat(),
+        }, format="json")
+        self.assertEqual(movement.status_code, 403, movement.data)
+        transfer = self.client.post("/api/stock-transfers/dispatch/", {
+            "source_store": self.store.id, "destination_store": store_b.id,
+            "reason": "Unauthorized transfer", "items": [{"product": product.id, "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(transfer.status_code, 403, transfer.data)
+        self.assertEqual(StockTransfer.objects.count(), 0)
+        self.assertEqual(Expense.objects.count(), 0)
+        stock_a.refresh_from_db()
+        self.assertEqual(stock_a.on_hand_quantity, Decimal("5"))
+
+    def test_store_report_summary_separates_and_consolidates_authorized_results(self):
+        store_b = Store.objects.create(code="REPORT-B", name="Report B", location="B", invoice_prefix="REPORTB")
+        product = Product.objects.create(code="REPORT-ITEM", name="Report item", retail_price=Decimal("200"))
+        sale_a = self.create_completed_sale(self.store, "TEST-R-000001", "100")
+        sale_b = self.create_completed_sale(store_b, "REPORTB-000001", "200")
+        old_sale = self.create_completed_sale(self.store, "TEST-R-OLD", "50")
+        old_sale.sold_at = timezone.now() - timedelta(days=400)
+        old_sale.save(update_fields=["sold_at"])
+        for sale, price, cost in ((sale_a, "100", "40"), (sale_b, "200", "80")):
+            SaleItem.objects.create(
+                sale=sale, product=product, product_code_snapshot=product.code,
+                product_name_snapshot=product.name, unit_snapshot=product.unit,
+                quantity=Decimal("1"), unit_price=Decimal(price), unit_cost_snapshot=Decimal(cost),
+                line_total=Decimal(price),
+            )
+        self.create_completed_sale(store_b, "REPORTB-CANCELLED", "500", status=Sale.Status.CANCELLED)
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"), average_cost=Decimal("10"))
+        StoreProduct.objects.create(store=store_b, product=product, on_hand_quantity=Decimal("9"), average_cost=Decimal("10"))
+        supplier = Supplier.objects.create(name="Report supplier")
+        Purchase.objects.create(
+            store=self.store, supplier=supplier, purchase_number="TEST-A-000001",
+            status=Purchase.Status.RECEIVED, ordered_at=timezone.now(), subtotal=Decimal("25"),
+            total_amount=Decimal("25"), created_by=self.user,
+        )
+        Purchase.objects.create(
+            store=store_b, supplier=supplier, purchase_number="REPORTB-A00001",
+            status=Purchase.Status.RECEIVED, ordered_at=timezone.now(), subtotal=Decimal("35"),
+            total_amount=Decimal("35"), created_by=self.user,
+        )
+        central_receipt = CentralWarehouseReceipt.objects.create(
+            warehouse=CentralWarehouse.objects.get(pk=1),
+            supplier=supplier,
+            received_at=timezone.now(),
+            subtotal=Decimal("17"),
+            total_amount=Decimal("17"),
+            created_by=self.user,
+        )
+        category = ExpenseCategory.objects.create(name="Report expense")
+        Expense.objects.create(
+            store=self.store, expense_number="TEST-D00001", category=category,
+            description="Store A expense", amount=Decimal("12"), status=Expense.Status.PAID,
+            occurred_at=timezone.now(), created_by=self.user,
+        )
+        Expense.objects.create(
+            store=store_b, expense_number="REPORTB-D00001", category=category,
+            description="Store B pending expense", amount=Decimal("99"), status=Expense.Status.PENDING,
+            occurred_at=timezone.now(), created_by=self.user,
+        )
+
+        global_summary = self.client.get("/api/reports/store-summary/")
+        self.assertEqual(global_summary.status_code, 200, global_summary.data)
+        self.assertEqual(global_summary.data["totals"]["sales_count"], 3)
+        self.assertEqual(Decimal(global_summary.data["totals"]["revenue"]), Decimal("350"))
+        self.assertEqual(Decimal(global_summary.data["totals"]["profit"]), Decimal("230"))
+        self.assertEqual(Decimal(global_summary.data["totals"]["purchases"]), Decimal("77"))
+        self.assertEqual(Decimal(global_summary.data["central_warehouse"]["purchases"]), central_receipt.total_amount)
+        self.assertEqual(Decimal(global_summary.data["totals"]["expenses"]), Decimal("12"))
+        rows = {row["store_id"]: row for row in global_summary.data["stores"]}
+        self.assertEqual(Decimal(rows[self.store.id]["stock_value"]), Decimal("50"))
+        self.assertEqual(Decimal(rows[store_b.id]["stock_value"]), Decimal("90"))
+        self.assertEqual(self.client.get(f"/api/reports/store-summary/?store={self.store.id}").data["totals"]["sales_count"], 2)
+        self.assertEqual(Decimal(self.client.get(f"/api/reports/store-summary/?store={self.store.id}").data["totals"]["purchases"]), Decimal("25"))
+        now = timezone.now()
+        period_summary = self.client.get("/api/reports/store-summary/", {
+            "from": (now - timedelta(days=7)).isoformat(),
+            "to": (now + timedelta(minutes=1)).isoformat(),
+        })
+        self.assertEqual(period_summary.status_code, 200, period_summary.data)
+        self.assertEqual(period_summary.data["totals"]["sales_count"], 2)
+        self.assertEqual(Decimal(period_summary.data["totals"]["revenue"]), Decimal("300"))
+
+        reporter = self.create_store_user("store-a-report@example.test", [self.store], ["reports_view"])
+        self.client.force_authenticate(reporter)
+        own_summary = self.client.get("/api/reports/store-summary/")
+        self.assertEqual(own_summary.status_code, 200, own_summary.data)
+        self.assertEqual([row["store_id"] for row in own_summary.data["stores"]], [self.store.id])
+        self.assertEqual(Decimal(own_summary.data["totals"]["revenue"]), Decimal("150"))
+        self.assertEqual(self.client.get(f"/api/reports/store-summary/?store={store_b.id}").status_code, 403)
 
     def test_credit_checkout_enforces_customer_limit(self):
         product = Product.objects.create(
@@ -587,3 +934,162 @@ class BackendWorkflowTests(APITestCase):
             format="json",
         )
         self.assertEqual(verified_again.status_code, 409)
+
+    def test_central_receipt_transfer_and_reception_preserve_total_stock(self):
+        product = Product.objects.create(code="CENTRAL-1", name="Central item", retail_price=Decimal("40"))
+        supplier = Supplier.objects.create(name="Central supplier", phone="0340000000")
+        receipt = self.client.post("/api/central-warehouse/receipts/", {
+            "supplier": supplier.pk,
+            "supplier_invoice_number": "INV-CENTRAL-1",
+            "shipping_cost": "10",
+            "items": [{"product": product.pk, "quantity": "10", "unit_cost": "20"}],
+        }, format="json")
+
+        self.assertEqual(receipt.status_code, 201, receipt.data)
+        self.assertEqual(CentralWarehouse.objects.count(), 1)
+        self.assertEqual(CentralWarehouseReceipt.objects.count(), 1)
+        stock = CentralWarehouseStock.objects.get(product=product)
+        self.assertEqual(stock.on_hand_quantity, Decimal("10"))
+        self.assertEqual(stock.average_cost, Decimal("20"))
+
+        dispatched = self.client.post("/api/central-transfers/dispatch/", {
+            "destination_store": self.store.pk,
+            "reason": "Réassort test",
+            "items": [{"product": product.pk, "quantity": "3"}],
+        }, format="json")
+        self.assertEqual(dispatched.status_code, 201, dispatched.data)
+        stock.refresh_from_db()
+        self.assertEqual(stock.on_hand_quantity, Decimal("7"))
+        self.assertFalse(StoreProduct.objects.filter(store=self.store, product=product).exists())
+        transfer = CentralStockTransfer.objects.get(pk=dispatched.data["id"])
+        self.assertEqual(transfer.status, CentralStockTransfer.Status.IN_TRANSIT)
+        self.assertEqual(CentralWarehouseMovement.objects.filter(transfer_item__transfer=transfer).count(), 1)
+        self.assertEqual(CentralWarehouseMovement.objects.get(transfer_item__transfer=transfer).quantity_delta, Decimal("-3"))
+
+        received = self.client.post(f"/api/central-transfers/{transfer.pk}/receive/")
+        self.assertEqual(received.status_code, 200, received.data)
+        transfer.refresh_from_db()
+        stock.refresh_from_db()
+        store_stock = StoreProduct.objects.get(store=self.store, product=product)
+        self.assertEqual(transfer.status, CentralStockTransfer.Status.RECEIVED)
+        self.assertEqual(store_stock.on_hand_quantity, Decimal("3"))
+        self.assertEqual(stock.on_hand_quantity + store_stock.on_hand_quantity, Decimal("10"))
+        self.assertEqual(StockMovement.objects.get(store=self.store, product=product).quantity_delta, Decimal("3"))
+
+        duplicate_receive = self.client.post(f"/api/central-transfers/{transfer.pk}/receive/")
+        self.assertEqual(duplicate_receive.status_code, 409)
+        store_stock.refresh_from_db()
+        self.assertEqual(store_stock.on_hand_quantity, Decimal("3"))
+        self.assertFalse(Sale.objects.filter(store=self.store).exists())
+        self.assertFalse(Purchase.objects.filter(store=self.store).exists())
+
+        summary = self.client.get("/api/central-warehouse/")
+        self.assertEqual(summary.status_code, 200, summary.data)
+        self.assertEqual(Decimal(str(summary.data["quantity"])), Decimal("7"))
+        self.assertEqual(Decimal(str(summary.data["in_transit_quantity"])), Decimal("0"))
+
+    def test_central_permissions_and_store_assignment_are_enforced(self):
+        store_b = Store.objects.create(code="CENTRAL-B", name="Central destination B", location="B", invoice_prefix="CENTB")
+        product = Product.objects.create(code="CENTRAL-2", name="Restricted item", retail_price=Decimal("25"))
+        warehouse = CentralWarehouse.objects.get(pk=1)
+        CentralWarehouseStock.objects.create(warehouse=warehouse, product=product, on_hand_quantity=Decimal("5"))
+
+        unprivileged = self.create_store_user("central-reader@example.test", [self.store], ["sales_view"])
+        self.client.force_authenticate(unprivileged)
+        self.assertEqual(self.client.get("/api/central-warehouse/").status_code, 403)
+        self.assertEqual(self.client.get("/api/central-warehouse/stock/").status_code, 403)
+
+        transfer_user = self.create_store_user(
+            "central-operator@example.test", [self.store], ["central_transfer_create", "central_transfer_validate"],
+        )
+        self.client.force_authenticate(transfer_user)
+        forbidden = self.client.post("/api/central-transfers/dispatch/", {
+            "destination_store": store_b.pk,
+            "reason": "Accès interdit",
+            "items": [{"product": product.pk, "quantity": "2"}],
+        }, format="json")
+        self.assertEqual(forbidden.status_code, 403, forbidden.data)
+        self.assertEqual(CentralWarehouseStock.objects.get(product=product).on_hand_quantity, Decimal("5"))
+        self.assertFalse(CentralStockTransfer.objects.exists())
+
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.get("/api/central-transfers/?store={}".format(store_b.pk)).status_code, 200)
+
+    def test_product_availability_preserves_zero_stock_and_rejects_hiding_positive_stock(self):
+        product = Product.objects.create(code="AVAILABLE-1", name="Available item", retail_price=Decimal("10"))
+        assigned = self.client.put("/api/product-availability/", {
+            "product": product.pk, "location_type": "store", "location_id": self.store.pk, "assigned": True,
+        }, format="json")
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        stock = StoreProduct.objects.get(store=self.store, product=product)
+        self.assertTrue(stock.is_active)
+        self.assertEqual(stock.on_hand_quantity, Decimal("0"))
+
+        availability = self.client.get("/api/product-availability/")
+        product_row = next(row for row in availability.data["products"] if row["id"] == product.pk)
+        store_location = next(row for row in product_row["locations"] if row["type"] == "store")
+        self.assertTrue(store_location["assigned"])
+        self.assertEqual(Decimal(store_location["stock"]), Decimal("0"))
+
+        stock.on_hand_quantity = Decimal("2")
+        stock.save(update_fields=["on_hand_quantity"])
+        unassign = self.client.put("/api/product-availability/", {
+            "product": product.pk, "location_type": "store", "location_id": self.store.pk, "assigned": False,
+        }, format="json")
+        self.assertEqual(unassign.status_code, 400, unassign.data)
+        stock.refresh_from_db()
+        self.assertTrue(stock.is_active)
+        self.assertEqual(stock.on_hand_quantity, Decimal("2"))
+
+    def test_central_manual_adjustment_is_noncommercial_and_cannot_go_negative(self):
+        product = Product.objects.create(code="ADJUST-1", name="Adjustment item", retail_price=Decimal("20"))
+        self.client.put("/api/product-availability/", {
+            "product": product.pk, "location_type": "central", "location_id": 1, "assigned": True,
+        }, format="json")
+        response = self.client.post("/api/central-warehouse/adjust/", {
+            "product": product.pk, "quantity_delta": "5", "reason": "Don reçu",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        stock = CentralWarehouseStock.objects.get(product=product)
+        self.assertEqual(stock.on_hand_quantity, Decimal("5"))
+        self.assertEqual(CentralWarehouseMovement.objects.get(product=product).movement_type, "adjustment")
+
+        rejected = self.client.post("/api/central-warehouse/adjust/", {
+            "product": product.pk, "quantity_delta": "-6", "reason": "Perte",
+        }, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        stock.refresh_from_db()
+        self.assertEqual(stock.on_hand_quantity, Decimal("5"))
+        self.assertFalse(Sale.objects.exists())
+        self.assertFalse(Purchase.objects.exists())
+
+    def test_store_to_central_transfer_updates_both_ledgers_without_sale_or_purchase(self):
+        product = Product.objects.create(code="INBOUND-1", name="Inbound item", retail_price=Decimal("30"))
+        StoreProduct.objects.create(
+            store=self.store, product=product, on_hand_quantity=Decimal("8"), average_cost=Decimal("12"),
+        )
+        dispatched = self.client.post("/api/central-inbound-transfers/dispatch/", {
+            "source_store": self.store.pk,
+            "reason": "Regroupement du stock",
+            "items": [{"product": product.pk, "quantity": "3"}],
+        }, format="json")
+        self.assertEqual(dispatched.status_code, 201, dispatched.data)
+        transfer = CentralInboundTransfer.objects.get(pk=dispatched.data["id"])
+        store_stock = StoreProduct.objects.get(store=self.store, product=product)
+        self.assertEqual(store_stock.on_hand_quantity, Decimal("5"))
+        self.assertEqual(StockMovement.objects.get(product=product).movement_type, "transfer_out")
+
+        received = self.client.post(f"/api/central-inbound-transfers/{transfer.pk}/receive/", format="json")
+        self.assertEqual(received.status_code, 200, received.data)
+        transfer.refresh_from_db()
+        central_stock = CentralWarehouseStock.objects.get(product=product)
+        self.assertEqual(transfer.status, CentralInboundTransfer.Status.RECEIVED)
+        self.assertEqual(central_stock.on_hand_quantity, Decimal("3"))
+        self.assertEqual(CentralWarehouseMovement.objects.get(product=product).movement_type, "transfer_in")
+        self.assertFalse(Sale.objects.exists())
+        self.assertFalse(Purchase.objects.exists())
+
+        duplicate = self.client.post(f"/api/central-inbound-transfers/{transfer.pk}/receive/", format="json")
+        self.assertEqual(duplicate.status_code, 409)
+        central_stock.refresh_from_db()
+        self.assertEqual(central_stock.on_hand_quantity, Decimal("3"))

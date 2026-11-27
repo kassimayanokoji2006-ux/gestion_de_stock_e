@@ -37,26 +37,28 @@
 
 .button--principal {
   color: #fff;
-  background: var(--couleur-accent);
-  box-shadow: 0 3px 8px rgba(22, 119, 249, 0.2);
+  border-color: #176347;
+  background: #176347;
+  box-shadow: 0 5px 12px rgba(23, 99, 71, 0.22);
 }
 
 .button--principal:hover:not(:disabled) {
-  background: #0867E8;
-  box-shadow: 0 7px 16px rgba(22, 119, 249, 0.25);
+  border-color: #0f5037;
+  background: #0f5037;
+  box-shadow: 0 8px 18px rgba(23, 99, 71, 0.28);
 }
 
 .button--secondaire {
-  color: var(--couleur-bleu-marine);
-  border-color: var(--couleur-bordure);
-  background: #fff;
-  box-shadow: 0 2px 5px rgba(5, 38, 89, 0.06);
+  color: #fff;
+  border-color: #245486;
+  background: #245486;
+  box-shadow: 0 5px 12px rgba(36, 84, 134, 0.2);
 }
 
 .button--secondaire:hover:not(:disabled) {
-  border-color: var(--couleur-bleu-soft);
-  background: #F3F8FE;
-  box-shadow: 0 5px 14px rgba(5, 38, 89, 0.1);
+  border-color: #173e68;
+  background: #173e68;
+  box-shadow: 0 8px 18px rgba(36, 84, 134, 0.26);
 }
 
 .button--fantome {
@@ -71,7 +73,15 @@
 
 .button--alerte {
   color: #fff;
-  background: var(--couleur-alerte);
+  border-color: #a52f35;
+  background: #a52f35;
+  box-shadow: 0 5px 12px rgba(165, 47, 53, 0.21);
+}
+
+.button--alerte:hover:not(:disabled) {
+  border-color: #812329;
+  background: #812329;
+  box-shadow: 0 8px 18px rgba(165, 47, 53, 0.27);
 }
 
 .button svg {
