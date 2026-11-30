@@ -1,13 +1,23 @@
-#root {
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .app-shell {
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .app-main {
   min-height: 100vh;
+  min-width: 0;
+  max-width: 100%;
   margin-left: var(--largeur-barre-laterale);
   transition: margin-left 180ms ease;
 }
@@ -18,14 +28,15 @@
 
 .app-content {
   min-width: 0;
+  max-width: 100%;
   padding: 28px 30px 42px;
-  background:
-    radial-gradient(ellipse at 86% 45%, rgba(84, 131, 179, 0.15), transparent 25rem),
-    linear-gradient(110deg, #fff 4%, #f5f9ff 48%, #e8f3ff 100%);
+  background: radial-gradient(ellipse at 86% 45%, rgba(84, 131, 179, 0.15), transparent 25rem), linear-gradient(110deg, #fff 4%, #f5f9ff 48%, #e8f3ff 100%);
 }
 
 .content-container {
   width: min(100%, 1560px);
+  max-width: 100%;
+  min-width: 0;
   margin: 0 auto;
 }
 
@@ -59,7 +70,9 @@
 }
 
 @keyframes route-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (max-width: 980px) {
@@ -73,9 +86,7 @@
     padding: 24px 16px 36px;
   }
 
-  @media (max-width: 640px) {
-    .app-shell--sidebar-collapsed .app-main {
-      margin-left: 0;
-    }
+  .app-shell--sidebar-collapsed .app-main {
+    margin-left: 0;
   }
 }
