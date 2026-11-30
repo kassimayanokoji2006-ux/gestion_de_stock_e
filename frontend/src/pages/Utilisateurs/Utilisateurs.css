@@ -94,6 +94,132 @@
   font-weight: 700;
 }
 
+.permission-customizer {
+  margin-top: 19px;
+  overflow: hidden;
+  border: 1px solid #dfe7f0;
+  border-radius: 12px;
+  background: #fbfdff;
+}
+
+.permission-customizer > summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  color: var(--couleur-bleu-marine);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.permission-customizer > summary::marker {
+  color: var(--couleur-bleu);
+}
+
+.permission-customizer > summary:focus-visible {
+  outline: 2px solid var(--couleur-bleu);
+  outline-offset: -2px;
+}
+
+.permission-customizer > summary small {
+  color: var(--couleur-estompee);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.permission-customizer[open] > summary {
+  border-bottom: 1px solid #dfe7f0;
+}
+
+.permission-customizer-content {
+  padding: 14px;
+}
+
+.permission-customizer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--couleur-estompee);
+  font-size: 11px;
+}
+
+.permission-customizer-actions .bouton {
+  min-height: 34px;
+  padding: 7px 11px;
+  font-size: 10px;
+}
+
+.permission-module {
+  margin-top: 8px;
+  border: 1px solid #e3eaf2;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.permission-module > summary {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--couleur-bleu-marine);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.permission-module > summary:focus-visible {
+  outline: 2px solid var(--couleur-bleu);
+  outline-offset: -2px;
+}
+
+.permission-module > summary small {
+  color: var(--couleur-estompee);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.permission-module[open] > summary {
+  border-bottom: 1px solid #e8edf3;
+}
+
+.permission-module-content {
+  padding: 10px 12px 12px;
+}
+
+.permission-module-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.permission-module-actions button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--couleur-bleu);
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.permission-module-actions button:hover:not(:disabled) {
+  background: var(--couleur-surface-soft);
+}
+
+.permission-module-actions button:disabled {
+  color: #aab4c0;
+  cursor: default;
+}
+
 .permission-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

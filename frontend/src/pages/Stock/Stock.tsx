@@ -9,9 +9,12 @@ import { useApp } from '../../contextes/utiliserApplication'
 import { DEPOT_CENTRAL, TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
+import { formaterQuantite } from '../../utilitaires/formatage'
+import { obtenirStatutStock } from '../../utilitaires/statutStock'
 import AffectationsProduits from '../AffectationsProduits/AffectationsProduits'
 import TransfertsStock from '../TransfertsStock/TransfertsStock'
 import EntreesSorties from '../EntreesSorties/EntreesSorties'
+import ReceptionsTransfertsDepot from './ReceptionsTransfertsDepot'
 import './Stock.css'
 
 type ModeDialogue = 'movement' | 'inventory' | 'transfer'
@@ -66,6 +69,8 @@ export default function Stock() {
   const selectionneDestination = transfertDestinations.some((magasin) => magasin.name === destination)
     ? destination
     : String(transfertDestinations[0]?.name ?? '')
+  const magasinActif = resources.stores.find((magasin) => magasin.name === activeStore)
+  const peutRecevoirTransfertDepot = isOwner || hasPermission('Réceptionner un transfert du dépôt')
 
   const visibleMovements = useMemo(() => resources.stock.filter((article) => {
     const matchesMagasin = activeStore === TOUS_MAGASINS || article.store === activeStore || article.source === activeStore || article.destination === activeStore
@@ -79,7 +84,9 @@ export default function Stock() {
     article.destination === activeStore &&
     article.store === activeStore
   ))
-  const basStock = resources.products.filter((article) => (Number(article.stock) || 0) <= 12).length
+  const basStock = resources.products.filter((article) => (
+    obtenirStatutStock(Number(article.stock) || 0, Number(article.reorderLevel ?? 12)) !== 'Disponible'
+  )).length
   const inventoryRows = useMemo(() => resources.products
     .map((article) => {
       const stock = Number(article.stock) || 0
@@ -92,7 +99,7 @@ export default function Stock() {
         store: String(article.store ?? activeStore),
         stock,
         ...(Number.isFinite(purchaseCost) ? { purchaseCost, stockValue: stock * purchaseCost } : {}),
-        status: stock <= 0 ? 'Rupture' : stock <= 12 ? 'Stock bas' : 'Disponible',
+        status: obtenirStatutStock(stock, Number(article.reorderLevel ?? 12)),
       }
     })
     .filter((article) => {
@@ -337,10 +344,13 @@ export default function Stock() {
         <section className="transfer-inbox">
           <div><strong>Transferts en attente de réception</strong><span>Confirmez l’arrivée physique des marchandises.</span></div>
           {enAttenteTransfers.map((transfert) => <div className="transfer-inbox-row" key={transfert.id}>
-            <span><b>{String(transfert.product)}</b><small>{String(transfert.quantity)} article(s) · {String(transfert.store)} → {String(transfert.destination)}</small></span>
+            <span><b>{String(transfert.product)}</b><small>{formaterQuantite(String(transfert.quantity))} article(s) · {String(transfert.store)} → {String(transfert.destination)}</small></span>
             <Bouton size="small" disabled={activeStore === TOUS_MAGASINS} onClick={() => confirmerTransfert(transfert)}>Confirmer réception</Bouton>
           </div>)}
         </section>
+      )}
+      {magasinActif && activeStore !== DEPOT_CENTRAL && activeStore !== TOUS_MAGASINS && peutRecevoirTransfertDepot && (
+        <ReceptionsTransfertsDepot key={magasinActif.id} storeId={Number(magasinActif.id)} />
       )}
       <div className="stock-filter">
         <label className="search-field">
@@ -367,7 +377,7 @@ export default function Stock() {
         : <TableauDonnees columns={inventoryColumns} rows={inventoryRows} emptyTitle="Aucun produit trouvé" emptyDescription="Modifiez la recherche ou les filtres de stock." />}
       {dialog === 'movement' && <FenetreModale title="Enregistrer un mouvement" description="Chaque entrée ou sortie locale exige un motif et ne peut pas créer de stock négatif." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={enregistrementMouvement}>
-          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {String(article.stock)} {String(article.unit)}</option>)}</select></label>
+          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {formaterQuantite(String(article.stock))} {String(article.unit)}</option>)}</select></label>
           <label className="form-field"><span>Type *</span><select value={movementType} onChange={(evenement) => setMovementType(evenement.target.value)}>{peutRecevoir && <option>Entrée</option>}{peutAjuster && <><option>Sortie</option><option>Casse</option><option>Péremption</option><option>Ajustement</option></>}</select></label>
           <label className="form-field"><span>Quantité *</span><input type="number" step="1" min="1" required value={quantity} onChange={(evenement) => setQuantity(evenement.target.value)} /></label>
           <label className="form-field form-field--full"><span>Motif *</span><input required value={reason} onChange={(evenement) => setReason(evenement.target.value)} /></label>
@@ -376,7 +386,7 @@ export default function Stock() {
       </FenetreModale>}
       {dialog === 'inventory' && <FenetreModale title="Compter le stock" description="Le comptage et son éventuel écart sont enregistrés dans l’historique." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={enregistrementInventaire}>
-          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · système : {String(article.stock)} {String(article.unit)}</option>)}</select></label>
+          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · système : {formaterQuantite(String(article.stock))} {String(article.unit)}</option>)}</select></label>
           <label className="form-field form-field--full"><span>Quantité comptée *</span><input type="number" min="0" step="1" required value={countedQuantity} onChange={(evenement) => setCountedQuantity(evenement.target.value)} /></label>
           <label className="form-field form-field--full"><span>Motif / référence d’inventaire *</span><input required value={reason} onChange={(evenement) => setReason(evenement.target.value)} /></label>
           <div className={`inventory-difference ${compteDifference === 0 ? '' : 'inventory-difference--changed'}`}>Écart calculé : {compteDifference > 0 ? '+' : ''}{compteDifference || 0} {String(produit?.unit ?? 'unité')}{compteDifference !== 0 && ' · la confirmation est requise'}</div>
@@ -385,7 +395,7 @@ export default function Stock() {
       </FenetreModale>}
       {dialog === 'transfer' && <FenetreModale title="Transfert entre magasins" description="Le transfert reste en transit jusqu’à confirmation de réception à destination." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={expedierTransfert}>
-          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {String(article.stock)} {String(article.unit)} disponibles</option>)}</select></label>
+          <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {formaterQuantite(String(article.stock))} {String(article.unit)} disponibles</option>)}</select></label>
           <label className="form-field"><span>Magasin de départ</span><input value={activeStore === TOUS_MAGASINS ? '—' : activeStore} readOnly /></label>
           <label className="form-field"><span>Magasin destinataire *</span><select value={selectionneDestination} onChange={(evenement) => setDestination(evenement.target.value)}>{transfertDestinations.map((magasin) => <option key={magasin.id}>{String(magasin.name)}</option>)}</select></label>
           <label className="form-field"><span>Quantité expédiée *</span><input type="number" min="1" step="1" required value={quantity} onChange={(evenement) => setQuantity(evenement.target.value)} /></label>

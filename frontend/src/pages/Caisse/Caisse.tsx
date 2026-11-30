@@ -44,24 +44,22 @@ function valeurEcart(ecart: number) {
   return ecart > 0 ? 'Excédent' : 'Manque de caisse'
 }
 
-function referenceVente(vente: { id: string; databaseId?: unknown }) {
-  return [vente.id, vente.databaseId === undefined ? '' : String(vente.databaseId)]
-}
-
 export default function Caisse() {
   const {
     cashSessionOpen,
+    cashSessionNeedsClosing,
     cashOpeningAmount,
     cashSession,
     cashSessions,
     cashMovements,
-    cashStorageError,
     resources,
     startCashSession,
     closeCashSession,
     addCashMovement,
     activeStore,
     currentAccount,
+    isOwner,
+    hasPermission,
     notify,
   } = useApp()
   const [dialogue, setDialogue] = useState<DialogueCaisse>(null)
@@ -75,9 +73,11 @@ export default function Caisse() {
   const [search, setSearch] = useState('')
   const [dateFilter, setDateFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('Toutes')
+  const [cashAction, setCashAction] = useState(false)
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(cashSession?.id ?? null)
   const aujourdHui = new Date()
-  const estCaissierResponsable = cashSession?.cashierId === String(currentAccount.id)
+  const estCaissierResponsable = isOwner || cashSession?.cashierId === String(currentAccount.id)
+  const peutCloturerSession = estCaissierResponsable || hasPermission(['Clôturer une autre caisse', 'Clôture forcée de caisse'])
   const selectedSession = cashSessions.find((session) => session.id === selectedSessionId) ?? cashSession ??
     [...cashSessions].sort((a, b) => b.openedAt.localeCompare(a.openedAt))[0] ?? null
 
@@ -89,9 +89,8 @@ export default function Caisse() {
 
   const rapport = useMemo(() => {
     if (!selectedSession) return null
-    const references = new Set(selectedSession.saleRefs)
     const ventes = resources.sales.filter((vente) => (
-      referenceVente(vente).some((reference) => references.has(reference)) &&
+      String(vente.cashSessionId ?? '') === selectedSession.id &&
       !['annulée', 'annulee', 'cancelled'].includes(String(vente.status ?? '').toLocaleLowerCase('fr'))
     ))
     const mouvements = cashMovements.filter((mouvement) => mouvement.sessionId === selectedSession.id)
@@ -133,9 +132,10 @@ export default function Caisse() {
   }, [cashMovements, resources.sales, selectedSession])
 
   const sessionActiveVentes = cashSession
-    ? cashSession.saleRefs
-      .flatMap((reference) => resources.sales.filter((vente) => referenceVente(vente).includes(reference)))
-      .filter((vente, index, liste) => liste.findIndex((autre) => autre.id === vente.id) === index)
+    ? resources.sales.filter((vente) => (
+      String(vente.cashSessionId ?? '') === cashSession.id &&
+      !['annulée', 'annulee', 'cancelled'].includes(String(vente.status ?? '').toLocaleLowerCase('fr'))
+    ))
     : []
   const ventesEspecesActuelles = sessionActiveVentes
     .filter((vente) => !['annulée', 'annulee', 'cancelled'].includes(String(vente.status ?? '').toLocaleLowerCase('fr')))
@@ -158,7 +158,7 @@ export default function Caisse() {
     : 0
   const ecartEstime = countedAmount === '' ? null : Number(countedAmount) - montantTheoriqueActuel
 
-  function ouvrirSession(evenement: FormEvent<HTMLFormElement>) {
+  async function ouvrirSession(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const montant = Number(openingAmount)
     if (!Number.isFinite(montant) || montant < 0) {
@@ -166,17 +166,21 @@ export default function Caisse() {
       return
     }
     try {
-      startCashSession(montant, openingComment)
+      setCashAction(true)
+      const session = await startCashSession(montant, openingComment)
+      setSelectedSessionId(session.id)
       setDialogue(null)
       setOpeningAmount('')
       setOpeningComment('')
       notify('Caisse ouverte', `Fonds initial de ${formaterArgent(montant)} enregistré.`, 'success')
     } catch (erreur) {
       notify('Ouverture impossible', erreur instanceof Error ? erreur.message : 'La session n’a pas pu être ouverte.', 'error')
+    } finally {
+      setCashAction(false)
     }
   }
 
-  function cloturerSession(evenement: FormEvent<HTMLFormElement>) {
+  async function cloturerSession(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     if (!cashSession || !rapport) return
     const montantReel = Number(countedAmount)
@@ -190,18 +194,22 @@ export default function Caisse() {
       return
     }
     try {
-      closeCashSession(montantReel, montantTheoriqueActuel, closingReason)
+      setCashAction(true)
+      const sessionCloturee = await closeCashSession(montantReel, montantTheoriqueActuel, closingReason)
+      const ecartEnregistre = sessionCloturee.difference ?? ecart
       setSelectedSessionId(cashSession.id)
       setDialogue(null)
       setCountedAmount('')
       setClosingReason('')
-      notify('Caisse clôturée', `${valeurEcart(ecart)} : ${formaterArgent(ecart)}.`, ecart === 0 ? 'success' : 'info')
+      notify('Caisse clôturée', `${valeurEcart(ecartEnregistre)} : ${formaterArgent(ecartEnregistre)}.`, ecartEnregistre === 0 ? 'success' : 'info')
     } catch (erreur) {
       notify('Clôture impossible', erreur instanceof Error ? erreur.message : 'La clôture n’a pas pu être enregistrée.', 'error')
+    } finally {
+      setCashAction(false)
     }
   }
 
-  function enregistrerMouvement(evenement: FormEvent<HTMLFormElement>) {
+  async function enregistrerMouvement(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const montant = Number(movementAmount)
     if (!Number.isFinite(montant) || montant <= 0 || !movementReason.trim()) {
@@ -209,44 +217,44 @@ export default function Caisse() {
       return
     }
     try {
-      addCashMovement(movementType, montant, movementReason)
+      setCashAction(true)
+      await addCashMovement(movementType, montant, movementReason)
       setDialogue(null)
       setMovementAmount('')
       setMovementReason('')
       notify('Mouvement enregistré', `${movementType} de ${formaterArgent(montant)}.`, 'success')
     } catch (erreur) {
       notify('Mouvement impossible', erreur instanceof Error ? erreur.message : 'Le mouvement n’a pas été enregistré.', 'error')
+    } finally {
+      setCashAction(false)
     }
   }
 
   return (
     <div className="cash-page">
-      {cashStorageError && <div className="cash-storage-error" role="alert">{cashStorageError}</div>}
       <header className="cash-hero">
         <div className="cash-hero-copy">
           <span className="cash-hero-kicker">Suivi journalier</span>
           <h1>Gestion de caisse</h1>
           <p>{formaterDate(aujourdHui.toISOString())} · {activeStore || 'Aucun magasin sélectionné'} · Caissier : {String(currentAccount.name || 'Non identifié')}</p>
         </div>
-        <div className="cash-hero-visual" aria-hidden="true">
-          <div className="cash-register-shell"><div className="cash-register-screen" /><div className="cash-register-keypad" /><div className="cash-register-body" /><div className="cash-register-button" /></div>
-          <div className="cash-report-chip"><ReceiptText /> Rapport quotidien</div>
-          <div className="cash-plant" />
-        </div>
+        {selectedSession && rapport && (
+          <a className="cash-report-chip" href="#cash-daily-report"><ReceiptText aria-hidden="true" /> Rapport quotidien</a>
+        )}
       </header>
 
       <section className="stats-grid cash-stats" aria-label="Résumé de la caisse">
         <CarteStatistique label="Fonds initial" value={formaterArgent(cashSession?.openingAmount ?? selectedSession?.openingAmount ?? 0)} detail={cashSessionOpen ? 'Session ouverte aujourd’hui' : 'Dernière session consultée'} icon={Wallet} tone="blue" />
         <CarteStatistique label="Ventes en espèces" value={formaterArgent(cashSession ? ventesEspecesActuelles : rapport?.ventesEspeces ?? 0)} detail="Uniquement la part encaissée en espèces" icon={Banknote} tone="green" />
         <CarteStatistique label="Montant théorique" value={cashSession ? formaterArgent(montantTheoriqueActuel) : rapport ? formaterArgent(rapport.theorique) : '—'} detail="Fonds + espèces + entrées − sorties" icon={ReceiptText} tone="sky" />
-        <CarteStatistique label="Statut" value={cashSessionOpen ? 'Caisse ouverte' : selectedSession?.status === 'closed' ? 'Clôturée' : 'Fermée'} detail={cashSessionOpen ? 'Ventes et mouvements autorisés' : 'Aucune session ouverte'} icon={cashSessionOpen ? CheckCircle2 : AlertTriangle} tone="amber" />
+        <CarteStatistique label="Statut" value={cashSessionNeedsClosing ? 'À clôturer' : cashSessionOpen ? 'Caisse ouverte' : selectedSession?.status === 'closed' ? 'Clôturée' : 'Fermée'} detail={cashSessionNeedsClosing ? 'Clôturez la session de la veille avant d’en ouvrir une nouvelle' : cashSessionOpen ? 'Ventes et mouvements autorisés' : 'Aucune session ouverte'} icon={cashSessionOpen ? CheckCircle2 : AlertTriangle} tone="amber" />
       </section>
 
       <section className="cash-workspace">
         <article className="cash-panel">
           <div className="cash-panel-heading">
             <div className="cash-heading-title"><span className="cash-heading-icon"><Wallet aria-hidden="true" /></span><span><h2>Session de caisse</h2><p>Un caissier responsable par session</p></span></div>
-            {cashSessionOpen ? <span className="cash-session-badge"><i /> Caisse ouverte</span> : <BadgeStatut status={selectedSession?.status === 'closed' ? 'Clôturée' : 'Inactif'} />}
+            {cashSessionNeedsClosing ? <BadgeStatut status="À clôturer" /> : cashSessionOpen ? <span className="cash-session-badge"><i /> Caisse ouverte</span> : <BadgeStatut status={selectedSession?.status === 'closed' ? 'Clôturée' : 'Inactif'} />}
           </div>
           {cashSession ? (
             <>
@@ -261,9 +269,10 @@ export default function Caisse() {
                 <div><span><ReceiptText />Montant théorique</span><strong>{formaterArgent(montantTheoriqueActuel)}</strong></div>
               </div>
               {cashSession.openingComment && <p className="cash-session-comment">Commentaire : {cashSession.openingComment}</p>}
-              {estCaissierResponsable
+              {cashSessionNeedsClosing && <p className="cash-session-comment" role="alert">Cette session date d’un jour précédent. Clôturez-la avant d’ouvrir la caisse du jour.</p>}
+              {peutCloturerSession
                 ? <div className="cash-session-actions">
-                  <Bouton variant="secondary" icon={<ArrowUpRight />} onClick={() => setDialogue('mouvement')}>Nouveau mouvement</Bouton>
+                  {cashSessionOpen && estCaissierResponsable && <Bouton variant="secondary" icon={<ArrowUpRight />} onClick={() => setDialogue('mouvement')}>Nouveau mouvement</Bouton>}
                   <Bouton onClick={() => setDialogue('cloture')}>Clôturer la caisse</Bouton>
                 </div>
                 : <p className="cash-session-comment">Seul {cashSession.cashier} peut effectuer des mouvements ou clôturer cette session.</p>}
@@ -299,7 +308,7 @@ export default function Caisse() {
       <section className="cash-panel cash-movements">
         <div className="cash-panel-heading">
           <div className="cash-heading-title"><span className="cash-heading-icon"><ArrowUpRight aria-hidden="true" /></span><span><h2>Mouvements de caisse</h2><p>Entrées, dépenses et retraits de la session consultée</p></span></div>
-          {cashSession && estCaissierResponsable && <Bouton variant="secondary" icon={<ArrowDownLeft />} onClick={() => setDialogue('mouvement')}>Nouveau mouvement</Bouton>}
+          {cashSession && cashSessionOpen && estCaissierResponsable && <Bouton variant="secondary" icon={<ArrowDownLeft />} onClick={() => setDialogue('mouvement')}>Nouveau mouvement</Bouton>}
         </div>
         <div className="cash-movement-head"><span>DATE / HEURE</span><span>TYPE</span><span>MOTIF / RÉFÉRENCE</span><span>MONTANT</span><span>STATUT</span></div>
         {rapport?.mouvements.length ? rapport.mouvements.map((mouvement) => (
@@ -315,7 +324,7 @@ export default function Caisse() {
 
       <section className="cash-panel cash-history">
         <div className="cash-panel-heading">
-          <div className="cash-heading-title"><span className="cash-heading-icon"><Clock3 aria-hidden="true" /></span><span><h2>Historique de caisse</h2><p>{cashSessions.length} session(s) conservée(s) sur cet appareil</p></span></div>
+          <div className="cash-heading-title"><span className="cash-heading-icon"><Clock3 aria-hidden="true" /></span><span><h2>Historique de caisse</h2><p>{cashSessions.length} session(s) enregistrée(s) et partagée(s)</p></span></div>
         </div>
         <div className="cash-history-filters">
           <label><span>Recherche</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Caissier, magasin ou référence" /></label>
@@ -328,7 +337,7 @@ export default function Caisse() {
             <tbody>
               {historique.map((session) => {
                 const sessionVentes = resources.sales.filter((vente) => (
-                  referenceVente(vente).some((reference) => session.saleRefs.includes(reference)) &&
+                  String(vente.cashSessionId ?? '') === session.id &&
                   !['annulée', 'annulee', 'cancelled'].includes(String(vente.status ?? '').toLocaleLowerCase('fr'))
                 ))
                 const sessionCash = sessionVentes.reduce((total, vente) => total + montantEspecesVente(vente), 0)
@@ -353,7 +362,7 @@ export default function Caisse() {
       </section>
 
       {selectedSession && rapport && (
-        <section className="cash-panel cash-print-report">
+        <section id="cash-daily-report" className="cash-panel cash-print-report">
           <div className="cash-panel-heading">
             <div className="cash-heading-title"><span className="cash-heading-icon"><FileText aria-hidden="true" /></span><span><h2>Rapport journalier</h2><p>{formaterDate(selectedSession.openedAt)} · {selectedSession.store} · {selectedSession.cashier}</p></span></div>
             <Bouton variant="secondary" icon={<Printer />} onClick={() => window.print()}>Imprimer le rapport</Bouton>
@@ -382,11 +391,11 @@ export default function Caisse() {
           <label className="form-field"><span>Caissier connecté</span><input value={String(currentAccount.name || 'Non identifié')} readOnly /></label>
           <label className="form-field form-field--full"><span>Montant initial en espèces (Ar) *</span><input type="number" min="0" step="1" required value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)} autoFocus /></label>
           <label className="form-field form-field--full"><span>Commentaire facultatif</span><textarea value={openingComment} onChange={(event) => setOpeningComment(event.target.value)} rows={3} /></label>
-          <div className="form-actions"><Bouton variant="secondary" type="button" onClick={() => setDialogue(null)}>Annuler</Bouton><Bouton type="submit">Ouvrir la caisse</Bouton></div>
+          <div className="form-actions"><Bouton variant="secondary" type="button" disabled={cashAction} onClick={() => setDialogue(null)}>Annuler</Bouton><Bouton type="submit" disabled={cashAction}>{cashAction ? 'Ouverture…' : 'Ouvrir la caisse'}</Bouton></div>
         </form>
       </FenetreModale>}
 
-      {dialogue === 'cloture' && cashSession && estCaissierResponsable && <FenetreModale title="Clôturer la caisse" description="Vérifiez les totaux puis saisissez les espèces réellement comptées." onClose={() => setDialogue(null)}>
+      {dialogue === 'cloture' && cashSession && peutCloturerSession && <FenetreModale title="Clôturer la caisse" description="Vérifiez les totaux puis saisissez les espèces réellement comptées." onClose={() => setDialogue(null)}>
         <form className="form-grid cash-form" onSubmit={cloturerSession}>
           <div className="cash-close-summary">
             <div><span>Fonds initial</span><strong>{formaterArgent(cashSession.openingAmount)}</strong></div>
@@ -398,7 +407,7 @@ export default function Caisse() {
           <label className="form-field form-field--full"><span>Montant réellement compté (Ar) *</span><input type="number" min="0" step="1" required value={countedAmount} onChange={(event) => setCountedAmount(event.target.value)} autoFocus /></label>
           {ecartEstime !== null && <p className={`cash-difference ${ecartEstime === 0 ? '' : 'cash-difference--warn'}`}>{valeurEcart(ecartEstime)} : {formaterArgent(ecartEstime)}</p>}
           {ecartEstime !== null && ecartEstime !== 0 && <label className="form-field form-field--full"><span>Motif de l’écart *</span><textarea required value={closingReason} onChange={(event) => setClosingReason(event.target.value)} rows={3} /></label>}
-          <div className="form-actions"><Bouton variant="secondary" type="button" onClick={() => setDialogue(null)}>Annuler</Bouton><Bouton type="submit">Confirmer la clôture</Bouton></div>
+          <div className="form-actions"><Bouton variant="secondary" type="button" disabled={cashAction} onClick={() => setDialogue(null)}>Annuler</Bouton><Bouton type="submit" disabled={cashAction}>{cashAction ? 'Clôture…' : 'Confirmer la clôture'}</Bouton></div>
         </form>
       </FenetreModale>}
 
@@ -407,7 +416,7 @@ export default function Caisse() {
           <label className="form-field"><span>Type *</span><select value={movementType} onChange={(event) => setMovementType(event.target.value as TypeMouvementCaisse)}><option>Entrée</option><option>Dépense</option><option>Retrait</option></select></label>
           <label className="form-field"><span>Montant (Ar) *</span><input type="number" min="1" step="1" required value={movementAmount} onChange={(event) => setMovementAmount(event.target.value)} /></label>
           <label className="form-field form-field--full"><span>Motif *</span><input required value={movementReason} onChange={(event) => setMovementReason(event.target.value)} placeholder="Ex. achat de fournitures ou remise en banque" /></label>
-          <div className="form-actions"><Bouton variant="secondary" type="button" onClick={() => setDialogue(null)}>Annuler</Bouton><Bouton type="submit">Enregistrer le mouvement</Bouton></div>
+          <div className="form-actions"><Bouton variant="secondary" type="button" disabled={cashAction} onClick={() => setDialogue(null)}>Annuler</Bouton><Bouton type="submit" disabled={cashAction}>{cashAction ? 'Enregistrement…' : 'Enregistrer le mouvement'}</Bouton></div>
         </form>
       </FenetreModale>}
     </div>

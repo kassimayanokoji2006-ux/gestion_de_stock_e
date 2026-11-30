@@ -26,7 +26,7 @@ import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
-import { formaterArgent } from '../../utilitaires/formatage'
+import { formaterArgent, formaterDateEtHeure } from '../../utilitaires/formatage'
 import { telechargerPdf } from '../../utilitaires/exportPdf'
 import { telechargerXlsx } from '../../utilitaires/tableur'
 import './Rapports.css'
@@ -53,20 +53,20 @@ type VenteRapport = EnregistrementDemo & {
 type SyntheseMagasin = {
   store_id: number
   store_name: string
-  sales_count: number
-  revenue: number | string
-  profit: number | string
-  expenses: number | string
-  purchases: number | string
-  stock_value: number | string
-  stock_products: number
+  sales_count?: number
+  revenue?: number | string
+  profit?: number | string
+  expenses?: number | string
+  purchases?: number | string
+  stock_value?: number | string
+  stock_products?: number
 }
 
 type SyntheseDepot = {
   name: string
-  stock_products: number
-  quantity: number | string
-  purchases: number | string
+  stock_products?: number
+  quantity?: number | string
+  purchases?: number | string
   stock_value?: number | string
 }
 
@@ -128,10 +128,7 @@ function traduireStatut(statut: string) {
 }
 
 function formaterDate(valeur: string) {
-  const date = analyserDate(valeur)
-  return date
-    ? new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
-    : 'Date inconnue'
+  return formaterDateEtHeure(valeur)?.date ?? 'Date inconnue'
 }
 
 function creerSerieVentes(ventes: VenteRapport[], periode: PeriodeRapport, debut: Date, aujourdhui: Date) {
@@ -267,7 +264,11 @@ function CarteModesPaiement({ distribution }: { distribution: { name: string; to
 }
 
 export default function Rapports() {
-  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData } = useApp()
+  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData, hasPermission } = useApp()
+  const canViewSales = hasPermission('Rapports de ventes')
+  const canViewStock = hasPermission('Rapports de stock')
+  const canViewFinancial = hasPermission('Rapports financiers')
+  const canViewCosts = hasPermission('Voir prix d’achat et marges')
   const [period, setPeriod] = useState<PeriodeRapport>('7jours')
   const [refreshingSales, setRefreshingSales] = useState(false)
   const [salesLoadState, setSalesLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -314,13 +315,13 @@ export default function Rapports() {
         key: syntheseRequestKey,
         rows: data.stores.map((store) => ({
           ...store,
-          sales_count: Number(store.sales_count),
-          revenue: Number(store.revenue),
-          profit: Number(store.profit),
-          expenses: Number(store.expenses),
-          purchases: Number(store.purchases),
-          stock_value: Number(store.stock_value),
-          stock_products: Number(store.stock_products),
+          sales_count: Number(store.sales_count ?? 0),
+          revenue: Number(store.revenue ?? 0),
+          profit: Number(store.profit ?? 0),
+          expenses: Number(store.expenses ?? 0),
+          purchases: Number(store.purchases ?? 0),
+          stock_value: Number(store.stock_value ?? 0),
+          stock_products: Number(store.stock_products ?? 0),
         })),
         centralWarehouse: data.central_warehouse ?? null,
         error: false,
@@ -358,18 +359,18 @@ export default function Rapports() {
     .map(([name, total]) => ({ name, total }))
     .sort((a, b) => b.total - a.total)
   const totauxMagasins = syntheseMagasins.reduce((totaux, magasin) => ({
-    sales_count: totaux.sales_count + magasin.sales_count,
-    revenue: totaux.revenue + Number(magasin.revenue),
-    profit: totaux.profit + Number(magasin.profit),
-    expenses: totaux.expenses + Number(magasin.expenses),
-    purchases: totaux.purchases + Number(magasin.purchases),
-    stock_value: totaux.stock_value + Number(magasin.stock_value),
-    stock_products: totaux.stock_products + magasin.stock_products,
+    sales_count: totaux.sales_count + Number(magasin.sales_count ?? 0),
+    revenue: totaux.revenue + Number(magasin.revenue ?? 0),
+    profit: totaux.profit + Number(magasin.profit ?? 0),
+    expenses: totaux.expenses + Number(magasin.expenses ?? 0),
+    purchases: totaux.purchases + Number(magasin.purchases ?? 0),
+    stock_value: totaux.stock_value + Number(magasin.stock_value ?? 0),
+    stock_products: totaux.stock_products + Number(magasin.stock_products ?? 0),
   }), { sales_count: 0, revenue: 0, profit: 0, expenses: 0, purchases: 0, stock_value: 0, stock_products: 0 })
   if (activeStore === TOUS_MAGASINS && syntheseDepot) {
-    totauxMagasins.purchases += Number(syntheseDepot.purchases)
+    totauxMagasins.purchases += Number(syntheseDepot.purchases ?? 0)
     totauxMagasins.stock_value += Number(syntheseDepot.stock_value ?? 0)
-    totauxMagasins.stock_products += syntheseDepot.stock_products
+    totauxMagasins.stock_products += Number(syntheseDepot.stock_products ?? 0)
   }
   const dateDuJour = new Intl.DateTimeFormat('fr-FR', {
     weekday: 'long',
@@ -379,9 +380,10 @@ export default function Rapports() {
   }).format(aujourdhui)
 
   function exporterPdf() {
-    const entete = ['Date', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
+    const entete = ['Date', 'Heure', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
     const lignes = ventesPeriode.map((vente) => [
       formaterDate(vente.date),
+      formaterDateEtHeure(vente.date)?.heure ?? '—',
       vente.id,
       vente.store,
       vente.customer,
@@ -406,9 +408,10 @@ export default function Rapports() {
   }
 
   function exporterExcel() {
-    const entete = ['Date', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
+    const entete = ['Date', 'Heure', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
     const lignes = ventesPeriode.map((vente) => [
       formaterDate(vente.date),
+      formaterDateEtHeure(vente.date)?.heure ?? '—',
       vente.id,
       vente.store,
       vente.customer,
@@ -516,36 +519,38 @@ export default function Rapports() {
           <div className="report-store-summary-table-wrap">
             <table className="report-store-summary-table">
               <thead><tr>
-                <th>Magasin</th><th>Ventes</th><th>Chiffre d’affaires</th><th>Bénéfice</th><th>Dépenses</th><th>Achats reçus</th><th>Valeur du stock</th><th>Références en stock</th>
+                <th>Magasin</th>
+                {canViewSales && <><th>Ventes</th><th>Chiffre d’affaires</th></>}
+                {canViewSales && canViewCosts && <th>Bénéfice</th>}
+                {canViewFinancial && <><th>Dépenses</th><th>Achats reçus</th></>}
+                {canViewStock && canViewCosts && <th>Valeur du stock</th>}
+                {canViewStock && <th>Références en stock</th>}
               </tr></thead>
               <tbody>
                 {syntheseMagasins.map((magasin) => <tr key={magasin.store_id}>
                   <th scope="row">{magasin.store_name}</th>
-                  <td>{magasin.sales_count.toLocaleString('fr-FR')}</td>
-                  <td>{formaterArgent(Number(magasin.revenue))}</td>
-                  <td>{formaterArgent(Number(magasin.profit))}</td>
-                  <td>{formaterArgent(Number(magasin.expenses))}</td>
-                  <td>{formaterArgent(Number(magasin.purchases))}</td>
-                  <td>{formaterArgent(Number(magasin.stock_value))}</td>
-                  <td>{magasin.stock_products.toLocaleString('fr-FR')}</td>
+                  {canViewSales && <><td>{Number(magasin.sales_count ?? 0).toLocaleString('fr-FR')}</td><td>{formaterArgent(Number(magasin.revenue ?? 0))}</td></>}
+                  {canViewSales && canViewCosts && <td>{formaterArgent(Number(magasin.profit ?? 0))}</td>}
+                  {canViewFinancial && <><td>{formaterArgent(Number(magasin.expenses ?? 0))}</td><td>{formaterArgent(Number(magasin.purchases ?? 0))}</td></>}
+                  {canViewStock && canViewCosts && <td>{formaterArgent(Number(magasin.stock_value ?? 0))}</td>}
+                  {canViewStock && <td>{Number(magasin.stock_products ?? 0).toLocaleString('fr-FR')}</td>}
                 </tr>)}
                 {syntheseDepot && <tr className="report-central-warehouse-row">
                   <th scope="row">{syntheseDepot.name}</th>
-                  <td>—</td><td>—</td><td>—</td><td>—</td>
-                  <td>{formaterArgent(Number(syntheseDepot.purchases))}</td>
-                  <td>{syntheseDepot.stock_value === undefined ? '—' : formaterArgent(Number(syntheseDepot.stock_value))}</td>
-                  <td>{syntheseDepot.stock_products.toLocaleString('fr-FR')}</td>
+                  {canViewSales && <><td>—</td><td>—</td></>}
+                  {canViewSales && canViewCosts && <td>—</td>}
+                  {canViewFinancial && <><td>—</td><td>{formaterArgent(Number(syntheseDepot.purchases ?? 0))}</td></>}
+                  {canViewStock && canViewCosts && <td>{syntheseDepot.stock_value === undefined ? '—' : formaterArgent(Number(syntheseDepot.stock_value))}</td>}
+                  {canViewStock && <td>{Number(syntheseDepot.stock_products ?? 0).toLocaleString('fr-FR')}</td>}
                 </tr>}
               </tbody>
               {activeStore === TOUS_MAGASINS && <tfoot><tr>
                 <th scope="row">Total entreprise</th>
-                <td>{totauxMagasins.sales_count.toLocaleString('fr-FR')}</td>
-                <td>{formaterArgent(totauxMagasins.revenue)}</td>
-                <td>{formaterArgent(totauxMagasins.profit)}</td>
-                <td>{formaterArgent(totauxMagasins.expenses)}</td>
-                <td>{formaterArgent(totauxMagasins.purchases)}</td>
-                <td>{formaterArgent(totauxMagasins.stock_value)}</td>
-                <td>{totauxMagasins.stock_products.toLocaleString('fr-FR')}</td>
+                {canViewSales && <><td>{totauxMagasins.sales_count.toLocaleString('fr-FR')}</td><td>{formaterArgent(totauxMagasins.revenue)}</td></>}
+                {canViewSales && canViewCosts && <td>{formaterArgent(totauxMagasins.profit)}</td>}
+                {canViewFinancial && <><td>{formaterArgent(totauxMagasins.expenses)}</td><td>{formaterArgent(totauxMagasins.purchases)}</td></>}
+                {canViewStock && canViewCosts && <td>{formaterArgent(totauxMagasins.stock_value)}</td>}
+                {canViewStock && <td>{totauxMagasins.stock_products.toLocaleString('fr-FR')}</td>}
               </tr></tfoot>}
             </table>
           </div>

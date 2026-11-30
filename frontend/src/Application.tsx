@@ -13,6 +13,7 @@ const TableauDeBord = lazy(() => import('./pages/TableauDeBord/TableauDeBord'))
 const Produits = lazy(() => import('./pages/Produits/Produits'))
 const Stock = lazy(() => import('./pages/Stock/Stock'))
 const CentralWarehouse = lazy(() => import('./pages/CentralWarehouse/CentralWarehouse'))
+const CentralTransfers = lazy(() => import('./pages/CentralWarehouse/CentralTransfers'))
 const Ventes = lazy(() => import('./pages/Ventes/Ventes'))
 const Magasins = lazy(() => import('./pages/Magasins/Magasins'))
 const Fournisseurs = lazy(() => import('./pages/Fournisseurs/Fournisseurs'))
@@ -70,7 +71,9 @@ export default function Application() {
         <Route path="stock-transfers" element={<Navigate to="/stock" replace />} />
         <Route path="stock-movements" element={<Navigate to="/stock" replace />} />
         <Route path="central-warehouse" element={autorise('/central-warehouse', <CentralWarehouse />)} />
-        <Route path="central-transfers/*" element={<Navigate to="/central-warehouse" replace />} />
+        <Route path="central-transfers/new" element={autorise('/central-transfers/new', <CentralTransfers />)} />
+        <Route path="central-transfers/:transferId" element={autorise('/central-transfers/detail', <CentralTransfers />)} />
+        <Route path="central-transfers" element={autorise('/central-transfers', <CentralTransfers />)} />
         <Route path="purchases" element={autorise('/purchases', <Achats />)} />
         <Route path="suppliers" element={autorise('/suppliers', <Fournisseurs />)} />
         <Route path="customers" element={autorise('/customers', <Clients />)} />

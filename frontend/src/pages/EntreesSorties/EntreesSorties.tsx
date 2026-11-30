@@ -4,6 +4,7 @@ import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
+import { formaterQuantite } from '../../utilitaires/formatage'
 import './EntreesSorties.css'
 
 type Emplacement = { id: number; type: 'store' | 'central'; name: string }
@@ -193,7 +194,7 @@ export default function EntreesSorties() {
           <label><span>Motif</span><select value={motive} onChange={(event) => setMotive(event.target.value)}>{motives.map((item) => <option key={item}>{item}</option>)}</select></label>
           <label><span>Emplacement</span><select required value={locationKey} onChange={(event) => { setLocationKey(event.target.value); setProductId('') }}><option value="">Choisir un emplacement</option>{availability.locations.map((location) => <option key={`${location.type}:${location.id}`} value={`${location.type}:${location.id}`}>{location.name}</option>)}</select></label>
           <label className="movement-field-wide"><span>Produit</span><select required value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">Choisir un produit affecté</option>{eligibleProducts.map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name}</option>)}</select></label>
-          <div className="movement-stock-note"><span>Stock disponible</span><strong>{Number(locationStock?.stock ?? 0).toLocaleString('fr-FR')} {selectedProduct?.unit ?? ''}</strong></div>
+          <div className="movement-stock-note"><span>Stock disponible</span><strong>{formaterQuantite(Number(locationStock?.stock ?? 0))} {selectedProduct?.unit ?? ''}</strong></div>
           <label><span>Quantité</span><input type="number" min="0.001" step="0.001" max={kind === 'Sortie' ? locationStock?.stock : undefined} required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="movement-field-wide"><span>Commentaire / justification</span><input maxLength={450} value={comment} onChange={(event) => setComment(event.target.value)} placeholder="Précisez le contexte de l’opération" /></label>
           <div className="movement-form-submit"><Bouton type="submit" disabled={saving || loading || (selectedLocation?.type === 'central' && !canManageCentral)}>{saving ? 'Validation…' : 'Valider'}</Bouton></div>
@@ -212,7 +213,7 @@ export default function EntreesSorties() {
         </div>
         {loading && history.length === 0 ? <p className="movement-empty">Chargement de l’historique…</p> : pageRows.length === 0 ? <p className="movement-empty">Aucune opération ne correspond à ces filtres.</p> : (
           <div className="movement-table-scroll"><table className="movement-table"><thead><tr><th>Date / référence</th><th>Type</th><th>Produit</th><th>Quantité</th><th>Emplacement</th><th>Motif / commentaire</th><th>Utilisateur</th></tr></thead><tbody>
-            {pageRows.map((row) => <tr key={row.id}><td><strong>{dateLabel(row.date)}</strong><small>{row.reference}</small></td><td><span className={`movement-type movement-type--${row.type === 'Entrée' ? 'in' : 'out'}`}>{row.type}</span></td><td><strong>{row.product}</strong><small>{row.code}</small></td><td>{row.quantity.toLocaleString('fr-FR')}</td><td>{row.location}</td><td><strong>{row.motive}</strong><small>{row.comment || '—'}</small></td><td>{row.user}</td></tr>)}
+            {pageRows.map((row) => <tr key={row.id}><td><strong>{dateLabel(row.date)}</strong><small>{row.reference}</small></td><td><span className={`movement-type movement-type--${row.type === 'Entrée' ? 'in' : 'out'}`}>{row.type}</span></td><td><strong>{row.product}</strong><small>{row.code}</small></td><td>{formaterQuantite(row.quantity)}</td><td>{row.location}</td><td><strong>{row.motive}</strong><small>{row.comment || '—'}</small></td><td>{row.user}</td></tr>)}
           </tbody></table></div>
         )}
         <div className="movement-pagination"><span>Page {page} / {pageCount}</span><div><Bouton variant="secondary" size="small" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Précédent</Bouton><Bouton variant="secondary" size="small" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>Suivant</Bouton></div></div>

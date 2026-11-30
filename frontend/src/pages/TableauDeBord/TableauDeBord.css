@@ -763,6 +763,11 @@
   font-size: 9px;
 }
 
+.activity-meta .activity-date {
+  display: grid;
+  gap: 2px;
+}
+
 .dashboard-empty-state {
   display: grid;
   min-height: 205px;
@@ -1027,6 +1032,7 @@
 }
 
 .dashboard-detail-row small {
+  white-space: pre-line;
   color: var(--tableau-de-bord-muted);
   font-size: 10px;
   line-height: 1.5;

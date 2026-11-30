@@ -4,12 +4,13 @@ export type StatutSessionCaisse = 'open' | 'closed'
 export type SessionCaisse = {
   id: string
   store: string
+  storeId: string
   cashierId: string
   cashier: string
   openedAt: string
+  isCurrentDay?: boolean
   openingAmount: number
   openingComment: string
-  saleRefs: string[]
   status: StatutSessionCaisse
   closedAt?: string
   countedAmount?: number
@@ -28,91 +29,68 @@ export type MouvementCaissePersistant = {
   reference: string
 }
 
-type StockageCaisse = Pick<Storage, 'getItem' | 'setItem'>
 type MouvementCalcul = Pick<MouvementCaissePersistant, 'type' | 'amount'>
 type VenteCaisse = { [cle: string]: unknown }
 
-export const CLE_STOCKAGE_CAISSE = 'stockmanager:caisse:v1'
-
-export function creerIdentifiantCaisse(prefixe: string) {
-  const suffixe = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  return `${prefixe}-${suffixe}`
+function lireNombreApi(record: Record<string, unknown>, key: string): number
+function lireNombreApi(record: Record<string, unknown>, key: string, optional: true): number | undefined
+function lireNombreApi(record: Record<string, unknown>, key: string, optional = false): number | undefined {
+  const value = record[key]
+  if (optional && (value === null || value === undefined || value === '')) return undefined
+  const number = Number(value)
+  if (!Number.isFinite(number)) throw new Error(`Valeur de caisse invalide : ${key}.`)
+  return number
 }
 
-function estSessionCaisse(valeur: unknown): valeur is SessionCaisse {
-  if (typeof valeur !== 'object' || valeur === null) return false
-  const session = valeur as Record<string, unknown>
-  return typeof session.id === 'string' &&
-    typeof session.store === 'string' &&
-    typeof session.cashierId === 'string' &&
-    typeof session.cashier === 'string' &&
-    typeof session.openedAt === 'string' &&
-    typeof session.openingAmount === 'number' &&
-    typeof session.openingComment === 'string' &&
-    Array.isArray(session.saleRefs) &&
-    session.saleRefs.every((reference) => typeof reference === 'string') &&
-    (session.status === 'open' || session.status === 'closed') &&
-    (session.closedAt === undefined || typeof session.closedAt === 'string') &&
-    (session.countedAmount === undefined || typeof session.countedAmount === 'number') &&
-    (session.expectedAmount === undefined || typeof session.expectedAmount === 'number') &&
-    (session.difference === undefined || typeof session.difference === 'number') &&
-    (session.closingReason === undefined || typeof session.closingReason === 'string')
-}
+export function mapperSessionCaisse(record: Record<string, unknown>, storeNames: Map<number, string>): SessionCaisse {
+  if (record.status !== 'open' && record.status !== 'closed') throw new Error('Statut de session de caisse invalide.')
+  const storeId = String(record.store ?? '')
+  const id = String(record.id ?? '')
+  const openedAt = String(record.opened_at ?? '')
+  if (!id || !storeId || !openedAt) throw new Error('Session de caisse incomplète reçue du serveur.')
 
-function estMouvementCaisse(valeur: unknown): valeur is MouvementCaissePersistant {
-  if (typeof valeur !== 'object' || valeur === null) return false
-  const mouvement = valeur as Record<string, unknown>
-  return typeof mouvement.id === 'string' &&
-    typeof mouvement.sessionId === 'string' &&
-    (mouvement.type === 'Entrée' || mouvement.type === 'Dépense' || mouvement.type === 'Retrait') &&
-    typeof mouvement.amount === 'number' &&
-    typeof mouvement.reason === 'string' &&
-    typeof mouvement.occurredAt === 'string' &&
-    typeof mouvement.reference === 'string'
-}
-
-function obtenirStockage(stockage?: StockageCaisse): StockageCaisse | null {
-  if (stockage) return stockage
-  return typeof window === 'undefined' ? null : window.localStorage
-}
-
-export function lireDonneesCaisse(stockage?: StockageCaisse): { sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] } {
-  const cible = obtenirStockage(stockage)
-  if (!cible) return { sessions: [], movements: [] }
-  const valeur = cible.getItem(CLE_STOCKAGE_CAISSE)
-  if (!valeur) return { sessions: [], movements: [] }
-
-  let contenu: unknown
-  try {
-    contenu = JSON.parse(valeur)
-  } catch {
-    throw new Error('Les données locales de caisse sont illisibles. Elles n’ont pas été remplacées.')
+  const countedAmount = lireNombreApi(record, 'counted_amount', true)
+  const expectedAmount = lireNombreApi(record, 'expected_amount', true)
+  const difference = lireNombreApi(record, 'variance_amount', true)
+  return {
+    id,
+    storeId,
+    store: String(record.store_name ?? storeNames.get(Number(storeId)) ?? storeId),
+    cashierId: String(record.opened_by ?? ''),
+    cashier: String(record.opened_by_name ?? ''),
+    openedAt,
+    ...(typeof record.is_current_day === 'boolean' ? { isCurrentDay: record.is_current_day } : {}),
+    openingAmount: lireNombreApi(record, 'opening_amount'),
+    openingComment: String(record.opening_note ?? ''),
+    status: record.status,
+    ...(record.closed_at ? { closedAt: String(record.closed_at) } : {}),
+    ...(countedAmount === undefined ? {} : { countedAmount }),
+    ...(expectedAmount === undefined ? {} : { expectedAmount }),
+    ...(difference === undefined ? {} : { difference }),
+    ...(record.closing_note ? { closingReason: String(record.closing_note) } : {}),
   }
-  if (typeof contenu !== 'object' || contenu === null) {
-    throw new Error('Les données locales de caisse ne correspondent pas au format attendu.')
-  }
-  const donnees = contenu as Record<string, unknown>
-  if (!Array.isArray(donnees.sessions) || !donnees.sessions.every(estSessionCaisse) ||
-      !Array.isArray(donnees.movements) || !donnees.movements.every(estMouvementCaisse)) {
-    throw new Error('Les données locales de caisse sont incomplètes ou invalides.')
-  }
-  return { sessions: donnees.sessions, movements: donnees.movements }
 }
 
-export function enregistrerDonneesCaisse(
-  donnees: { sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] },
-  stockage?: StockageCaisse,
-) {
-  const cible = obtenirStockage(stockage)
-  if (!cible) throw new Error('Le stockage local est indisponible dans cet environnement.')
-  try {
-    cible.setItem(CLE_STOCKAGE_CAISSE, JSON.stringify(donnees))
-  } catch (erreur) {
-    throw new Error(erreur instanceof Error
-      ? `Impossible de conserver les données de caisse sur cet appareil : ${erreur.message}`
-      : 'Impossible de conserver les données de caisse sur cet appareil.', { cause: erreur })
+export function mapperMouvementCaisse(record: Record<string, unknown>): MouvementCaissePersistant {
+  const movementTypes: Record<string, TypeMouvementCaisse> = {
+    in: 'Entrée',
+    out: 'Dépense',
+    expense: 'Dépense',
+    withdraw: 'Retrait',
+  }
+  const id = String(record.id ?? '')
+  const sessionId = String(record.cash_session ?? '')
+  const type = movementTypes[String(record.movement_type ?? '')]
+  const occurredAt = String(record.occurred_at ?? '')
+  if (!id || !sessionId || !type || !occurredAt) throw new Error('Mouvement de caisse invalide reçu du serveur.')
+  return {
+    id,
+    sessionId,
+    type,
+    amount: lireNombreApi(record, 'amount'),
+    reason: String(record.reason ?? ''),
+    occurredAt,
+    reference: `MVT-${id}`,
   }
 }
 
@@ -146,5 +124,5 @@ export function dateLocaleISO(date: Date) {
 }
 
 export function estSessionDuJour(session: SessionCaisse, date = new Date()) {
-  return dateLocaleISO(new Date(session.openedAt)) === dateLocaleISO(date)
+  return session.isCurrentDay ?? dateLocaleISO(new Date(session.openedAt)) === dateLocaleISO(date)
 }

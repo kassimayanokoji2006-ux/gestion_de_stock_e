@@ -51,7 +51,74 @@ class BusinessSettings(models.Model):
             ("cash_force_close", "Can force close cash sessions"),
             ("dashboard_view", "Can view dashboard"),
             ("users_manage", "Can manage users"),
+            ("users_view", "Can view users"),
+            ("users_create", "Can create users"),
+            ("users_update", "Can update users"),
+            ("users_deactivate", "Can deactivate users"),
+            ("users_reactivate", "Can reactivate users"),
+            ("users_assign_roles", "Can assign user roles"),
+            ("users_manage_permissions", "Can manage user permissions"),
             ("stores_manage", "Can manage stores"),
+            ("stores_view", "Can view stores"),
+            ("settings_view", "Can view settings"),
+            ("settings_business_update", "Can update business settings"),
+            ("settings_store_update", "Can update store settings"),
+            ("settings_cash_update", "Can update cash settings"),
+            ("products_view", "Can view products"),
+            ("products_create", "Can create products"),
+            ("products_update", "Can update products"),
+            ("products_delete", "Can delete products"),
+            ("products_price_purchase", "Can update purchase prices"),
+            ("products_price_sale", "Can update sale prices"),
+            ("categories_manage", "Can manage product categories"),
+            ("stock_entry", "Can record stock receipts"),
+            ("stock_exit", "Can record stock issues"),
+            ("stock_adjust", "Can adjust stock"),
+            ("inventory_count", "Can count stock"),
+            ("inventory_validate", "Can validate stock counts"),
+            ("stock_movements_view", "Can view stock movements"),
+            ("stock_other_stores", "Can view stock in other stores"),
+            ("sales_recent_view", "Can view recent sales"),
+            ("sales_other_cashiers", "Can view sales by other cashiers"),
+            ("sales_export", "Can export sales"),
+            ("cash_open", "Can open a cash session"),
+            ("cash_own_view", "Can view own cash sessions"),
+            ("cash_other_view", "Can view other cash sessions"),
+            ("cash_record_in", "Can record cash receipts"),
+            ("cash_record_out", "Can record cash withdrawals"),
+            ("cash_close_own", "Can close own cash sessions"),
+            ("cash_close_other", "Can close other cash sessions"),
+            ("cash_variance_view", "Can view cash variances"),
+            ("purchases_view", "Can view purchases"),
+            ("purchases_create", "Can create purchases"),
+            ("purchases_update", "Can update purchases"),
+            ("purchases_validate", "Can validate purchases"),
+            ("purchases_cancel", "Can cancel purchases"),
+            ("purchases_history", "Can view purchase history"),
+            ("customers_create", "Can create customers"),
+            ("customers_update", "Can update customers"),
+            ("customers_delete", "Can delete customers"),
+            ("customers_history", "Can view customer history"),
+            ("suppliers_view", "Can view suppliers"),
+            ("suppliers_create", "Can create suppliers"),
+            ("suppliers_update", "Can update suppliers"),
+            ("suppliers_delete", "Can delete suppliers"),
+            ("suppliers_history", "Can view supplier history"),
+            ("receivables_view", "Can view receivables"),
+            ("receivables_manage", "Can manage receivables"),
+            ("payments_view", "Can view payments"),
+            ("payments_record", "Can record payments"),
+            ("payments_update", "Can update payments"),
+            ("payments_verify", "Can verify payments"),
+            ("expenses_view", "Can view expenses"),
+            ("expenses_create", "Can create expenses"),
+            ("expenses_update", "Can update expenses"),
+            ("expenses_delete", "Can delete expenses"),
+            ("expenses_validate", "Can validate expenses"),
+            ("reports_sales_view", "Can view sales reports"),
+            ("reports_stock_view", "Can view stock reports"),
+            ("reports_financial_view", "Can view financial reports"),
+            ("reports_export", "Can export reports"),
             ("central_warehouse_view", "Can view the central warehouse"),
             ("central_stock_view", "Can view central stock"),
             ("central_stock_manage", "Can manage central warehouse stock"),
@@ -398,6 +465,7 @@ class CashSession(models.Model):
     opened_at = models.DateTimeField()
     closed_at = models.DateTimeField(null=True, blank=True)
     opening_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    opening_note = models.CharField(max_length=500, blank=True, default="")
     expected_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     counted_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     variance_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
@@ -465,6 +533,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         CASHIER = "cashier", "Cashier"
         STOREKEEPER = "storekeeper", "Storekeeper"
         ACCOUNTANT = "accountant", "Accountant"
+        CUSTOM = "custom", "Custom user"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -517,7 +586,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         constraints = [
             models.UniqueConstraint(fields=("email",), name="uq_users_email"),
             models.CheckConstraint(
-                condition=Q(role__in=("owner", "manager", "cashier", "storekeeper", "accountant")),
+                condition=Q(role__in=("owner", "manager", "cashier", "storekeeper", "accountant", "custom")),
                 name="chk_users_role",
             ),
             models.CheckConstraint(
@@ -1370,6 +1439,8 @@ class CashMovement(models.Model):
     class MovementType(models.TextChoices):
         IN = "in", "Incoming"
         OUT = "out", "Outgoing"
+        EXPENSE = "expense", "Expense"
+        WITHDRAWAL = "withdraw", "Withdrawal"
 
     id = UnsignedBigAutoField(primary_key=True)
     cash_session = models.ForeignKey(
@@ -1397,10 +1468,7 @@ class CashMovement(models.Model):
             models.Index(fields=("created_by",), name="idx_cm_created_by"),
         ]
         constraints = [
-            models.CheckConstraint(
-                condition=Q(movement_type__in=("in", "out")),
-                name="chk_cm_type",
-            ),
+            models.CheckConstraint(condition=Q(movement_type__in=("in", "out", "expense", "withdraw")), name="chk_cm_type"),
             models.CheckConstraint(condition=Q(amount__gt=0), name="chk_cm_amount"),
         ]
 

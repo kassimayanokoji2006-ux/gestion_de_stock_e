@@ -37,7 +37,8 @@ import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { EnregistrementDemo } from '../../types'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
-import { formaterArgent } from '../../utilitaires/formatage'
+import { formaterArgent, formaterDateEtHeure, formaterQuantite } from '../../utilitaires/formatage'
+import { obtenirStatutStock } from '../../utilitaires/statutStock'
 import './TableauDeBord.css'
 
 const graphiqueColors = [
@@ -245,7 +246,7 @@ export default function TableauDeBord() {
     apiClient.get<{
       count: number
       revenue: string | number
-      profit: string | number
+      profit?: string | number
       top_products: { product_name_snapshot: string; quantity: string | number }[]
     }>('/sales/stats/', {
       params: { from: dashboardStartDate, to: dashboardEndDate, ...(storeIdForStats ? { store: String(storeIdForStats) } : {}) },
@@ -253,7 +254,7 @@ export default function TableauDeBord() {
       if (active) setDashboardStats({
         count: data.count,
         revenue: Number(data.revenue),
-        profit: Number(data.profit),
+        profit: Number(data.profit ?? 0),
         topProducts: data.top_products.map((product) => ({ ...product, quantity: Number(product.quantity) })),
       })
     }).catch(() => { if (active) setDashboardStats(null) })
@@ -322,11 +323,19 @@ export default function TableauDeBord() {
     (sum, article) => sum + Math.max(0, (Number(article.amount) || 0) - (Number(article.paid) || 0)),
     0,
   )
-  const basStock = products.filter((produit) => produit.status === 'Stock bas' || produit.status === 'Rupture')
-  const stockDetailProducts = [...products].sort((premier, second) => {
-    const priority = (produit: EnregistrementDemo) => produit.status === 'Rupture' ? 0 : produit.status === 'Stock bas' ? 1 : 2
+  const produitAvecStatutStock: Array<EnregistrementDemo & { stockStatus: string }> = products.map((produit) => ({
+    ...produit,
+    stockStatus: ['Inactif', 'inactive'].includes(String(produit.status))
+      ? String(produit.status)
+      : obtenirStatutStock(Number(produit.stock) || 0, Number(produit.reorderLevel ?? 12)),
+  }))
+  const stockDetailProducts = [...produitAvecStatutStock].sort((premier, second) => {
+    const priority = (produit: typeof produitAvecStatutStock[number]) => produit.stockStatus === 'Rupture' ? 0 : produit.stockStatus === 'Stock bas' ? 1 : 2
     return priority(premier) - priority(second)
   })
+  const basStock = stockDetailProducts.filter((produit) => (
+    produit.stockStatus === 'Stock bas' || produit.stockStatus === 'Rupture'
+  ))
   const duReceivables = receivables.filter((enregistrement) => Number(enregistrement.amount) > Number(enregistrement.paid))
   const duFournisseurDebts = suppliers.filter((fournisseur) => Number(fournisseur.balance) > 0)
   const actifMagasinCompte = tableauDeBordStores.filter((magasin) => magasin.status === 'Actif').length
@@ -390,7 +399,7 @@ export default function TableauDeBord() {
       kind: 'stock' as const,
       icon: Boxes,
       title: String(mouvement.product),
-      description: `${String(mouvement.type)} · ${Number(mouvement.quantity) > 0 ? '+' : ''}${String(mouvement.quantity)} ${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? `· ${String(mouvement.store)}` : ''}`,
+      description: `${String(mouvement.type)} · ${Number(mouvement.quantity) > 0 ? '+' : ''}${formaterQuantite(String(mouvement.quantity))} ${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? `· ${String(mouvement.store)}` : ''}`,
       date: String(mouvement.date ?? ''),
       timestamp: analyserEnregistrementDate(mouvement.date)?.getTime() ?? 0,
     })),
@@ -426,7 +435,7 @@ export default function TableauDeBord() {
     sales: periodeVentes.map((vente) => ({
       id: vente.id,
       title: String(vente.id),
-      subtitle: `${String(vente.date)} · ${String(vente.customer)}${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? ` · ${String(vente.store)}` : ''}`,
+      subtitle: `${formaterDateEtHeure(String(vente.date))?.date ?? 'Date inconnue'}\n${formaterDateEtHeure(String(vente.date))?.heure ?? ''} · ${String(vente.customer)}${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? ` · ${String(vente.store)}` : ''}`,
       value: formaterArgent(Number(vente.total) || 0),
       status: String(vente.status),
     })),
@@ -447,8 +456,8 @@ export default function TableauDeBord() {
     stock: stockDetailProducts.map((produit) => ({
       id: produit.id,
       title: String(produit.name),
-      subtitle: `${String(produit.category)} · ${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? `${String(produit.store)} · ` : ''}${Number(produit.stock) || 0} ${String(produit.unit)} disponible(s)`,
-      status: String(produit.status),
+      subtitle: `${String(produit.category)} · ${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? `${String(produit.store)} · ` : ''}${formaterQuantite(Number(produit.stock) || 0)} ${String(produit.unit)} disponible(s)`,
+      status: String(produit.stockStatus),
     })),
     receivables: duReceivables.map((creance) => ({
       id: creance.id,
@@ -527,9 +536,9 @@ export default function TableauDeBord() {
       <section className="stats-grid" aria-label="Indicateurs clés">
         <CarteStatistique label="Chiffre d’affaires" value={formaterArgent(visibleDashboardStats?.revenue ?? ventesTotal)} trend={tendanceChiffreAffaires} detail={tendanceChiffreAffaires ? 'vs période précédente' : `${visibleDashboardStats?.count ?? periodeVentes.length} vente(s) · ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={CircleDollarSign} tone="blue" onClick={() => setDetail('sales')} />
         <CarteStatistique label="Nombre de ventes" value={new Intl.NumberFormat('fr-FR').format(visibleDashboardStats?.count ?? periodeVentes.length)} trend={tendanceNombreVentes} detail={tendanceNombreVentes ? 'vs période précédente' : `Sur ${periodeLibelle.toLocaleLowerCase('fr')}`} icon={ShoppingCart} tone="sky" onClick={() => setDetail('sales')} />
-        <CarteStatistique label="Bénéfice brut" value={visibleDashboardStats ? formaterArgent(visibleDashboardStats.profit) : '—'} detail={visibleDashboardStats ? 'Ventes moins coût des articles' : 'Statistiques indisponibles'} icon={TrendingUp} tone="green" />
+        <CarteStatistique label="Bénéfice brut" value={visibleDashboardStats && hasPermission('Voir prix d’achat et marges') ? formaterArgent(visibleDashboardStats.profit) : '—'} detail={visibleDashboardStats && hasPermission('Voir prix d’achat et marges') ? 'Ventes moins coût des articles' : 'Permission de consultation du coût requise'} icon={TrendingUp} tone="green" />
         <CarteStatistique label="Valeur du stock" value={formaterArgent(inventaireValeur)} detail="Valorisation au prix de vente" icon={Boxes} tone="blue" onClick={() => setDetail('stock')} />
-        <CarteStatistique label="Stock à surveiller" value={String(basStock.length)} detail={`${basStock.filter((produit) => produit.status === 'Rupture').length} rupture(s) · ${basStock.filter((produit) => produit.status === 'Stock bas').length} stock(s) bas`} icon={Package} tone="amber" onClick={() => setDetail('stock')} />
+        <CarteStatistique label="Stock à surveiller" value={String(basStock.length)} detail={`${basStock.filter((produit) => produit.stockStatus === 'Rupture').length} rupture(s) · ${basStock.filter((produit) => produit.stockStatus === 'Stock bas').length} stock(s) bas`} icon={Package} tone="amber" onClick={() => setDetail('stock')} />
         {centralWarehouseStats && <CarteStatistique label="Stock du dépôt central" value={centralWarehouseStats.stock_value === undefined ? `${new Intl.NumberFormat('fr-FR').format(centralWarehouseStats.quantity)} article(s)` : formaterArgent(centralWarehouseStats.stock_value)} detail={`${centralWarehouseStats.product_count} référence(s) · ${new Intl.NumberFormat('fr-FR').format(centralWarehouseStats.in_transit_quantity)} en transit`} icon={Warehouse} tone="sky" onClick={() => navigate('/central-warehouse')} />}
       </section>
 
@@ -587,7 +596,7 @@ export default function TableauDeBord() {
                     </defs>
                     <CartesianGrid vertical={false} stroke="var(--couleur-bordure)" strokeDasharray="3 5" />
                     <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: 'var(--couleur-estompee)', fontSize: 11 }} interval={graphiqueTickInterval} dy={9} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--couleur-estompee)', fontSize: 10 }} tickFormatter={(valeur: number) => valeur >= 1_000_000 ? `${(valeur / 1_000_000).toLocaleString('fr-FR')} M` : new Intl.NumberFormat('fr-FR').format(valeur)} width={44} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--couleur-estompee)', fontSize: 10 }} tickFormatter={(valeur: number) => valeur >= 1_000_000 ? `${(valeur / 1_000_000).toLocaleString('fr-FR')} M` : new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(valeur)} width={44} />
                     <Tooltip
                       labelFormatter={(libelle) => String(libelle)}
                       formatter={(valeur, nom) => [formaterArgent(Number(valeur)), String(nom)]}
@@ -608,7 +617,7 @@ export default function TableauDeBord() {
           </div>
           {visibleDashboardStats.topProducts.length === 0
             ? <div className="chart-empty-state">Aucun produit vendu sur cette période.</div>
-            : <ol className="top-products-list">{visibleDashboardStats.topProducts.map((product, index) => <li key={product.product_name_snapshot}><span>{index + 1}</span><strong>{product.product_name_snapshot}</strong><b>{product.quantity.toLocaleString('fr-FR')}</b></li>)}</ol>}
+            : <ol className="top-products-list">{visibleDashboardStats.topProducts.map((product, index) => <li key={product.product_name_snapshot}><span>{index + 1}</span><strong>{product.product_name_snapshot}</strong><b>{formaterQuantite(product.quantity)}</b></li>)}</ol>}
         </article>}
 
         <article className="panel distribution-panel">
@@ -672,6 +681,7 @@ export default function TableauDeBord() {
             <div className="recent-activity-list">
               {recentActivite.map((article) => {
                 const Icone = article.icon
+                const dateAffichee = formaterDateEtHeure(article.date)
                 return (
                   <div className="recent-activity-item" key={article.id}>
                     <span className={`activity-icon activity-icon--${article.kind}`}><Icone aria-hidden="true" /></span>
@@ -681,7 +691,7 @@ export default function TableauDeBord() {
                     </span>
                     <span className="activity-meta">
                       {article.amount !== undefined && <strong>{formaterArgent(article.amount)}</strong>}
-                      <small>{article.date || 'Date non renseignée'}</small>
+                      <small className="activity-date">{dateAffichee ? <><span>{dateAffichee.date}</span><span>{dateAffichee.heure}</span></> : 'Date non renseignée'}</small>
                     </span>
                   </div>
                 )
@@ -702,9 +712,9 @@ export default function TableauDeBord() {
           <div className="dashboard-alert-list">
             {basStock.slice(0, 3).map((produit) => (
               <Link className="dashboard-alert-item" to="/stock" key={`product-${produit.id}`}>
-                <span className={`alert-icon ${produit.status === 'Rupture' ? 'alert-icon--danger' : 'alert-icon--warning'}`}><Package aria-hidden="true" /></span>
+                <span className={`alert-icon ${produit.stockStatus === 'Rupture' ? 'alert-icon--danger' : 'alert-icon--warning'}`}><Package aria-hidden="true" /></span>
                 <span className="alert-copy"><strong>{String(produit.name)}</strong><small>{isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? `${String(produit.store)} · ` : ''}{Number(produit.stock) || 0} {String(produit.unit)} restant(s)</small></span>
-                <BadgeStatut status={String(produit.status)} />
+                <BadgeStatut status={String(produit.stockStatus)} />
               </Link>
             ))}
             {duReceivables.slice(0, 2).map((creance) => (

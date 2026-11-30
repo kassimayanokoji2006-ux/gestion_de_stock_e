@@ -9,7 +9,7 @@ import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
-import { formaterArgent } from '../../utilitaires/formatage'
+import { formaterArgent, formaterDateEtHeure, formaterQuantite } from '../../utilitaires/formatage'
 import './Ventes.css'
 
 type ArticlePanier = {
@@ -77,13 +77,7 @@ function ContenuRecu({ vente, articles, caissier }: { vente: EnregistrementDemo;
   const remise = lireMontant(vente.discount_amount)
   const tva = lireMontant(vente.tax_amount)
   const total = lireMontant(vente.total_amount ?? vente.total, sousTotal - remise + tva)
-  const date = new Date(String(vente.date ?? ''))
-  const dateLisible = Number.isNaN(date.getTime())
-    ? 'Date non renseignée'
-    : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short' }).format(date)
-  const heureLisible = Number.isNaN(date.getTime())
-    ? ''
-    : new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' }).format(date)
+  const dateLisible = formaterDateEtHeure(String(vente.date ?? ''))
 
   return (
     <div className="receipt-paper">
@@ -91,7 +85,8 @@ function ContenuRecu({ vente, articles, caissier }: { vente: EnregistrementDemo;
       <h3>REÇU DE VENTE</h3>
       <p className="receipt-number">N° Reçu : <strong>#{String(vente.id)}</strong></p>
       <div className="receipt-meta">
-        <div><span>Date</span><strong>{dateLisible}{heureLisible && ` · ${heureLisible}`}</strong></div>
+        <div><strong>{dateLisible?.date ?? '—'}</strong></div>
+        {dateLisible && <div><strong>{dateLisible.heure}</strong></div>}
         <div><span>Magasin</span><strong>{String(vente.store ?? 'Non renseigné')}</strong></div>
         <div><span>Caissier</span><strong>{String(vente.seller || caissier || 'Non renseigné')}</strong></div>
         <div><span>Client</span><strong>{String(vente.customer ?? 'Client comptoir')}</strong></div>
@@ -102,7 +97,7 @@ function ContenuRecu({ vente, articles, caissier }: { vente: EnregistrementDemo;
         {articles.length > 0 ? articles.map((article) => (
           <div className="receipt-table-row" key={article.id}>
             <span className="receipt-product-name">{article.name}</span>
-            <span>{article.quantity} {article.unit}</span>
+            <span>{formaterQuantite(article.quantity)} {article.unit}</span>
             <span>{formaterArgent(article.price)}</span>
             <strong>{formaterArgent(article.total)}</strong>
           </div>
@@ -163,7 +158,7 @@ function lireSavedCart(magasin: string) {
 }
 
 export default function Ventes() {
-  const { resources, activeStore, currentAccount, cashSessionOpen, cashSession, associateCashSale, notify, refreshData, refreshSalesData, hasPermission } = useApp()
+  const { resources, activeStore, currentAccount, cashSessionOpen, cashSessionNeedsClosing, notify, refreshData, refreshSalesData, hasPermission } = useApp()
   const [query, setQuery] = useState('')
   const [catalogView, setCatalogView] = useState<'search' | 'categories'>('search')
   const [selectedCategory, setSelectedCategory] = useState('Toutes les catégories')
@@ -171,10 +166,15 @@ export default function Ventes() {
   const [savedCart] = useState(() => lireSavedCart(activeStore))
   const [cart, setCart] = useState<ArticlePanier[]>(savedCart.items)
   const [cartWarning, setCartWarning] = useState(savedCart.warning)
-  const [customer, setCustomer] = useState('Client comptoir')
+  const [customer, setCustomer] = useState('Comptoir')
+  const [selectedCustomer, setSelectedCustomer] = useState<EnregistrementDemo | null>(null)
+  const [customerSuggestions, setCustomerSuggestions] = useState<EnregistrementDemo[]>([])
+  const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
+  const [customerSearchError, setCustomerSearchError] = useState(false)
+  const [customerSearchLoading, setCustomerSearchLoading] = useState(false)
   const [saleType, setSaleType] = useState<'Détail' | 'Gros'>('Détail')
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
-  const [amountReceived, setAmountReceived] = useState('')
+  const [amountReceived, setAmountReceived] = useState<string | undefined>()
   const [receipt, setReceipt] = useState<EnregistrementDemo | null>(null)
   const [afficherToutesVentes, setAfficherToutesVentes] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -212,6 +212,48 @@ export default function Ventes() {
     const dateB = Date.parse(String(b.date ?? ''))
     return (Number.isNaN(dateB) ? 0 : dateB) - (Number.isNaN(dateA) ? 0 : dateA)
   }), [resources.sales])
+  const customers = resources.customers
+  useEffect(() => {
+    const nom = customer.trim()
+    if (!nom || nom.toLocaleLowerCase('fr') === 'comptoir' || nom.toLocaleLowerCase('fr') === 'client comptoir') return
+
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => {
+      setCustomerSearchLoading(true)
+      setCustomerSearchError(false)
+      void apiClient.get<Record<string, unknown>[]>('/customers/', {
+        params: { search: nom },
+        signal: controller.signal,
+      }).then(({ data }) => {
+        const clientsConnus = new Map(customers.map((client) => [String(client.id), client]))
+        setCustomerSuggestions(data
+          .filter((row) => row.status === 'active' && typeof row.name === 'string')
+          .map((row) => {
+            const clientConnu = clientsConnus.get(String(row.id))
+            return {
+              id: String(row.id),
+              name: String(row.name),
+              type: row.customer_type === 'wholesale' ? 'Gros' : 'Détail',
+              creditLimit: Number(row.credit_limit ?? 0),
+              balance: Number(clientConnu?.balance ?? 0),
+              status: 'Actif',
+            }
+          }))
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setCustomerSuggestions([])
+          setCustomerSearchError(true)
+        }
+      }).finally(() => {
+        if (!controller.signal.aborted) setCustomerSearchLoading(false)
+      })
+    }, 250)
+
+    return () => {
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [customer, customers])
   useEffect(() => {
     let active = true
     void refreshSalesData(true).then((success) => {
@@ -220,14 +262,18 @@ export default function Ventes() {
     return () => { active = false }
   }, [refreshSalesData])
   const total = cart.reduce((sum, article) => sum + article.price * article.quantity, 0)
+  const receivedAmount = Number(amountReceived ?? total)
   const receiptArticles = receipt ? lireArticlesVendus(receipt.items) : []
-  const customers = resources.customers
-  const selectionneClient = customers.find((article) => article.name === customer)
+  const nomClientComptoir = !customer.trim() || ['comptoir', 'client comptoir'].includes(customer.trim().toLocaleLowerCase('fr'))
+  const selectionneClient = nomClientComptoir ? undefined : selectedCustomer ?? customers.find((article) => (
+    String(article.name).trim().toLocaleLowerCase('fr') === customer.trim().toLocaleLowerCase('fr')
+  ))
+  const nomClientVente = nomClientComptoir ? 'Comptoir' : String(selectionneClient?.name ?? customer.trim())
   const creditSolde = Number(selectionneClient?.balance ?? 0)
   const creditLimit = Number(selectionneClient?.creditLimit ?? 0)
   const creditBloque = selectionneClient?.status === 'En retard' || creditLimit <= creditSolde || total > creditLimit - creditSolde
   const peutEncaisser = Boolean(activeStore) && activeStore !== TOUS_MAGASINS && cart.length > 0 && !submitting && cashSessionOpen &&
-    hasPermission('Vendre') && (paymentMethod !== 'Crédit' || !creditBloque)
+    hasPermission('Vendre') && (paymentMethod !== 'Crédit' || !creditBloque || hasPermission('Débloquer un crédit'))
   const nombreArticlesPanier = cart.reduce((sum, article) => sum + article.quantity, 0)
 
   function ouvrirRechercheScanner() {
@@ -310,11 +356,11 @@ export default function Ventes() {
       notify('Magasin requis', 'Sélectionnez un magasin précis avant de valider la vente.', 'error')
       return
     }
-    if (paymentMethod === 'Crédit' && (!selectionneClient || customer === 'Client comptoir' || creditBloque)) {
+    if (paymentMethod === 'Crédit' && (!selectionneClient || creditBloque)) {
       notify('Crédit indisponible', 'Choisissez un client admissible disposant d’un plafond suffisant.', 'error')
       return
     }
-    if (paymentMethod === 'Espèces' && Number(amountReceived) < total) {
+    if (paymentMethod === 'Espèces' && receivedAmount < total) {
       notify('Paiement incomplet', 'Le montant reçu doit couvrir le total de la vente.', 'error')
       return
     }
@@ -326,19 +372,20 @@ export default function Ventes() {
     }
     encaisserVerrou.current = true
     setSubmitting(true)
-    const caisseSessionId = cashSession?.id ?? null
     try {
       const { data } = await apiClient.post<Record<string, unknown>>('/sales/checkout/', {
         store: Number(magasin.id),
         customer: selectionneClient ? Number(selectionneClient.id) : null,
+        customer_name: !selectionneClient && !nomClientComptoir ? customer.trim() : '',
         sale_type: saleType === 'Gros' ? 'wholesale' : 'retail',
         method: mapPaymentMethod(paymentMethod),
-        amount_received: Number(amountReceived || total),
+        amount_received: receivedAmount,
         items: cart.map((article) => ({ product: Number(article.id), quantity: article.quantity })),
       })
       const vente: EnregistrementDemo = {
         id: String(data.sale_number ?? data.id),
-        customer,
+        cashSessionId: String(data.cash_session ?? ''),
+        customer: nomClientVente,
         store: activeStore,
         seller: String(currentAccount.name ?? ''),
         method: paymentMethod,
@@ -351,23 +398,20 @@ export default function Ventes() {
         status: 'Payée',
         items: JSON.stringify(cart.map(({ id, name, unit, price, quantity }) => ({ id, name, unit, price, quantity }))),
       }
-      let associationCaisseEnregistree = true
-      try {
-        associateCashSale(vente.id, caisseSessionId)
-      } catch {
-        associationCaisseEnregistree = false
-      }
       const [, salesUpdated] = await Promise.all([refreshData(), refreshSalesData(true)])
       setSalesLoadState(salesUpdated ? 'ready' : 'error')
       setReceipt(vente)
       validerCart([])
-      setAmountReceived('')
+      setAmountReceived(undefined)
+      setCustomer('Comptoir')
+      setSelectedCustomer(null)
+      setCustomerSuggestions([])
+      setCustomerSearchError(false)
+      setCustomerSearchLoading(false)
       notify(
-        associationCaisseEnregistree ? 'Vente enregistrée' : 'Association à la caisse impossible',
-        associationCaisseEnregistree
-          ? `${vente.id} · ${formaterArgent(Number(vente.total))} · enregistrée dans la base de données.`
-          : `La vente ${vente.id} est enregistrée, mais son association locale à la session de caisse n’a pas pu être sauvegardée.`,
-        associationCaisseEnregistree ? 'success' : 'error',
+        'Vente enregistrée',
+        `${vente.id} · ${formaterArgent(Number(vente.total))} · enregistrée dans la base de données.`,
+        'success',
       )
     } catch {
       notify('Vente non enregistrée', 'Le serveur a refusé la vente. Vérifiez la caisse, le stock et le paiement.', 'error')
@@ -385,7 +429,10 @@ export default function Ventes() {
         <div className="sales-hero-decoration" aria-hidden="true"><ShoppingBag /><Package /></div>
       </div>
       {!cashSessionOpen && (
-        <div className="cash-required-banner" role="status"><span>Une session de caisse doit être ouverte avant de valider une vente.</span><Link to="/cash">Ouvrir la caisse <ArrowRight /></Link></div>
+        <div className="cash-required-banner" role="status">
+          <span>{cashSessionNeedsClosing ? 'Clôturez la session de caisse de la veille avant de vendre.' : 'Une session de caisse doit être ouverte avant de valider une vente.'}</span>
+          <Link to="/cash">{cashSessionNeedsClosing ? 'Clôturer la caisse' : 'Ouvrir la caisse'} <ArrowRight /></Link>
+        </div>
       )}
       {activeStore === TOUS_MAGASINS && <div className="cash-required-banner" role="status"><span>Choisissez un magasin précis pour créer une vente.</span></div>}
       {cartWarning && <div className="cart-storage-warning">Le panier temporaire n’a pas pu être conservé : {cartWarning}</div>}
@@ -399,10 +446,6 @@ export default function Ventes() {
             <div className="sales-mode-switch" role="group" aria-label="Type de vente">
               {(['Détail', 'Gros'] as const).map((type) => <button type="button" className={saleType === type ? 'sales-mode--active' : ''} key={type} onClick={() => {
                 setSaleType(type)
-                const premierMatchingClient = type === 'Gros'
-                  ? customers.find((article) => article.type === 'Gros')
-                  : customers.find((article) => article.type === 'Détail')
-                setCustomer(premierMatchingClient ? String(premierMatchingClient.name) : 'Client comptoir')
               }}>{type === 'Détail' ? 'Vente au détail' : 'Vente en gros'}</button>)}
             </div>
           </div>
@@ -424,7 +467,7 @@ export default function Ventes() {
             {filteredProducts.map((produit) => (
               <button type="button" className="sales-product-card" key={produit.id} onClick={() => ajouterProduit(produit.id)}>
                 <span className="sales-product-icon"><Package aria-hidden="true" /></span>
-                <span className="sales-product-info"><strong>{String(produit.name)}</strong><small>{String(produit.code)} <i /> Stock : {Number(produit.stock)} {String(produit.unit)}</small></span>
+                <span className="sales-product-info"><strong>{String(produit.name)}</strong><small>{String(produit.code)} <i /> Stock : {formaterQuantite(Number(produit.stock))} {String(produit.unit)}</small></span>
                 <b>{formaterArgent(Number(produit.price))}</b>
                 <span className="sales-add-icon" aria-hidden="true"><Plus /></span>
               </button>
@@ -437,10 +480,60 @@ export default function Ventes() {
           <div className="sales-cart-heading"><div className="sales-cart-heading-title"><ShoppingCart aria-hidden="true" /><span><h2>Panier</h2><p>{nombreArticlesPanier} article(s)</p></span></div><div className="sales-cart-heading-actions"><button type="button" className="sales-clear-cart" disabled={cart.length === 0} onClick={() => validerCart([])}><Trash2 aria-hidden="true" /> Vider</button><button type="button" className="sales-cart-close" aria-label="Fermer le panier" onClick={() => setMobileCartOpen(false)}><X aria-hidden="true" /></button></div></div>
           <label className="sales-customer-field">
             <span>Client</span>
-            <select value={customer} onChange={(evenement) => setCustomer(evenement.target.value)}>
-              <option>Client comptoir</option>
-              {customers.filter((article) => saleType === 'Détail' || article.type === 'Gros').map((article) => <option key={article.id}>{String(article.name)}</option>)}
-            </select>
+            <span className="sales-customer-control">
+              <input
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={customerSearchOpen && customerSuggestions.length > 0}
+                aria-controls="sales-customer-suggestions"
+                value={customer}
+                onFocus={(event) => {
+                  setCustomerSearchOpen(true)
+                  if (customer === 'Comptoir') event.currentTarget.select()
+                }}
+                onBlur={() => {
+                  setCustomerSearchOpen(false)
+                  if (!customer.trim()) {
+                    setCustomer('Comptoir')
+                    setSelectedCustomer(null)
+                    setCustomerSuggestions([])
+                    setCustomerSearchError(false)
+                    setCustomerSearchLoading(false)
+                  }
+                }}
+                onChange={(evenement) => {
+                  setCustomer(evenement.target.value)
+                  setSelectedCustomer(null)
+                  setCustomerSuggestions([])
+                  setCustomerSearchError(false)
+                  setCustomerSearchLoading(false)
+                  setCustomerSearchOpen(true)
+                }}
+                placeholder="Comptoir ou nom du client"
+              />
+              {customerSearchOpen && customerSuggestions.length > 0 && (
+                <ul className="sales-customer-suggestions" id="sales-customer-suggestions" role="listbox">
+                  {customerSuggestions.map((client) => (
+                    <li key={String(client.id)} role="presentation">
+                      <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => {
+                        setCustomer(String(client.name))
+                        setSelectedCustomer(client)
+                        setCustomerSearchOpen(false)
+                        setCustomerSuggestions([])
+                      }} role="option" aria-selected={selectedCustomer?.id === client.id}>{String(client.name)}</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </span>
+            <small className="sales-customer-status" role="status" aria-live="polite">
+              {customerSearchLoading
+                ? 'Recherche des clients…'
+                : customerSearchError
+                  ? 'Recherche indisponible ; le nom sera vérifié lors de la vente.'
+                  : '\u00a0'}
+            </small>
           </label>
           {saleType === 'Gros' && <div className="wholesale-note">Prix de gros non configuré — le prix de détail est utilisé.</div>}
           <div className={cart.length === 0 ? 'sales-cart-items sales-cart-items--empty' : 'sales-cart-items'}>
@@ -450,7 +543,7 @@ export default function Ventes() {
                 <div className="cart-item-detail">
                   <div className="quantity-stepper">
                     <button type="button" aria-label={`Diminuer ${article.name}`} onClick={() => mettreAJourQuantite(article.id, -1)}><Minus /></button>
-                    <span>{article.quantity}</span>
+                    <span>{formaterQuantite(article.quantity)}</span>
                     <button type="button" aria-label={`Augmenter ${article.name}`} onClick={() => mettreAJourQuantite(article.id, 1)}><Plus /></button>
                   </div>
                   <span>{formaterArgent(article.price * article.quantity)}</span>
@@ -473,8 +566,8 @@ export default function Ventes() {
           {paymentMethod === 'Espèces' && (
             <label className="sales-payment-field">
               <span>Montant reçu (Ar)</span>
-              <input inputMode="numeric" min="0" type="number" value={amountReceived} onChange={(evenement) => setAmountReceived(evenement.target.value)} placeholder="Saisir le montant reçu" />
-              {Number(amountReceived) >= total && total > 0 && <small>Monnaie à rendre : {formaterArgent(Number(amountReceived) - total)}</small>}
+              <input inputMode="numeric" min="0" type="number" value={amountReceived ?? (total > 0 ? String(total) : '')} onChange={(evenement) => setAmountReceived(evenement.target.value)} placeholder="Saisir le montant reçu" />
+              {receivedAmount >= total && total > 0 && <small>Monnaie à rendre : {formaterArgent(receivedAmount - total)}</small>}
             </label>
           )}
           {paymentMethod === 'Crédit' && (
@@ -511,13 +604,10 @@ export default function Ventes() {
           {salesLoadState === 'loading' && salesRecentes.length === 0 && <p className="sales-history-empty" role="status">Chargement des ventes récentes…</p>}
           {salesLoadState === 'error' && salesRecentes.length === 0 && <p className="sales-history-empty" role="alert">Impossible de charger les ventes. Utilisez « Actualiser » pour réessayer.</p>}
           {(afficherToutesVentes ? salesRecentes : salesRecentes.slice(0, 10)).map((vente) => {
-            const date = new Date(String(vente.date ?? ''))
-            const dateLabel = Number.isNaN(date.getTime())
-              ? 'Date non renseign\u00e9e'
-              : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(date)
+            const dateLabel = formaterDateEtHeure(String(vente.date ?? ''))
             return <div className="sales-recent-item" key={String(vente.databaseId ?? vente.id)}>
               <button type="button" className="sales-recent-item-main" aria-label={`Afficher le d\u00e9tail de la vente ${String(vente.id)}`} disabled={!hasPermission('D\u00e9tails d\u2019une vente')} onClick={() => setReceipt(vente)}>
-                <strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><span>{dateLabel}</span><span>{String(vente.method || 'Mode non renseign\u00e9')}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} />
+                <strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><span className="sales-recent-date">{dateLabel ? <><span>{dateLabel.date}</span><small>{dateLabel.heure}</small></> : 'Date non renseignée'}</span><span>{String(vente.method || 'Mode non renseign\u00e9')}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} />
               </button>
               {hasPermission('Annuler une vente') && vente.status !== 'Annul\u00e9e' && <button type="button" className="sales-cancel-action" onClick={() => void annulerVente(vente)}>Annuler</button>}
             </div>

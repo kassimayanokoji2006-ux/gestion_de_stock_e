@@ -5,6 +5,7 @@ import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
+import { formaterQuantite } from '../../utilitaires/formatage'
 import { erreurValidationTransfertCentral } from './transferRules'
 import './CentralWarehouse.css'
 import './CentralTransfers.css'
@@ -170,7 +171,7 @@ export default function CentralTransfers() {
               const selected = stockByProduct.get(line.product)
               return <div className="central-transfer-line" key={index}>
                 <label><span>Produit</span><select required value={line.product} onChange={(event) => updateLine(index, 'product', event.target.value)}><option value="">Choisir un produit</option>{stock.map((row) => <option key={row.product} value={row.product}>{row.product_code} · {row.product_name}</option>)}</select></label>
-                <div className="central-transfer-available"><span>Disponible au dépôt</span><strong>{Number(selected?.on_hand_quantity ?? 0).toLocaleString('fr-FR')} {selected?.unit ?? ''}</strong></div>
+                <div className="central-transfer-available"><span>Disponible au dépôt</span><strong>{formaterQuantite(Number(selected?.on_hand_quantity ?? 0))} {selected?.unit ?? ''}</strong></div>
                 <label><span>Quantité à envoyer</span><input required type="number" min="0.001" max={selected?.on_hand_quantity} step="0.001" value={line.quantity} onChange={(event) => updateLine(index, 'quantity', event.target.value)} /></label>
                 {lines.length > 1 && <button type="button" className="central-line-remove" onClick={() => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Retirer</button>}
               </div>
@@ -196,7 +197,7 @@ export default function CentralTransfers() {
         </section>
         {transfer.status === 'in_transit' && canReceive && <div className="central-transfer-receive"><p>Confirme uniquement lorsque les marchandises sont arrivées physiquement au magasin.</p><Bouton icon={<CheckCircle2 />} disabled={saving} onClick={() => void receiveTransfer()}>{saving ? 'Réception…' : 'Confirmer la réception'}</Bouton></div>}
         <section className="central-panel"><div className="central-panel-heading"><div><h2>Produits transférés</h2><p>{transfer.reason}</p></div></div>
-          <div className="central-table-wrap"><table><thead><tr><th>Code</th><th>Produit</th><th>Envoyé</th><th>Reçu</th></tr></thead><tbody>{transfer.items.map((item) => <tr key={item.id}><td>{item.product_code}</td><th scope="row">{item.product_name}</th><td>{Number(item.quantity_sent).toLocaleString('fr-FR')} {item.unit}</td><td>{item.quantity_received === null ? 'En attente' : `${Number(item.quantity_received).toLocaleString('fr-FR')} ${item.unit}`}</td></tr>)}</tbody></table></div>
+          <div className="central-table-wrap"><table><thead><tr><th>Code</th><th>Produit</th><th>Envoyé</th><th>Reçu</th></tr></thead><tbody>{transfer.items.map((item) => <tr key={item.id}><td>{item.product_code}</td><th scope="row">{item.product_name}</th><td>{formaterQuantite(Number(item.quantity_sent))} {item.unit}</td><td>{item.quantity_received === null ? 'En attente' : `${formaterQuantite(Number(item.quantity_received))} ${item.unit}`}</td></tr>)}</tbody></table></div>
         </section>
       </>}
     </div>
@@ -215,7 +216,7 @@ export default function CentralTransfers() {
       </section>
       {loading && transfers.length === 0 ? <p className="central-empty">Chargement de l’historique…</p> : transfers.length === 0 ? <p className="central-empty">Aucun transfert ne correspond aux filtres.</p> : (
         <section className="central-panel"><div className="central-table-wrap"><table><thead><tr><th>Numéro</th><th>Date</th><th>Magasin</th><th>Produits</th><th>Quantité</th><th>Responsable</th><th>Statut</th><th /></tr></thead>
-          <tbody>{transfers.map((row) => <tr key={row.id}><th scope="row">{row.transfer_number}</th><td>{dateTexte(row.shipped_at)}</td><td>{row.destination_store_name}</td><td>{row.items.map((item) => item.product_name).join(', ')}</td><td>{row.items.reduce((sum, item) => sum + Number(item.quantity_sent), 0).toLocaleString('fr-FR')}</td><td>{row.created_by_name}</td><td>{statutLabel[row.status]}</td><td><Link to={`/central-transfers/${row.id}`}>Détail</Link></td></tr>)}</tbody>
+          <tbody>{transfers.map((row) => <tr key={row.id}><th scope="row">{row.transfer_number}</th><td>{dateTexte(row.shipped_at)}</td><td>{row.destination_store_name}</td><td>{row.items.map((item) => item.product_name).join(', ')}</td><td>{formaterQuantite(row.items.reduce((sum, item) => sum + Number(item.quantity_sent), 0))}</td><td>{row.created_by_name}</td><td>{statutLabel[row.status]}</td><td><Link to={`/central-transfers/${row.id}`}>Détail</Link></td></tr>)}</tbody>
         </table></div></section>
       )}
       {!canCreate && <p className="central-transfer-note"><Clock3 aria-hidden="true" /> Consultation uniquement : ton compte ne peut pas créer de transfert.</p>}

@@ -7,7 +7,7 @@ import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { apiClient } from '../../services/api'
-import { formaterArgent } from '../../utilitaires/formatage'
+import { formaterArgent, formaterQuantite } from '../../utilitaires/formatage'
 import './Achats.css'
 
 const columns = [
@@ -142,7 +142,7 @@ export default function Achats() {
         <form className="form-grid" onSubmit={recevoirAchat}>
           <label className="form-field"><span>Fournisseur *</span><select required value={supplier} onChange={(evenement) => setSupplier(evenement.target.value)}>{resources.suppliers.map((article) => <option key={article.id}>{String(article.name)}</option>)}</select></label>
           <label className="form-field"><span>Facture fournisseur *</span><input required value={invoiceNumber} onChange={(evenement) => setInvoiceNumber(evenement.target.value)} /></label>
-          <label className="form-field"><span>Produit réceptionné *</span><select required value={selectionneProduitIdentifiant} onChange={(evenement) => setProductId(evenement.target.value)}>{magasinProducts.map((article) => <option key={article.id} value={article.id}>{String(article.name)} · {String(article.stock)} {String(article.unit)}</option>)}</select></label>
+          <label className="form-field"><span>Produit réceptionné *</span><select required value={selectionneProduitIdentifiant} onChange={(evenement) => setProductId(evenement.target.value)}>{magasinProducts.map((article) => <option key={article.id} value={article.id}>{String(article.name)} · {formaterQuantite(String(article.stock))} {String(article.unit)}</option>)}</select></label>
           <label className="form-field"><span>Magasin de réception *</span>{activeStore === TOUS_MAGASINS
             ? <select required value={magasin} onChange={(evenement) => {
               const suivantMagasin = evenement.target.value
@@ -159,7 +159,7 @@ export default function Achats() {
           <div className="purchase-calculation form-field--full">
             <div><span>Total de la réception</span><strong>{formaterArgent(total)}</strong></div>
             <div><span>Solde fournisseur</span><strong>{formaterArgent(montantDu)}</strong></div>
-            <small>{produit ? `Stock actuel : ${produit.stock} ${String(produit.unit)} · Coût moyen estimé après réception : ${formaterArgent((Number(produit.stock) * Number(produit.purchaseCost ?? unitCost) + Number(quantity) * (Number(unitCost) + Number(shippingCost || 0) / Math.max(1, Number(quantity)))) / Math.max(1, Number(produit.stock) + Number(quantity)))}` : 'Sélectionnez un produit pour estimer le coût moyen.'}</small>
+            <small>{produit ? `Stock actuel : ${formaterQuantite(String(produit.stock))} ${String(produit.unit)} · Coût moyen estimé après réception : ${formaterArgent((Number(produit.stock) * Number(produit.purchaseCost ?? unitCost) + Number(quantity) * (Number(unitCost) + Number(shippingCost || 0) / Math.max(1, Number(quantity)))) / Math.max(1, Number(produit.stock) + Number(quantity)))}` : 'Sélectionnez un produit pour estimer le coût moyen.'}</small>
           </div>
           <div className="form-actions"><Bouton type="button" variant="secondary" onClick={() => setDialogOpen(false)}>Annuler</Bouton><Bouton type="submit">Valider la réception</Bouton></div>
         </form>

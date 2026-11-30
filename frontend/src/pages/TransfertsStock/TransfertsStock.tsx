@@ -4,6 +4,7 @@ import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
+import { formaterQuantite } from '../../utilitaires/formatage'
 import './TransfertsStock.css'
 
 type Emplacement = { id: number; type: 'store' | 'central'; name: string }
@@ -195,7 +196,7 @@ export default function TransfertsStock() {
           <label><span>Emplacement source</span><select required value={sourceId} onChange={(event) => updateSource(event.target.value)}><option value="">Choisir</option>{selectableLocations.map((location) => <option key={`${location.type}-${location.id}`} value={`${location.type}:${location.id}`}>{location.name}</option>)}</select></label>
           <label><span>Emplacement destination</span><select required value={destinationId} onChange={(event) => setDestinationId(event.target.value)}><option value="">Choisir</option>{selectableLocations.map((location) => <option key={`${location.type}-${location.id}`} value={`${location.type}:${location.id}`} disabled={location.id === source?.id && location.type === source.type}>{location.name}</option>)}</select></label>
           <label className="transfer-field-wide"><span>Produit</span><select required value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">Choisir un produit disponible</option>{eligibleProducts.map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name}</option>)}</select></label>
-          <div className="transfer-available"><span>Disponible à la source</span><strong>{Number(sourceProductStock?.stock ?? 0).toLocaleString('fr-FR')} {availability.products.find((row) => row.id === Number(productId))?.unit ?? ''}</strong></div>
+          <div className="transfer-available"><span>Disponible à la source</span><strong>{formaterQuantite(Number(sourceProductStock?.stock ?? 0))} {availability.products.find((row) => row.id === Number(productId))?.unit ?? ''}</strong></div>
           <label><span>Quantité</span><input type="number" min="0.001" step="0.001" max={sourceProductStock?.stock} required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="transfer-field-wide"><span>Motif</span><input maxLength={500} required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <div className="transfer-summary"><strong>Résumé</strong><span>{source?.name ?? 'Source'} → {destination?.name ?? 'Destination'} · {availability.products.find((row) => String(row.id) === productId)?.name ?? 'Produit'} · {quantity || '0'} {availability.products.find((row) => row.id === Number(productId))?.unit ?? ''}</span></div>
@@ -215,7 +216,7 @@ export default function TransfertsStock() {
               const mayReceive = row.status === 'in_transit' && (
                 (canManageStores && row.destination === activeStore)
               )
-              return <tr key={row.id}><td><strong>{row.number}</strong><small>{dateLabel(row.date)}</small></td><td>{row.products}</td><td>{row.quantity.toLocaleString('fr-FR')}</td><td>{row.source}</td><td>{row.destination}</td><td>{row.user}</td><td>{row.status === 'in_transit' ? 'En transit' : 'Réceptionné'}</td><td>{mayReceive && <Bouton size="small" disabled={saving} onClick={() => void receive(row)}>Réceptionner</Bouton>}</td></tr>
+              return <tr key={row.id}><td><strong>{row.number}</strong><small>{dateLabel(row.date)}</small></td><td>{row.products}</td><td>{formaterQuantite(row.quantity)}</td><td>{row.source}</td><td>{row.destination}</td><td>{row.user}</td><td>{row.status === 'in_transit' ? 'En transit' : 'Réceptionné'}</td><td>{mayReceive && <Bouton size="small" disabled={saving} onClick={() => void receive(row)}>Réceptionner</Bouton>}</td></tr>
             })}
           </tbody></table></div>
         )}

@@ -1,52 +1,22 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Plus, Search, ShieldCheck, UsersRound } from 'lucide-react'
+import axios from 'axios'
 import Bouton from '../../composants/commun/Bouton'
 import TableauDonnees from '../../composants/commun/TableauDonnees'
 import FenetreModale from '../../composants/commun/FenetreModale'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
+import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
+import { defaultRolePermissions, permissionGroups } from '../../services/permissions'
 import './Utilisateurs.css'
 
-const permissions = [
-  'Consulter les ventes',
-  'Vendre',
-  'Historique des ventes',
-  'Détails d’une vente',
-  'Annuler une vente',
-  'Statistiques des ventes',
-  'Voir prix d’achat et marges',
-  'Gérer les produits et les prix',
-  'Réceptions et mouvements de stock',
-  'Ajuster le stock et valider les inventaires',
-  'Achats et fournisseurs',
-  'Ouvrir et clôturer sa caisse',
-  'Consulter clients et crédit',
-  'Gérer clients et crédit',
-  'Dépenses',
-  'Rapports et exports',
-  'Valider les remises au-delà du plafond',
-  'Valider les ventes sous le prix d’achat',
-  'Débloquer un crédit',
-  'Clôture forcée de caisse',
-  'Accéder au tableau de bord',
-]
-
-const templates: Record<string, string[]> = {
-  Caissier: ['Consulter les ventes', 'Vendre', 'Historique des ventes', 'Détails d’une vente', 'Ouvrir et clôturer sa caisse', 'Consulter clients et crédit', 'Accéder au tableau de bord'],
-  Magasinier: [
-    'Gérer les produits et les prix',
-    'Réceptions et mouvements de stock',
-    'Achats et fournisseurs',
-  ],
-  Comptable: [
-    'Voir prix d’achat et marges',
-    'Achats et fournisseurs',
-    'Gérer clients et crédit',
-    'Dépenses',
-    'Rapports et exports',
-  ],
-  Gérant: [...permissions],
+const profiles: Record<string, { role: string; permissionKey: string }> = {
+  Responsable: { role: 'manager', permissionKey: 'manager' },
+  Caissier: { role: 'cashier', permissionKey: 'cashier' },
+  Magasinier: { role: 'storekeeper', permissionKey: 'storekeeper' },
+  Comptable: { role: 'accountant', permissionKey: 'accountant' },
+  Personnalisé: { role: 'custom', permissionKey: 'custom' },
 }
 
 const columns = [
@@ -63,18 +33,35 @@ function separerValues(valeur: unknown) {
   return String(valeur ?? '').split(',').map((article) => article.trim()).filter(Boolean)
 }
 
+function messageErreurApi(error: unknown) {
+  if (axios.isAxiosError<Record<string, unknown>>(error)) {
+    const data = error.response?.data
+    if (data && typeof data === 'object') {
+      const messages = Object.entries(data).flatMap(([field, value]) => {
+        const values = Array.isArray(value) ? value : [value]
+        return values
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => `${field}: ${item}`)
+      })
+      if (messages.length) return messages.join(' ')
+    }
+  }
+  return error instanceof Error ? error.message : 'Le serveur a refusé la création du compte.'
+}
+
 export default function Utilisateurs() {
-  const { resources, addRecord, updateRecord, notify, isOwner, activeStore } = useApp()
+  const { resources, updateRecord, notify, isOwner, activeStore, refreshData } = useApp()
   const [query, setQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<EnregistrementDemo | null>(null)
   const [profile, setProfile] = useState('Caissier')
-  const [selectedPermissions, setSelectedPermissions] = useState<string[]>(templates.Caissier)
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>(defaultRolePermissions.cashier)
   const [selectedStoreIds, setSelectedStoreIds] = useState<string[]>([])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [discountLimit, setDiscountLimit] = useState('5')
+  const [saving, setSaving] = useState(false)
 
   const filteredUsers = useMemo(() => resources.users.filter((utilisateur) => (
     Object.values(utilisateur).some((valeur) => String(valeur).toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr')))
@@ -96,7 +83,8 @@ export default function Utilisateurs() {
     setEmail(String(utilisateur?.email ?? ''))
     setPassword('')
     setProfile(String(utilisateur?.profile ?? 'Caissier'))
-    setSelectedPermissions(separerValues(utilisateur?.permissions ?? templates.Caissier.join(',')))
+    const profileInitial = String(utilisateur?.profile ?? 'Caissier')
+    setSelectedPermissions(separerValues(utilisateur?.permissions ?? defaultRolePermissions[profiles[profileInitial]?.permissionKey ?? 'cashier'].join(',')))
     setSelectedStoreIds(separerValues(utilisateur?.storeIds))
     if (!utilisateur) {
       const selectionneMagasin = resources.stores.find((magasin) => magasin.name === activeStore && magasin.status === 'Actif')
@@ -110,13 +98,20 @@ export default function Utilisateurs() {
 
   function choisirProfil(suivantProfil: string) {
     setProfile(suivantProfil)
-    setSelectedPermissions(templates[suivantProfil] ?? [])
+    const permissionKey = profiles[suivantProfil]?.permissionKey ?? 'custom'
+    setSelectedPermissions([...defaultRolePermissions[permissionKey]])
   }
 
-  function toggleAutorisation(autorisation: string) {
-    setSelectedPermissions((actuel) => actuel.includes(autorisation)
-      ? actuel.filter((article) => article !== autorisation)
-      : [...actuel, autorisation])
+  function toggleAutorisation(code: string) {
+    setSelectedPermissions((actuel) => actuel.includes(code)
+      ? actuel.filter((permission) => permission !== code)
+      : [...actuel, code])
+  }
+
+  function toggleModule(codes: string[], selected: boolean) {
+    setSelectedPermissions((current) => selected
+      ? [...new Set([...current, ...codes])]
+      : current.filter((code) => !codes.includes(code)))
   }
 
   function toggleMagasin(magasinIdentifiant: string) {
@@ -125,7 +120,7 @@ export default function Utilisateurs() {
       : [...actuel, magasinIdentifiant])
   }
 
-  function enregistrerUtilisateur(evenement: FormEvent<HTMLFormElement>) {
+  async function enregistrerUtilisateur(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     if (!isOwner) {
       notify('Action réservée au propriétaire', 'Seul le propriétaire peut gérer les comptes utilisateurs.', 'error')
@@ -133,10 +128,6 @@ export default function Utilisateurs() {
     }
     if (selectedStoreIds.length === 0) {
       notify('Magasin requis', 'Attribuez au moins un magasin à cet utilisateur.', 'error')
-      return
-    }
-    if (selectedPermissions.length === 0) {
-      notify('Permissions requises', 'Cochez au moins une permission pour ce compte.', 'error')
       return
     }
     if (!editingUser && password.length < 8) {
@@ -152,30 +143,49 @@ export default function Utilisateurs() {
       return
     }
 
-    const selectionneStores = resources.stores.filter((magasin) => selectedStoreIds.includes(magasin.id))
-    const utilisateurEnregistrement: EnregistrementDemo = {
-      ...(editingUser ?? {}),
-      id: String(editingUser?.id ?? `USR-${Date.now().toString().slice(-6)}`),
-      name: name.trim(),
-      email: email.trim(),
-      accountType: 'Utilisateur',
-      profile,
-      storeIds: selectionneStores.map((magasin) => magasin.id).join(','),
-      stores: selectionneStores.map((magasin) => String(magasin.name)).join(', '),
-      lastSeen: String(editingUser?.lastSeen ?? 'Jamais connecté'),
-      status: String(editingUser?.status ?? 'Actif'),
-      permissions: selectedPermissions.join(','),
-      discountLimit: Number(discountLimit),
-      ...(password ? { password } : {}),
-    }
     if (editingUser) {
-      updateRecord('users', utilisateurEnregistrement)
-      notify('Modification transmise', 'Le rôle, le plafond de remise et les magasins ont été envoyés au serveur. Les permissions fines restent gérées par les groupes Django.', 'info')
-    } else {
-      addRecord('users', utilisateurEnregistrement)
-      notify('Création transmise', 'Le compte et son mot de passe initial ont été envoyés au serveur. Configurez ses permissions fines dans les groupes Django.', 'info')
+      const selectionneStores = resources.stores.filter((magasin) => selectedStoreIds.includes(magasin.id))
+      updateRecord('users', {
+        ...editingUser,
+        name: name.trim(),
+        email: email.trim(),
+        profile,
+        role: profiles[profile]?.role ?? 'custom',
+        storeIds: selectionneStores.map((magasin) => magasin.id).join(','),
+        stores: selectionneStores.map((magasin) => String(magasin.name)).join(', '),
+        permissions: selectedPermissions.join(','),
+        discountLimit: Number(discountLimit),
+        ...(password ? { password } : {}),
+      })
+      notify('Modification transmise', 'Le rôle, les permissions et les magasins ont été envoyés au serveur.', 'info')
+      fermerEditor()
+      return
     }
-    fermerEditor()
+
+    setSaving(true)
+    try {
+      await apiClient.post('/users/', {
+        email: normalizedCourriel,
+        full_name: name.trim(),
+        role: profiles[profile]?.role ?? 'custom',
+        status: 'active',
+        discount_limit_percent: Number(discountLimit),
+        password,
+        store_ids: selectedStoreIds.map(Number),
+        permissions: selectedPermissions,
+      })
+      const refreshed = await refreshData()
+      fermerEditor()
+      notify(
+        refreshed ? 'Compte créé' : 'Compte créé, liste non actualisée',
+        refreshed ? 'Le nouveau compte apparaît dans la liste.' : 'Actualisez la page pour afficher le compte créé.',
+        refreshed ? 'success' : 'error',
+      )
+    } catch (error) {
+      notify('Création impossible', messageErreurApi(error), 'error')
+    } finally {
+      setSaving(false)
+    }
   }
 
   function toggleUtilisateurStatut(utilisateur: EnregistrementDemo) {
@@ -226,7 +236,7 @@ export default function Utilisateurs() {
               <label className="form-field"><span>Nom complet *</span><input required value={name} onChange={(evenement) => setName(evenement.target.value)} /></label>
               <label className="form-field"><span>E-mail nominatif *</span><input required type="email" value={email} onChange={(evenement) => setEmail(evenement.target.value)} /></label>
               {!editingUser && <label className="form-field"><span>Mot de passe initial *</span><input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(evenement) => setPassword(evenement.target.value)} /></label>}
-              <label className="form-field"><span>Modèle de permissions *</span><select value={profile} onChange={(evenement) => choisirProfil(evenement.target.value)}>{Object.keys(templates).map((article) => <option key={article}>{article}</option>)}</select></label>
+              <label className="form-field"><span>Rôle *</span><select value={profile} onChange={(evenement) => choisirProfil(evenement.target.value)}>{Object.keys(profiles).map((article) => <option key={article}>{article}</option>)}</select></label>
               <label className="form-field"><span>Plafond de remise (%)</span><input type="number" min="0" max="100" required value={discountLimit} onChange={(evenement) => setDiscountLimit(evenement.target.value)} /></label>
             </div>
             <fieldset className="permission-fieldset">
@@ -242,20 +252,46 @@ export default function Utilisateurs() {
                   ))}
                 </div>}
             </fieldset>
-            <fieldset className="permission-fieldset">
-              <legend>Permissions (modèle modifiable par le Propriétaire)</legend>
-              <div className="permission-grid">
-                {permissions.map((autorisation) => (
-                  <label key={autorisation}>
-                    <input type="checkbox" checked={selectedPermissions.includes(autorisation)} onChange={() => toggleAutorisation(autorisation)} />
-                    <span>{autorisation}</span>
-                  </label>
-                ))}
+            <details className="permission-customizer">
+              <summary>
+                <span>Personnaliser les permissions</span>
+                <small>{selectedPermissions.length} sélectionnée(s)</small>
+              </summary>
+              <div className="permission-customizer-content">
+                <div className="permission-customizer-actions">
+                  <span>{selectedPermissions.length} permission(s) active(s)</span>
+                  <Bouton variant="secondary" type="button" onClick={() => choisirProfil(profile)}>Restaurer les droits par défaut</Bouton>
+                </div>
+                {permissionGroups.map((group) => {
+                  const codes = group.permissions.map(({ code }) => code)
+                  const selectedCount = codes.filter((code) => selectedPermissions.includes(code)).length
+                  return (
+                    <details className="permission-module" key={group.module}>
+                      <summary>
+                        <span>{group.module}</span>
+                        <small>{selectedCount}/{codes.length}</small>
+                      </summary>
+                      <div className="permission-module-content">
+                        <div className="permission-module-actions">
+                          <button type="button" disabled={selectedCount === codes.length} onClick={() => toggleModule(codes, true)}>Tout sélectionner</button>
+                          <button type="button" disabled={selectedCount === 0} onClick={() => toggleModule(codes, false)}>Tout désélectionner</button>
+                        </div>
+                        <div className="permission-grid">
+                          {group.permissions.map(({ code, label }) => (
+                            <label key={code}>
+                              <input type="checkbox" checked={selectedPermissions.includes(code)} onChange={() => toggleAutorisation(code)} />
+                              <span>{label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </details>
+                  )
+                })}
               </div>
-            </fieldset>
-            {profile === 'Magasinier' && <p className="user-security-note">Le prix d’achat reste limité aux opérations de réception dans le modèle Magasinier.</p>}
+            </details>
             <p className="user-security-note">Compte nominatif : le mot de passe est stocké sous forme hachée par Django. Désactivez un compte pour conserver son historique.</p>
-            <div className="form-actions"><Bouton variant="secondary" type="button" onClick={fermerEditor}>Annuler</Bouton><Bouton type="submit">{editingUser ? 'Enregistrer les modifications' : 'Créer un utilisateur'}</Bouton></div>
+            <div className="form-actions"><Bouton variant="secondary" type="button" disabled={saving} onClick={fermerEditor}>Annuler</Bouton><Bouton type="submit" disabled={saving}>{saving ? 'Création…' : editingUser ? 'Enregistrer les modifications' : 'Créer un utilisateur'}</Bouton></div>
           </form>
         </FenetreModale>
       )}

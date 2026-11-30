@@ -128,6 +128,44 @@ class BackendWorkflowTests(APITestCase):
         self.assertEqual(Decimal(response.data["expected_amount"]), Decimal("135"))
         self.assertEqual(Decimal(response.data["variance_amount"]), Decimal("-5"))
 
+    def test_cash_session_must_be_closed_before_next_day_sales_and_reopening(self):
+        session = self.open_cash_session()
+        session.opened_at = timezone.now() - timedelta(days=1)
+        session.save(update_fields=["opened_at"])
+
+        product = Product.objects.create(code="DAILY-CASH", name="Daily cash item", retail_price=Decimal("10"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        sale = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "items": [{"product": product.id, "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(sale.status_code, 409, sale.data)
+
+        movement = self.client.post("/api/cash-movements/", {
+            "cash_session": session.id,
+            "movement_type": "in",
+            "amount": "10",
+            "reason": "Old session",
+            "occurred_at": timezone.now().isoformat(),
+        }, format="json")
+        self.assertEqual(movement.status_code, 409, movement.data)
+
+        still_open = self.client.post("/api/cash-sessions/open/", {
+            "store": self.store.id,
+            "opening_amount": "100",
+        }, format="json")
+        self.assertEqual(still_open.status_code, 409, still_open.data)
+
+        closed = self.client.post(f"/api/cash-sessions/{session.id}/close/", {
+            "counted_amount": "100",
+        }, format="json")
+        self.assertEqual(closed.status_code, 200, closed.data)
+        reopened = self.client.post("/api/cash-sessions/open/", {
+            "store": self.store.id,
+            "opening_amount": "100",
+        }, format="json")
+        self.assertEqual(reopened.status_code, 201, reopened.data)
+
     def test_close_cash_session_requires_counted_amount(self):
         session = self.open_cash_session()
 
@@ -140,6 +178,56 @@ class BackendWorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         session.refresh_from_db()
         self.assertEqual(session.status, CashSession.Status.OPEN)
+
+    def test_cash_session_is_shared_between_cashier_devices(self):
+        product = Product.objects.create(code="CASH-SHARED-1", name="Shared cash item", retail_price=Decimal("1000"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        opener = self.create_store_user("opener@example.test", [self.store], ["cash_manage"])
+        self.client.force_authenticate(opener)
+        opened = self.client.post("/api/cash-sessions/open/", {
+            "store": self.store.pk,
+            "opening_amount": "10000",
+            "opening_note": "Ouverture du matin",
+        }, format="json")
+        self.assertEqual(opened.status_code, 201, opened.data)
+
+        cashier = self.create_store_user("cashier-device@example.test", [self.store], ["cash_manage", "sales_create"])
+        self.client.force_authenticate(cashier)
+        sessions = self.client.get(f"/api/cash-sessions/?store={self.store.pk}")
+        self.assertEqual(sessions.status_code, 200, sessions.data)
+        shared_session = sessions.data[0]
+        self.assertEqual(shared_session["id"], opened.data["id"])
+        self.assertEqual(shared_session["opened_by_name"], opener.full_name)
+        self.assertEqual(shared_session["opening_note"], "Ouverture du matin")
+
+        sale = self.client.post("/api/sales/checkout/", {
+            "store": self.store.pk,
+            "method": "cash",
+            "amount_received": "1000",
+            "items": [{"product": product.pk, "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(sale.status_code, 201, sale.data)
+        self.assertEqual(sale.data["cash_session"], opened.data["id"])
+
+        movement = self.client.post("/api/cash-movements/", {
+            "cash_session": opened.data["id"],
+            "movement_type": "withdraw",
+            "amount": "400",
+            "reason": "Remise en banque",
+            "occurred_at": timezone.now().isoformat(),
+        }, format="json")
+        self.assertEqual(movement.status_code, 201, movement.data)
+        self.assertEqual(self.client.get(f"/api/cash-movements/?store={self.store.pk}").data[0]["id"], movement.data["id"])
+
+        self.client.force_authenticate(opener)
+        closed = self.client.post(f"/api/cash-sessions/{opened.data['id']}/close/", {
+            "counted_amount": "10600",
+            "closing_note": "Fin de journée",
+        }, format="json")
+        self.assertEqual(closed.status_code, 200, closed.data)
+        self.assertEqual(Decimal(closed.data["expected_amount"]), Decimal("10600"))
+        self.assertEqual(Decimal(closed.data["variance_amount"]), Decimal("0"))
+        self.assertEqual(closed.data["closing_note"], "Fin de journée")
 
     def test_checkout_rejects_duplicate_cart_lines_that_exceed_stock(self):
         product = Product.objects.create(
@@ -218,6 +306,169 @@ class BackendWorkflowTests(APITestCase):
         self.assertEqual(filtered_sales.status_code, 200, filtered_sales.data)
         self.assertEqual([sale["id"] for sale in filtered_sales.data], [response.data["id"]])
 
+    def test_checkout_requires_approval_for_discount_below_cost_and_credit_overrides(self):
+        operator = self.create_store_user(
+            "approval-operator@example.test",
+            [self.store],
+            ["sales_create"],
+        )
+        self.open_cash_session()
+        self.client.force_authenticate(operator)
+
+        discounted_product = Product.objects.create(
+            code="APPROVAL-DISCOUNT",
+            name="Discount item",
+            retail_price=Decimal("100"),
+        )
+        StoreProduct.objects.create(
+            store=self.store,
+            product=discounted_product,
+            on_hand_quantity=Decimal("5"),
+            average_cost=Decimal("50"),
+        )
+        discount_payload = {
+            "store": self.store.id,
+            "discount_amount": "10",
+            "items": [{"product": discounted_product.id, "quantity": "1"}],
+        }
+        rejected_discount = self.client.post("/api/sales/checkout/", discount_payload, format="json")
+        self.assertEqual(rejected_discount.status_code, 403, rejected_discount.data)
+        self.assertFalse(Sale.objects.exists())
+
+        operator.user_permissions.add(Permission.objects.get(
+            content_type__app_label="stockmanager",
+            codename="discount_approve",
+        ))
+        operator = User.objects.get(pk=operator.pk)
+        self.client.force_authenticate(operator)
+        approved_discount = self.client.post("/api/sales/checkout/", discount_payload, format="json")
+        self.assertEqual(approved_discount.status_code, 201, approved_discount.data)
+        self.assertEqual(Decimal(approved_discount.data["discount_amount"]), Decimal("10"))
+
+        below_cost_product = Product.objects.create(
+            code="APPROVAL-COST",
+            name="Below-cost item",
+            retail_price=Decimal("10"),
+        )
+        StoreProduct.objects.create(
+            store=self.store,
+            product=below_cost_product,
+            on_hand_quantity=Decimal("5"),
+            average_cost=Decimal("20"),
+        )
+        below_cost_payload = {
+            "store": self.store.id,
+            "items": [{"product": below_cost_product.id, "quantity": "1"}],
+        }
+        rejected_below_cost = self.client.post("/api/sales/checkout/", below_cost_payload, format="json")
+        self.assertEqual(rejected_below_cost.status_code, 403, rejected_below_cost.data)
+
+        operator.user_permissions.add(Permission.objects.get(
+            content_type__app_label="stockmanager",
+            codename="below_cost_approve",
+        ))
+        operator = User.objects.get(pk=operator.pk)
+        self.client.force_authenticate(operator)
+        approved_below_cost = self.client.post("/api/sales/checkout/", below_cost_payload, format="json")
+        self.assertEqual(approved_below_cost.status_code, 201, approved_below_cost.data)
+
+        credit_product = Product.objects.create(
+            code="APPROVAL-CREDIT",
+            name="Credit item",
+            retail_price=Decimal("10"),
+        )
+        StoreProduct.objects.create(
+            store=self.store,
+            product=credit_product,
+            on_hand_quantity=Decimal("5"),
+        )
+        customer = Customer.objects.create(name="Credit approval customer", credit_limit=Decimal("5"))
+        credit_payload = {
+            "store": self.store.id,
+            "customer": customer.id,
+            "method": "credit",
+            "items": [{"product": credit_product.id, "quantity": "1"}],
+        }
+        rejected_credit = self.client.post("/api/sales/checkout/", credit_payload, format="json")
+        self.assertEqual(rejected_credit.status_code, 400, rejected_credit.data)
+
+        operator.user_permissions.add(Permission.objects.get(
+            content_type__app_label="stockmanager",
+            codename="credit_approve",
+        ))
+        operator = User.objects.get(pk=operator.pk)
+        self.client.force_authenticate(operator)
+        approved_credit = self.client.post("/api/sales/checkout/", credit_payload, format="json")
+        self.assertEqual(approved_credit.status_code, 201, approved_credit.data)
+
+    def test_checkout_creates_customer_from_name_in_same_transaction(self):
+        product = Product.objects.create(code="CLIENT-1", name="Item", retail_price=Decimal("10"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        self.open_cash_session()
+
+        response = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "customer_name": "  Kassim  ",
+            "items": [{"product": product.id, "quantity": "1"}],
+        }, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        customer = Customer.objects.get(name="Kassim")
+        sale = Sale.objects.get(pk=response.data["id"])
+        self.assertEqual(sale.customer, customer)
+        self.assertEqual(customer.phone, None)
+        self.assertEqual(Payment.objects.get(sale=sale).customer, customer)
+
+    def test_checkout_reuses_existing_customer_and_does_not_create_comptoir(self):
+        product = Product.objects.create(code="CLIENT-2", name="Item", retail_price=Decimal("10"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
+        customer = Customer.objects.create(name="Kassim")
+        self.open_cash_session()
+
+        existing_response = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "customer_name": "kassim",
+            "items": [{"product": product.id, "quantity": "1"}],
+        }, format="json")
+        counter_response = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "customer_name": "Comptoir",
+            "items": [{"product": product.id, "quantity": "1"}],
+        }, format="json")
+
+        self.assertEqual(existing_response.status_code, 201, existing_response.data)
+        self.assertEqual(Sale.objects.get(pk=existing_response.data["id"]).customer, customer)
+        self.assertEqual(counter_response.status_code, 201, counter_response.data)
+        self.assertIsNone(Sale.objects.get(pk=counter_response.data["id"]).customer)
+        self.assertEqual(Customer.objects.filter(name__iexact="Comptoir").count(), 0)
+
+    def test_checkout_rounds_fractional_line_amounts_to_currency_precision(self):
+        product = Product.objects.create(code="ROUND-1", name="Item", retail_price=Decimal("1.01"))
+        StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("1"))
+        self.open_cash_session()
+
+        response = self.client.post("/api/sales/checkout/", {
+            "store": self.store.id,
+            "items": [{"product": product.id, "quantity": "0.333"}],
+        }, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        sale = Sale.objects.get(pk=response.data["id"])
+        line = SaleItem.objects.get(sale=sale)
+        self.assertEqual(sale.subtotal, Decimal("0.34"))
+        self.assertEqual(sale.total_amount, Decimal("0.34"))
+        self.assertEqual(line.line_total, Decimal("0.34"))
+
+    def test_customer_search_returns_active_name_matches(self):
+        Customer.objects.create(name="Kassim R.")
+        Customer.objects.create(name="Kassim inactif", status="inactive")
+        Customer.objects.create(name="Autre client")
+
+        response = self.client.get("/api/customers/?search=Kassim")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([row["name"] for row in response.data], ["Kassim R."])
+
     def test_sale_cancellation_restores_stock_and_reverses_confirmed_payment_once(self):
         product = Product.objects.create(code="CANCEL-1", name="Cancel item", retail_price=Decimal("10"))
         stock = StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("5"))
@@ -286,6 +537,122 @@ class BackendWorkflowTests(APITestCase):
         self.assertFalse(user.user_permissions.filter(pk=store_permission.pk).exists())
         self.assertTrue(user.user_permissions.filter(pk=create_permission.pk).exists())
 
+    def test_role_defaults_and_custom_role_are_persisted(self):
+        manager = self.client.post("/api/users/", {
+            "email": "role-manager@example.test",
+            "full_name": "Role manager",
+            "role": User.Role.MANAGER,
+            "password": "test-password",
+            "store_ids": [self.store.id],
+        }, format="json")
+        self.assertEqual(manager.status_code, 201, manager.data)
+        self.assertIn("products_view", manager.data["permissions"])
+        self.assertNotIn("users_manage_permissions", manager.data["permissions"])
+
+        custom = self.client.post("/api/users/", {
+            "email": "custom-user@example.test",
+            "full_name": "Custom user",
+            "role": User.Role.CUSTOM,
+            "password": "test-password",
+            "store_ids": [self.store.id],
+        }, format="json")
+        self.assertEqual(custom.status_code, 201, custom.data)
+        self.assertEqual(custom.data["permissions"], [])
+        self.client.force_authenticate(User.objects.get(pk=custom.data["id"]))
+        self.assertEqual(self.client.get("/api/stores/").status_code, 200)
+        self.assertEqual(self.client.get("/api/products/").status_code, 403)
+
+    def test_granular_report_permissions_do_not_expose_cost_or_financial_values(self):
+        self.create_completed_sale(self.store, "REPORT-GRANULAR-1", "100")
+        reporter = self.create_store_user(
+            "sales-report-only@example.test",
+            [self.store],
+            ["reports_sales_view"],
+        )
+        self.client.force_authenticate(reporter)
+
+        summary = self.client.get("/api/reports/store-summary/")
+        self.assertEqual(summary.status_code, 200, summary.data)
+        self.assertEqual(summary.data["totals"]["sales_count"], 1)
+        self.assertEqual(Decimal(summary.data["totals"]["revenue"]), Decimal("100"))
+        for field in ("profit", "expenses", "purchases", "stock_value"):
+            self.assertNotIn(field, summary.data["totals"])
+            self.assertNotIn(field, summary.data["stores"][0])
+
+        stats = self.client.get("/api/sales/stats/")
+        self.assertEqual(stats.status_code, 200, stats.data)
+        self.assertNotIn("profit", stats.data)
+
+    def test_product_price_changes_require_the_price_permission(self):
+        product = Product.objects.create(code="PRICE-PERM-1", name="Price item", retail_price=Decimal("10"))
+        editor = self.create_store_user("product-editor@example.test", [self.store], ["products_update"])
+        self.client.force_authenticate(editor)
+
+        name_update = self.client.patch(f"/api/products/{product.pk}/", {"name": "Renamed"}, format="json")
+        self.assertEqual(name_update.status_code, 200, name_update.data)
+        price_update = self.client.patch(f"/api/products/{product.pk}/", {"retail_price": "12"}, format="json")
+        self.assertEqual(price_update.status_code, 400, price_update.data)
+
+        price_editor = self.create_store_user("price-editor@example.test", [self.store], ["products_price_sale"])
+        self.client.force_authenticate(price_editor)
+        price_update = self.client.patch(f"/api/products/{product.pk}/", {"retail_price": "12"}, format="json")
+        self.assertEqual(price_update.status_code, 200, price_update.data)
+
+    def test_cashier_reads_only_their_sales_and_cash_activity(self):
+        cashier = self.create_store_user(
+            "own-sales@example.test",
+            [self.store],
+            ["sales_view", "sales_detail", "cash_own_view", "payments_view"],
+        )
+        other_sale = self.create_completed_sale(self.store, "CASHIER-OTHER-1")
+        own_sale = Sale.objects.create(
+            store=self.store,
+            sale_number="CASHIER-OWN-1",
+            cashier=cashier,
+            sale_type=Sale.SaleType.RETAIL,
+            status=Sale.Status.COMPLETED,
+            sold_at=timezone.now(),
+            subtotal=Decimal("50"),
+            total_amount=Decimal("50"),
+        )
+        now = timezone.now()
+        other_session = CashSession.objects.create(
+            store=self.store, opened_by=self.user, closed_by=self.user,
+            status=CashSession.Status.CLOSED, opened_at=now, closed_at=now,
+            opening_amount=Decimal("0"),
+        )
+        own_session = CashSession.objects.create(
+            store=self.store, opened_by=cashier, closed_by=cashier,
+            status=CashSession.Status.CLOSED, opened_at=now, closed_at=now,
+            opening_amount=Decimal("0"),
+        )
+        for session, actor in ((other_session, self.user), (own_session, cashier)):
+            CashMovement.objects.create(
+                cash_session=session,
+                movement_type=CashMovement.MovementType.IN,
+                amount=Decimal("10"),
+                reason="Test movement",
+                created_by=actor,
+                occurred_at=now,
+            )
+        for sale, actor in ((other_sale, self.user), (own_sale, cashier)):
+            Payment.objects.create(
+                store=self.store,
+                direction=Payment.Direction.IN,
+                method=Payment.Method.CASH,
+                amount=Decimal("10"),
+                status=Payment.Status.CONFIRMED,
+                paid_at=now,
+                sale=sale,
+                recorded_by=actor,
+            )
+
+        self.client.force_authenticate(cashier)
+        self.assertEqual([row["id"] for row in self.client.get("/api/sales/").data], [own_sale.pk])
+        self.assertEqual([row["id"] for row in self.client.get("/api/cash-sessions/").data], [own_session.pk])
+        self.assertEqual([row["id"] for row in self.client.get("/api/cash-movements/").data], [own_session.movements.get().pk])
+        self.assertEqual([row["id"] for row in self.client.get("/api/payments/").data], [own_sale.payments.get().pk])
+
     def test_reports_permission_loads_sales_for_report_without_sales_view(self):
         product = Product.objects.create(code="REPORT-1", name="Report item", retail_price=Decimal("25"))
         StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("3"))
@@ -340,7 +707,9 @@ class BackendWorkflowTests(APITestCase):
             shipped_at=timezone.now(),
             created_by=self.user,
         )
-        reporter = self.create_store_user("store-a-manager@example.test", [self.store], ["sales_view", "sales_detail", "stock_view", "stock_manage", "users_manage"])
+        reporter = self.create_store_user("store-a-manager@example.test", [self.store], [
+            "sales_view", "sales_detail", "sales_other_cashiers", "stock_view", "stock_manage", "users_manage",
+        ])
         hidden_user = User.objects.create_user(
             email="store-b-only@example.test", full_name="Store B only", password="test-password", role=User.Role.CASHIER,
         )
@@ -529,6 +898,12 @@ class BackendWorkflowTests(APITestCase):
             credit_limit=Decimal("5"),
         )
         self.open_cash_session()
+        operator = self.create_store_user(
+            "credit-limit-operator@example.test",
+            [self.store],
+            ["sales_create"],
+        )
+        self.client.force_authenticate(operator)
 
         response = self.client.post(
             "/api/sales/checkout/",
@@ -545,6 +920,46 @@ class BackendWorkflowTests(APITestCase):
         self.assertFalse(Sale.objects.exists())
         stock = StoreProduct.objects.get(store=self.store, product=product)
         self.assertEqual(stock.on_hand_quantity, Decimal("5"))
+
+    def test_cash_force_close_permission_closes_another_cashier_session(self):
+        opener = self.create_store_user("force-close-opener@example.test", [self.store], ["cash_open"])
+        self.client.force_authenticate(opener)
+        opened = self.client.post("/api/cash-sessions/open/", {
+            "store": self.store.id,
+            "opening_amount": "100",
+        }, format="json")
+        self.assertEqual(opened.status_code, 201, opened.data)
+
+        force_closer = self.create_store_user(
+            "force-closer@example.test",
+            [self.store],
+            ["cash_force_close"],
+        )
+        self.client.force_authenticate(force_closer)
+        closed = self.client.post(
+            f"/api/cash-sessions/{opened.data['id']}/close/",
+            {"counted_amount": "100"},
+            format="json",
+        )
+        self.assertEqual(closed.status_code, 200, closed.data)
+        self.assertEqual(closed.data["status"], CashSession.Status.CLOSED)
+
+    def test_cash_settings_permission_only_updates_discount_approval_limit(self):
+        settings_user = self.create_store_user(
+            "cash-settings@example.test",
+            [self.store],
+            ["settings_cash_update"],
+        )
+        self.client.force_authenticate(settings_user)
+        response = self.client.patch("/api/business-settings/1/", {
+            "discount_approval_limit": "10",
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+
+        denied_business_change = self.client.patch("/api/business-settings/1/", {
+            "name": "Unauthorized name",
+        }, format="json")
+        self.assertEqual(denied_business_change.status_code, 400, denied_business_change.data)
 
     def test_stock_movement_updates_inventory_and_ledger_together(self):
         product = Product.objects.create(
@@ -1014,6 +1429,44 @@ class BackendWorkflowTests(APITestCase):
 
         self.client.force_authenticate(self.user)
         self.assertEqual(self.client.get("/api/central-transfers/?store={}".format(store_b.pk)).status_code, 200)
+
+    def test_store_receiver_can_list_and_confirm_only_its_central_transfers(self):
+        store_b = Store.objects.create(code="CENTRAL-C", name="Central destination C", location="C", invoice_prefix="CENTC")
+        product = Product.objects.create(code="CENTRAL-3", name="Reception item", retail_price=Decimal("25"))
+        warehouse = CentralWarehouse.objects.get(pk=1)
+        CentralWarehouseStock.objects.create(warehouse=warehouse, product=product, on_hand_quantity=Decimal("5"))
+
+        own_transfer = self.client.post("/api/central-transfers/dispatch/", {
+            "destination_store": self.store.pk,
+            "reason": "Réception boutique",
+            "items": [{"product": product.pk, "quantity": "2"}],
+        }, format="json")
+        other_transfer = self.client.post("/api/central-transfers/dispatch/", {
+            "destination_store": store_b.pk,
+            "reason": "Autre boutique",
+            "items": [{"product": product.pk, "quantity": "1"}],
+        }, format="json")
+        self.assertEqual(own_transfer.status_code, 201, own_transfer.data)
+        self.assertEqual(other_transfer.status_code, 201, other_transfer.data)
+
+        receiver = self.create_store_user(
+            "central-receiver@example.test",
+            [self.store],
+            ["central_transfer_receive"],
+        )
+        self.client.force_authenticate(receiver)
+
+        incoming = self.client.get(f"/api/central-transfers/?store={self.store.pk}")
+        self.assertEqual(incoming.status_code, 200, incoming.data)
+        self.assertEqual([row["id"] for row in incoming.data], [own_transfer.data["id"]])
+        self.assertEqual(
+            self.client.get(f"/api/central-transfers/?store={store_b.pk}").status_code,
+            403,
+        )
+
+        received = self.client.post(f"/api/central-transfers/{own_transfer.data['id']}/receive/")
+        self.assertEqual(received.status_code, 200, received.data)
+        self.assertEqual(StoreProduct.objects.get(store=self.store, product=product).on_hand_quantity, Decimal("2"))
 
     def test_product_availability_preserves_zero_stock_and_rejects_hiding_positive_stock(self):
         product = Product.objects.create(code="AVAILABLE-1", name="Available item", retail_price=Decimal("10"))

@@ -95,13 +95,20 @@ def next_document_number(store, document_type, prefix):
     return f"{prefix}-{number:06d}"
 
 
-def can_manage_stock(user, *stores):
+def can_manage_stock(user, *stores, permission="stock_adjust"):
     if user.role == User.Role.OWNER:
         return True
-    if not user.has_perm("stockmanager.stock_manage"):
+    if not (
+        user.has_perm("stockmanager.stock_manage")
+        or user.has_perm(f"stockmanager.{permission}")
+    ):
         return False
     assigned_store_ids = set(user.store_assignments.values_list("store_id", flat=True))
     return bool(assigned_store_ids) and all(store.pk in assigned_store_ids for store in stores)
+
+
+def any_permission(*codenames):
+    return tuple((codename,) for codename in codenames)
 
 
 def user_can_access_store(user, store):
@@ -274,7 +281,11 @@ def current_user(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def store_report_summary(request):
-    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.reports_view"):
+    can_view_sales = request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.reports_view") or request.user.has_perm("stockmanager.reports_sales_view")
+    can_view_stock = request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.reports_view") or request.user.has_perm("stockmanager.reports_stock_view")
+    can_view_financial = request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.reports_view") or request.user.has_perm("stockmanager.reports_financial_view")
+    can_view_costs = request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs")
+    if not (can_view_sales or can_view_stock or can_view_financial):
         raise PermissionDenied("Permission requise : consultation des rapports.")
 
     stores = Store.objects.all().order_by("name")
@@ -322,24 +333,48 @@ def store_report_summary(request):
             F("on_hand_quantity") * F("average_cost"),
             output_field=DecimalField(max_digits=38, decimal_places=3),
         )))["total"] or Decimal("0")
-        rows.append({
+        row = {
             "store_id": store.pk,
             "store_name": store.name,
-            "sales_count": sales_totals["count"],
-            "revenue": sales_totals["revenue"] or Decimal("0"),
-            "profit": (sales_totals["revenue"] or Decimal("0")) - sale_cost,
-            "expenses": expense_total,
-            "purchases": purchase_total,
-            "stock_value": stock_value,
-            "stock_products": stock.filter(on_hand_quantity__gt=0).count(),
-        })
+        }
+        if can_view_sales:
+            row.update({
+                "sales_count": sales_totals["count"],
+                "revenue": sales_totals["revenue"] or Decimal("0"),
+            })
+            if can_view_costs:
+                row["profit"] = (sales_totals["revenue"] or Decimal("0")) - sale_cost
+        if can_view_financial:
+            row.update({"expenses": expense_total, "purchases": purchase_total})
+        if can_view_stock:
+            row["stock_products"] = stock.filter(on_hand_quantity__gt=0).count()
+            if can_view_costs:
+                row["stock_value"] = stock_value
+        rows.append(row)
 
-    totals = {
-        key: sum((row[key] for row in rows), Decimal("0") if key not in ("sales_count", "stock_products") else 0)
-        for key in ("sales_count", "revenue", "profit", "expenses", "purchases", "stock_value", "stock_products")
-    }
+    totals = {}
+    if can_view_sales:
+        totals.update({
+            "sales_count": sum(row["sales_count"] for row in rows),
+            "revenue": sum((row["revenue"] for row in rows), Decimal("0")),
+        })
+        if can_view_costs:
+            totals["profit"] = sum((row["profit"] for row in rows), Decimal("0"))
+    if can_view_financial:
+        totals.update({
+            "expenses": sum((row["expenses"] for row in rows), Decimal("0")),
+            "purchases": sum((row["purchases"] for row in rows), Decimal("0")),
+        })
+    if can_view_stock:
+        totals["stock_products"] = sum(row["stock_products"] for row in rows)
+        if can_view_costs:
+            totals["stock_value"] = sum((row["stock_value"] for row in rows), Decimal("0"))
     central = None
-    if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.central_stock_view"):
+    if can_view_stock and (
+        request.user.role == User.Role.OWNER
+        or request.user.has_perm("stockmanager.central_stock_view")
+        or request.user.has_perm("stockmanager.reports_view")
+    ):
         central_warehouse = CentralWarehouse.objects.filter(pk=1).first()
         if central_warehouse:
             central_stock = CentralWarehouseStock.objects.filter(warehouse=central_warehouse)
@@ -352,13 +387,14 @@ def store_report_summary(request):
                 central_receipts = central_receipts.filter(received_at__gte=start_at)
             if end_at:
                 central_receipts = central_receipts.filter(received_at__lte=end_at)
-            central = {
-                "name": central_warehouse.name,
+            central = {"name": central_warehouse.name}
+            central.update({
                 "stock_products": central_stock.filter(on_hand_quantity__gt=0).count(),
                 "quantity": central_stock.aggregate(total=Sum("on_hand_quantity"))["total"] or Decimal("0"),
-                "purchases": central_receipts.aggregate(total=Sum("total_amount"))["total"] or Decimal("0"),
-            }
-            if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs"):
+            })
+            if can_view_financial:
+                central["purchases"] = central_receipts.aggregate(total=Sum("total_amount"))["total"] or Decimal("0")
+            if can_view_costs:
                 central["stock_value"] = stock_value
             in_transit = CentralStockTransferItem.objects.filter(
                 transfer__warehouse=central_warehouse,
@@ -368,7 +404,7 @@ def store_report_summary(request):
                 output_field=DecimalField(max_digits=38, decimal_places=3),
             )))['total'] or Decimal("0")
             central["in_transit_value"] = in_transit if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs") else None
-            if not requested_store:
+            if can_view_financial and not requested_store:
                 totals["purchases"] += central["purchases"]
     return Response({"stores": rows, "totals": totals, "central_warehouse": central})
 
@@ -443,8 +479,34 @@ class HasResourcePermission(BasePermission):
         action = getattr(view, "action", "")
         groups = getattr(view, "permission_map", {})
         required = groups.get(action)
+        if isinstance(view, UserViewSet) and action in ("update", "partial_update") and "status" in request.data:
+            status_permission = "users_reactivate" if request.data.get("status") == User.Status.ACTIVE else "users_deactivate"
+            if set(request.data.keys()) == {"status"}:
+                required = any_permission(status_permission, "users_manage")
+            else:
+                required = (("users_update", status_permission), ("users_manage",))
+        if action == "create" and isinstance(view, StockMovementViewSet):
+            movement_type = request.data.get("movement_type")
+            movement_permission = {
+                StockMovement.MovementType.RECEIPT: "stock_entry",
+                StockMovement.MovementType.RETURN: "stock_entry",
+                StockMovement.MovementType.ADJUSTMENT: "stock_adjust",
+                StockMovement.MovementType.INVENTORY: "inventory_validate",
+                StockMovement.MovementType.DAMAGE: "stock_exit",
+                StockMovement.MovementType.EXPIRY: "stock_exit",
+                StockMovement.MovementType.TRANSFER_IN: "stock_entry",
+                StockMovement.MovementType.TRANSFER_OUT: "stock_exit",
+            }.get(movement_type)
+            if movement_permission:
+                required = any_permission(movement_permission, "stock_manage")
+        if action == "create" and isinstance(view, CashMovementViewSet):
+            movement_type = request.data.get("movement_type")
+            movement_permission = (
+                "cash_record_in" if movement_type == CashMovement.MovementType.IN else "cash_record_out"
+            )
+            required = any_permission(movement_permission, "cash_manage")
         if required is None:
-            return True
+            return False
         alternatives = required if required and isinstance(required[0], tuple) else (required,)
         return any(all(user.has_perm(f"stockmanager.{code}") for code in group) for group in alternatives)
 
@@ -453,7 +515,14 @@ class UserViewSet(ScopedModelViewSet):
     queryset = User.objects.all().order_by("full_name")
     serializer_class = UserSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("users_manage",) for action in ("list", "retrieve", "create", "update", "partial_update", "destroy")}
+    permission_map = {
+        "list": any_permission("users_view", "users_manage"),
+        "retrieve": any_permission("users_view", "users_manage"),
+        "create": any_permission("users_create", "users_manage"),
+        "update": any_permission("users_update", "users_manage"),
+        "partial_update": any_permission("users_update", "users_manage"),
+        "destroy": any_permission("users_deactivate", "users_manage"),
+    }
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -506,8 +575,7 @@ class UserViewSet(ScopedModelViewSet):
 class StoreViewSet(ScopedModelViewSet):
     queryset = Store.objects.all().order_by("name")
     serializer_class = StoreSerializer
-    permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("stores_manage",) for action in ("create", "update", "partial_update", "destroy")}
+    permission_classes = [IsAuthenticated]
 
     def create(self, request, *args, **kwargs):
         if request.user.role != User.Role.OWNER:
@@ -541,7 +609,11 @@ class StoreProductViewSet(ScopedModelViewSet):
     serializer_class = StoreProductSerializer
     http_method_names = ["get", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("stock_view",), ("sales_view",), ("sales_create",), ("products_manage",)), "retrieve": (("stock_view",), ("sales_view",), ("sales_create",), ("products_manage",))}
+    http_method_names = ["get", "head", "options"]
+    permission_map = {
+        "list": any_permission("stock_view", "products_view", "sales_view", "sales_create", "products_manage"),
+        "retrieve": any_permission("stock_view", "products_view", "sales_view", "sales_create", "products_manage"),
+    }
 
 
 @api_view(["GET", "PUT"])
@@ -551,6 +623,7 @@ def product_availability(request):
     if request.method == "GET":
         if user.role != User.Role.OWNER and not (
             user.has_perm("stockmanager.stock_view")
+            or user.has_perm("stockmanager.products_view")
             or user.has_perm("stockmanager.products_manage")
             or user.has_perm("stockmanager.stock_manage")
             or user.has_perm("stockmanager.central_stock_view")
@@ -609,8 +682,6 @@ def product_availability(request):
             ],
         })
 
-    if user.role != User.Role.OWNER and not user.has_perm("stockmanager.products_manage"):
-        raise PermissionDenied("Permission requise : gestion des produits.")
     try:
         product_id = int(request.data.get("product"))
         location_id = int(request.data.get("location_id"))
@@ -620,6 +691,14 @@ def product_availability(request):
             raise ValueError
     except (TypeError, ValueError):
         raise ValidationError({"detail": "Produit, emplacement et état d’affectation invalides."})
+
+    if user.role != User.Role.OWNER:
+        permission = "central_stock_manage" if location_type == "central" else "products_update"
+        if not (
+            user.has_perm(f"stockmanager.{permission}")
+            or user.has_perm("stockmanager.products_manage")
+        ):
+            raise PermissionDenied("Permission requise : modification de cet emplacement.")
 
     product = get_object_or_404(Product, pk=product_id, status="active")
     with transaction.atomic():
@@ -636,10 +715,6 @@ def product_availability(request):
                 stock.is_active = assigned
                 stock.save(update_fields=["is_active", "updated_at"])
         else:
-            if user.role != User.Role.OWNER and not (
-                user.has_perm("stockmanager.central_stock_manage") or user.has_perm("stockmanager.products_manage")
-            ):
-                raise PermissionDenied("Permission requise : consultation du stock central.")
             warehouse = get_central_warehouse(lock=True)
             stock = CentralWarehouseStock.objects.select_for_update().filter(warehouse=warehouse, product=product).first()
             if stock and not assigned and stock.on_hand_quantity > 0:
@@ -657,9 +732,12 @@ class ProductViewSet(ScopedModelViewSet):
     serializer_class = ProductSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": (("sales_view",), ("sales_create",), ("products_manage",)),
-        "retrieve": (("sales_view",), ("sales_create",), ("products_manage",)),
-        **{action: ("products_manage",) for action in ("create", "update", "partial_update", "destroy")},
+        "list": any_permission("products_view", "sales_view", "sales_create", "products_manage"),
+        "retrieve": any_permission("products_view", "sales_view", "sales_create", "products_manage"),
+        "create": any_permission("products_create", "products_manage"),
+        "update": any_permission("products_update", "products_price_sale", "products_manage"),
+        "partial_update": any_permission("products_update", "products_price_sale", "products_manage"),
+        "destroy": any_permission("products_delete", "products_manage"),
     }
 
     def create(self, request, *args, **kwargs):
@@ -694,14 +772,35 @@ class ProductCategoryViewSet(ScopedModelViewSet):
     queryset = ProductCategory.objects.all().order_by("name")
     serializer_class = ProductCategorySerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("sales_view",), ("sales_create",), ("products_manage",)), "retrieve": (("sales_view",), ("sales_create",), ("products_manage",)), **{action: ("products_manage",) for action in ("create", "update", "partial_update", "destroy")}}
+    permission_map = {
+        "list": any_permission("products_view", "sales_view", "sales_create", "products_manage"),
+        "retrieve": any_permission("products_view", "sales_view", "sales_create", "products_manage"),
+        "create": any_permission("categories_manage", "products_manage"),
+        "update": any_permission("categories_manage", "products_manage"),
+        "partial_update": any_permission("categories_manage", "products_manage"),
+        "destroy": any_permission("categories_manage", "products_manage"),
+    }
 
 
 class CustomerViewSet(ScopedModelViewSet):
     queryset = Customer.objects.all().order_by("name")
     serializer_class = CustomerSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("customers_view",), ("sales_create",), ("reports_view",)), "retrieve": (("customers_view",), ("sales_create",), ("reports_view",)), **{action: ("customers_manage",) for action in ("create", "update", "partial_update", "destroy")}}
+    permission_map = {
+        "list": any_permission("customers_view", "customers_manage", "sales_create", "reports_view"),
+        "retrieve": any_permission("customers_view", "customers_manage", "sales_create", "reports_view"),
+        "create": any_permission("customers_create", "customers_manage"),
+        "update": any_permission("customers_update", "customers_manage"),
+        "partial_update": any_permission("customers_update", "customers_manage"),
+        "destroy": any_permission("customers_delete", "customers_manage"),
+    }
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        search = self.request.query_params.get("search", "").strip()[:160]
+        if search:
+            queryset = queryset.filter(name__icontains=search, status="active")
+        return queryset
 
 
 class SupplierViewSet(ScopedModelViewSet):
@@ -709,18 +808,35 @@ class SupplierViewSet(ScopedModelViewSet):
     serializer_class = SupplierSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": (("purchases_manage",), ("central_purchase_receive",)),
-        "retrieve": (("purchases_manage",), ("central_purchase_receive",)),
-        **{action: ("purchases_manage",) for action in ("create", "update", "partial_update", "destroy")},
+        "list": any_permission("suppliers_view", "purchases_view", "purchases_manage", "central_purchase_receive"),
+        "retrieve": any_permission("suppliers_view", "purchases_view", "purchases_manage", "central_purchase_receive"),
+        "create": any_permission("suppliers_create", "purchases_manage"),
+        "update": any_permission("suppliers_update", "purchases_manage"),
+        "partial_update": any_permission("suppliers_update", "purchases_manage"),
+        "destroy": any_permission("suppliers_delete", "purchases_manage"),
     }
 
 
 class CashSessionViewSet(ScopedModelViewSet):
-    queryset = CashSession.objects.all().order_by("-opened_at")
+    queryset = CashSession.objects.select_related("store", "opened_by", "closed_by").all().order_by("-opened_at")
     serializer_class = CashSessionSerializer
     http_method_names = ["get", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("cash_manage",), ("sales_create",)), "retrieve": (("cash_manage",), ("sales_create",))}
+    permission_map = {
+        "list": any_permission("cash_other_view", "cash_own_view", "cash_manage", "sales_create"),
+        "retrieve": any_permission("cash_other_view", "cash_own_view", "cash_manage", "sales_create"),
+    }
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if (
+            user.role != User.Role.OWNER
+            and not user.has_perm("stockmanager.cash_other_view")
+            and not user.has_perm("stockmanager.cash_manage")
+        ):
+            queryset = queryset.filter(opened_by=user)
+        return queryset
 
 
 class SaleViewSet(ScopedModelViewSet):
@@ -729,17 +845,25 @@ class SaleViewSet(ScopedModelViewSet):
     http_method_names = ["get", "post", "patch", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": (("sales_view",), ("sales_history",), ("reports_view",)),
-        "retrieve": ("sales_detail",),
-        "checkout": ("sales_create",),
-        "history": ("sales_history",),
-        "cancel": ("sales_cancel",),
-        "stats": ("sales_stats",),
-        "partial_update": ("customers_manage",),
+        "list": any_permission("sales_view", "sales_history", "reports_sales_view", "reports_view"),
+        "retrieve": any_permission("sales_view", "sales_detail", "sales_history", "reports_view"),
+        "create": any_permission("sales_create"),
+        "checkout": any_permission("sales_create"),
+        "history": any_permission("sales_history", "sales_recent_view"),
+        "cancel": any_permission("sales_cancel"),
+        "stats": any_permission("sales_stats", "reports_sales_view", "reports_view"),
+        "partial_update": any_permission("receivables_manage", "customers_manage"),
     }
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        user = self.request.user
+        if (
+            user.role != User.Role.OWNER
+            and not user.has_perm("stockmanager.sales_other_cashiers")
+            and not user.has_perm("stockmanager.reports_view")
+        ):
+            queryset = queryset.filter(cashier=user)
         params = self.request.query_params
         if params.get("status"):
             if params["status"] not in Sale.Status.values:
@@ -762,12 +886,14 @@ class SaleViewSet(ScopedModelViewSet):
         sale_ids = list(queryset.values_list("id", flat=True))
         cost = sum((line.unit_cost_snapshot * line.quantity for line in SaleItem.objects.filter(sale_id__in=sale_ids)), Decimal("0"))
         items = SaleItem.objects.filter(sale_id__in=sale_ids).values("product_name_snapshot").annotate(quantity=Sum("quantity")).order_by("-quantity")[:10]
-        return Response({
+        data = {
             "count": queryset.count(),
             "revenue": totals["revenue"] or Decimal("0"),
-            "profit": (totals["revenue"] or Decimal("0")) - cost,
             "top_products": list(items),
-        })
+        }
+        if request.user.role == User.Role.OWNER or request.user.has_perm("stockmanager.view_purchase_costs"):
+            data["profit"] = (totals["revenue"] or Decimal("0")) - cost
+        return Response(data)
 
     def create(self, request, *args, **kwargs):
         return Response(
@@ -856,6 +982,11 @@ class SaleViewSet(ScopedModelViewSet):
                         store=store,
                         status=CashSession.Status.OPEN,
                     )
+                    if timezone.localdate(cash_session.opened_at) != timezone.localdate():
+                        return Response(
+                            {"detail": "Clôturez la session de la veille avant d’enregistrer une vente."},
+                            status=status.HTTP_409_CONFLICT,
+                        )
 
                 subtotal = Decimal("0")
                 prepared_items = []
@@ -870,14 +1001,36 @@ class SaleViewSet(ScopedModelViewSet):
                     if store_product.on_hand_quantity < quantity:
                         return Response({"items": f"Stock insuffisant pour {product.name}."}, status=status.HTTP_400_BAD_REQUEST)
                     unit_price = product.wholesale_price if sale_type == Sale.SaleType.WHOLESALE and product.wholesale_price is not None else product.retail_price
-                    line_total = unit_price * quantity
+                    line_total = (unit_price * quantity).quantize(Decimal("0.01"))
                     subtotal += line_total
                     prepared_items.append((product, store_product, quantity, unit_price, line_total))
 
-                discount = Decimal(str(data.get("discount_amount", "0")))
+                discount = Decimal(str(data.get("discount_amount", "0"))).quantize(Decimal("0.01"))
                 if discount < 0 or discount > subtotal:
                     return Response({"discount_amount": "Remise invalide."}, status=status.HTTP_400_BAD_REQUEST)
-                total = subtotal - discount
+                approval_overrides = {}
+                discount_percent = discount * Decimal("100") / subtotal if subtotal else Decimal("0")
+                settings = BusinessSettings.objects.filter(pk=1).first()
+                approval_limit = min(
+                    request.user.discount_limit_percent,
+                    settings.discount_approval_limit if settings else Decimal("5"),
+                )
+                if discount_percent > approval_limit:
+                    if not request.user.has_perm("stockmanager.discount_approve"):
+                        return Response(
+                            {"discount_amount": "Cette remise dépasse votre plafond d’autorisation."},
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    approval_overrides["discount_percent"] = str(discount_percent)
+                effective_price_factor = (subtotal - discount) / subtotal if subtotal else Decimal("1")
+                if any(unit_price * effective_price_factor < store_product.average_cost for _, store_product, _, unit_price, _ in prepared_items):
+                    if not request.user.has_perm("stockmanager.below_cost_approve"):
+                        return Response(
+                            {"discount_amount": "La vente sous le prix d’achat nécessite une autorisation."},
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    approval_overrides["below_cost"] = True
+                total = (subtotal - discount).quantize(Decimal("0.01"))
                 customer = None
                 if data.get("customer"):
                     customer = Customer.objects.select_for_update().filter(
@@ -886,6 +1039,27 @@ class SaleViewSet(ScopedModelViewSet):
                     ).first()
                     if customer is None:
                         return Response({"customer": "Client actif introuvable."}, status=status.HTTP_400_BAD_REQUEST)
+                else:
+                    customer_name = data.get("customer_name", "")
+                    if not isinstance(customer_name, str):
+                        return Response({"customer_name": "Le nom du client doit être du texte."}, status=status.HTTP_400_BAD_REQUEST)
+                    customer_name = customer_name.strip()
+                    if customer_name and customer_name.casefold() not in ("comptoir", "client comptoir"):
+                        if len(customer_name) > 160:
+                            return Response({"customer_name": "Le nom du client ne peut pas dépasser 160 caractères."}, status=status.HTTP_400_BAD_REQUEST)
+                        customer = Customer.objects.select_for_update().filter(
+                            name__iexact=customer_name,
+                            status="active",
+                        ).order_by("pk").first()
+                        if customer is None and Customer.objects.filter(
+                            name__iexact=customer_name,
+                        ).exists():
+                            return Response({"customer": "Ce client est inactif."}, status=status.HTTP_400_BAD_REQUEST)
+                        if customer is None:
+                            customer = Customer.objects.create(
+                                name=customer_name,
+                                customer_type="wholesale" if sale_type == Sale.SaleType.WHOLESALE else "retail",
+                            )
                 amount_received = Decimal(str(data.get("amount_received", total)))
                 if method != "credit" and amount_received < total:
                     return Response({"amount_received": "Le règlement est inférieur au total."}, status=status.HTTP_400_BAD_REQUEST)
@@ -904,10 +1078,12 @@ class SaleViewSet(ScopedModelViewSet):
                     ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
                     credit_balance = max(Decimal("0"), credit_total - credit_paid)
                     if total > customer.credit_limit - credit_balance:
-                        return Response(
-                            {"customer": "Le plafond de crédit du client serait dépassé."},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
+                        if not request.user.has_perm("stockmanager.credit_approve"):
+                            return Response(
+                                {"customer": "Le plafond de crédit du client serait dépassé."},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                        approval_overrides["credit_limit"] = str(customer.credit_limit)
 
                 sale_number = f"{store.invoice_prefix}-{store.next_sale_no:06d}"
                 store.next_sale_no += 1
@@ -969,6 +1145,16 @@ class SaleViewSet(ScopedModelViewSet):
                         recorded_by=request.user,
                         verified_by=request.user,
                         verified_at=sale.sold_at,
+                    )
+                if approval_overrides:
+                    ActivityLog.objects.create(
+                        store=store,
+                        actor_user=request.user,
+                        action="sale_approval_override",
+                        entity_type="sale",
+                        entity_id=str(sale.pk),
+                        summary=f"Autorisation exceptionnelle pour la vente {sale.sale_number}.",
+                        details=approval_overrides,
                     )
         except (KeyError, TypeError, ValueError, InvalidOperation, Store.DoesNotExist):
             return Response({"detail": "Les données de la vente sont invalides."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1049,7 +1235,21 @@ class SaleItemViewSet(ScopedModelViewSet):
     serializer_class = SaleItemSerializer
     http_method_names = ["get", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("sales_detail",), ("sales_history",)), "retrieve": (("sales_detail",), ("sales_history",))}
+    permission_map = {
+        "list": any_permission("sales_detail", "sales_history"),
+        "retrieve": any_permission("sales_detail", "sales_history"),
+    }
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if (
+            user.role != User.Role.OWNER
+            and not user.has_perm("stockmanager.sales_other_cashiers")
+            and not user.has_perm("stockmanager.reports_view")
+        ):
+            queryset = queryset.filter(sale__cashier=user)
+        return queryset
 
 
 class PurchaseViewSet(ScopedModelViewSet):
@@ -1057,7 +1257,12 @@ class PurchaseViewSet(ScopedModelViewSet):
     serializer_class = PurchaseSerializer
     http_method_names = ["get", "post", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("purchases_manage",) for action in ("list", "retrieve", "create", "receive")}
+    permission_map = {
+        "list": any_permission("purchases_view", "purchases_history", "purchases_manage"),
+        "retrieve": any_permission("purchases_view", "purchases_history", "purchases_manage"),
+        "create": any_permission("purchases_create", "purchases_manage"),
+        "receive": any_permission("purchases_create", "purchases_validate", "purchases_manage"),
+    }
 
     def create(self, request, *args, **kwargs):
         return Response(
@@ -1176,15 +1381,21 @@ class PurchaseItemViewSet(ScopedModelViewSet):
     serializer_class = PurchaseItemSerializer
     http_method_names = ["get", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": ("purchases_manage",), "retrieve": ("purchases_manage",)}
-    http_method_names = ["get", "head", "options"]
+    permission_map = {
+        "list": any_permission("purchases_view", "purchases_history", "purchases_manage"),
+        "retrieve": any_permission("purchases_view", "purchases_history", "purchases_manage"),
+    }
 
 
 class StockMovementViewSet(ScopedModelViewSet):
     queryset = StockMovement.objects.select_related("store", "product", "created_by").all().order_by("-occurred_at")
     serializer_class = StockMovementSerializer
+    http_method_names = ["get", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("stock_view",), ("reports_view",), ("stock_manage",)), "retrieve": (("stock_view",), ("reports_view",), ("stock_manage",)), **{action: ("stock_manage",) for action in ("create", "update", "partial_update", "destroy")}}
+    permission_map = {
+        "list": any_permission("stock_movements_view", "stock_view", "reports_stock_view", "reports_view", "stock_manage"),
+        "retrieve": any_permission("stock_movements_view", "stock_view", "reports_stock_view", "reports_view", "stock_manage"),
+    }
 
 
 def get_central_warehouse(*, lock=False):
@@ -1196,11 +1407,12 @@ def get_central_warehouse(*, lock=False):
 class CentralWarehouseViewSet(viewsets.ViewSet):
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": (("central_warehouse_view",), ("central_stock_view",), ("central_movements_view",), ("central_transfer_create",), ("central_transfer_history",), ("central_transfer_receive",), ("central_purchase_receive",)),
+        "list": any_permission("central_warehouse_view", "central_stock_view", "central_stock_manage", "central_movements_view", "central_transfer_create", "central_transfer_history", "central_transfer_receive", "central_purchase_receive"),
         "stock": (("central_stock_view",), ("central_transfer_create",), ("central_transfer_history",), ("central_purchase_receive",)),
         "movements": (("central_movements_view",), ("central_transfer_create",)),
         "catalog": (("central_stock_view",), ("central_transfer_create",), ("central_purchase_receive",)),
         "receipts": ("central_purchase_receive",),
+        "create": ("central_transfer_create",),
         "adjust": ("central_stock_manage",),
     }
 
@@ -1400,8 +1612,9 @@ class CentralStockTransferViewSet(ScopedModelViewSet):
     serializer_class = CentralStockTransferSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": ("central_transfer_history",),
-        "retrieve": (("central_transfer_history",), ("central_transfer_create",), ("central_transfer_receive",)),
+        "list": any_permission("central_transfer_history", "central_transfer_receive"),
+        "retrieve": any_permission("central_transfer_history", "central_transfer_create", "central_transfer_receive"),
+        "create": any_permission("central_transfer_create"),
         "dispatch_transfer": ("central_transfer_create", "central_transfer_validate"),
         "receive": ("central_transfer_receive",),
     }
@@ -1592,7 +1805,13 @@ class StockTransferViewSet(ScopedModelViewSet):
     ).prefetch_related("items__product").all().order_by("-shipped_at")
     serializer_class = StockTransferSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("stock_manage",) for action in ("list", "retrieve", "create", "dispatch_transfer", "receive")}
+    permission_map = {
+        "list": any_permission("stock_view", "stock_movements_view", "stock_manage"),
+        "retrieve": any_permission("stock_view", "stock_movements_view", "stock_manage"),
+        "create": any_permission("stock_exit", "stock_manage"),
+        "dispatch_transfer": any_permission("stock_exit", "stock_manage"),
+        "receive": any_permission("stock_entry", "stock_manage"),
+    }
     http_method_names = ["get", "post", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -1651,7 +1870,10 @@ class StockTransferViewSet(ScopedModelViewSet):
                 return Response({"store": "Les magasins source et destination doivent être actifs."}, status=status.HTTP_400_BAD_REQUEST)
             source_store = stores[source_id]
             destination_store = stores[destination_id]
-            if not can_manage_stock(request.user, source_store, destination_store):
+            if not (
+                can_manage_stock(request.user, source_store, permission="stock_exit")
+                and can_manage_stock(request.user, destination_store, permission="stock_entry")
+            ):
                 return Response({"detail": "Vous n’êtes pas autorisé à gérer le stock de ces magasins."}, status=status.HTTP_403_FORBIDDEN)
 
             products = {
@@ -1732,7 +1954,7 @@ class StockTransferViewSet(ScopedModelViewSet):
                 return Response({"detail": "Transfert introuvable."}, status=status.HTTP_404_NOT_FOUND)
             if transfer.status != StockTransfer.Status.IN_TRANSIT:
                 return Response({"detail": "Ce transfert n’est plus en transit."}, status=status.HTTP_409_CONFLICT)
-            if not can_manage_stock(request.user, transfer.destination_store):
+            if not can_manage_stock(request.user, transfer.destination_store, permission="stock_entry"):
                 return Response({"detail": "Vous n’êtes pas autorisé à réceptionner le stock de ce magasin."}, status=status.HTTP_403_FORBIDDEN)
 
             Store.objects.select_for_update().get(pk=transfer.destination_store_id)
@@ -1808,7 +2030,12 @@ class InventoryCountViewSet(ScopedModelViewSet):
     ).prefetch_related("lines__product").all().order_by("-started_at")
     serializer_class = InventoryCountSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("stock_manage",) for action in ("list", "retrieve", "create", "record")}
+    permission_map = {
+        "list": any_permission("inventory_count", "inventory_validate", "stock_view", "stock_manage"),
+        "retrieve": any_permission("inventory_count", "inventory_validate", "stock_view", "stock_manage"),
+        "create": any_permission("inventory_validate", "stock_manage"),
+        "record": any_permission("inventory_validate", "stock_manage"),
+    }
     http_method_names = ["get", "post", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -1856,7 +2083,7 @@ class InventoryCountViewSet(ScopedModelViewSet):
                 store = Store.objects.select_for_update().get(pk=store_id, status="active")
             except Store.DoesNotExist:
                 return Response({"store": "Magasin actif introuvable."}, status=status.HTTP_400_BAD_REQUEST)
-            if not can_manage_stock(request.user, store):
+            if not can_manage_stock(request.user, store, permission="inventory_validate"):
                 return Response({"detail": "Vous n’êtes pas autorisé à valider un inventaire dans ce magasin."}, status=status.HTTP_403_FORBIDDEN)
             products = {
                 product.pk: product
@@ -1931,14 +2158,29 @@ class ExpenseCategoryViewSet(ScopedModelViewSet):
     queryset = ExpenseCategory.objects.all().order_by("name")
     serializer_class = ExpenseCategorySerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("expenses_manage",) for action in ("list", "retrieve", "create", "update", "partial_update", "destroy")}
+    permission_map = {
+        "list": any_permission("expenses_view", "expenses_manage"),
+        "retrieve": any_permission("expenses_view", "expenses_manage"),
+        "create": any_permission("expenses_create", "expenses_manage"),
+        "update": any_permission("expenses_update", "expenses_manage"),
+        "partial_update": any_permission("expenses_update", "expenses_manage"),
+        "destroy": any_permission("expenses_delete", "expenses_manage"),
+    }
 
 
 class ExpenseViewSet(ScopedModelViewSet):
     queryset = Expense.objects.select_related("store", "category", "created_by").all().order_by("-occurred_at")
     serializer_class = ExpenseSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("expenses_manage",) for action in ("list", "retrieve", "create", "record", "update", "partial_update", "destroy")}
+    permission_map = {
+        "list": any_permission("expenses_view", "expenses_manage"),
+        "retrieve": any_permission("expenses_view", "expenses_manage"),
+        "create": any_permission("expenses_create", "expenses_manage"),
+        "record": any_permission("expenses_create", "expenses_manage"),
+        "update": any_permission("expenses_update", "expenses_manage"),
+        "partial_update": any_permission("expenses_update", "expenses_manage"),
+        "destroy": any_permission("expenses_delete", "expenses_manage"),
+    }
     http_method_names = ["get", "post", "head", "options"]
 
     def create(self, request, *args, **kwargs):
@@ -2013,8 +2255,26 @@ class PaymentViewSet(ScopedModelViewSet):
     queryset = Payment.objects.select_related("store", "sale", "purchase", "expense").all().order_by("-paid_at")
     serializer_class = PaymentSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": (("sales_view",), ("sales_history",), ("reports_view",), ("customers_view",), ("purchases_manage",), ("expenses_manage",)), "retrieve": (("sales_view",), ("sales_history",), ("reports_view",), ("customers_view",), ("purchases_manage",), ("expenses_manage",)), "record": (("customers_manage",), ("purchases_manage",)), "create": ("credit_approve",), "update": (("customers_manage",), ("purchases_manage",)), "partial_update": (("customers_manage",), ("purchases_manage",))}
+    permission_map = {
+        "list": any_permission("payments_view", "sales_view", "sales_history", "reports_view", "customers_view", "purchases_view", "purchases_manage", "expenses_view", "expenses_manage"),
+        "retrieve": any_permission("payments_view", "sales_view", "sales_history", "reports_view", "customers_view", "purchases_view", "purchases_manage", "expenses_view", "expenses_manage"),
+        "record": any_permission("payments_record", "customers_manage", "purchases_manage"),
+        "create": any_permission("credit_approve"),
+        "update": any_permission("payments_verify", "payments_update", "customers_manage", "purchases_manage"),
+        "partial_update": any_permission("payments_verify", "payments_update", "customers_manage", "purchases_manage"),
+    }
     http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if (
+            user.role != User.Role.OWNER
+            and not user.has_perm("stockmanager.sales_other_cashiers")
+            and not user.has_perm("stockmanager.reports_view")
+        ):
+            queryset = queryset.filter(Q(sale__isnull=True) | Q(sale__cashier=user))
+        return queryset
 
     def create(self, request, *args, **kwargs):
         return Response(
@@ -2028,8 +2288,6 @@ class PaymentViewSet(ScopedModelViewSet):
                 {"detail": "Seul le statut de vérification d’un paiement peut être modifié."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if request.user.role not in (User.Role.OWNER, User.Role.MANAGER, User.Role.ACCOUNTANT):
-            return Response({"detail": "Vous n’êtes pas autorisé à vérifier les paiements."}, status=status.HTTP_403_FORBIDDEN)
         try:
             with transaction.atomic():
                 payment = Payment.objects.select_for_update().get(pk=kwargs["pk"])
@@ -2155,7 +2413,22 @@ class CashMovementViewSet(ScopedModelViewSet):
     serializer_class = CashMovementSerializer
     http_method_names = ["get", "post", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {"list": ("cash_manage",), "retrieve": ("cash_manage",), "create": ("cash_manage",)}
+    permission_map = {
+        "list": any_permission("cash_own_view", "cash_other_view", "cash_manage"),
+        "retrieve": any_permission("cash_own_view", "cash_other_view", "cash_manage"),
+        "create": any_permission("cash_record_in", "cash_record_out", "cash_manage"),
+    }
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if (
+            user.role != User.Role.OWNER
+            and not user.has_perm("stockmanager.cash_other_view")
+            and not user.has_perm("stockmanager.cash_manage")
+        ):
+            queryset = queryset.filter(cash_session__opened_by=user)
+        return queryset
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -2169,6 +2442,11 @@ class CashMovementViewSet(ScopedModelViewSet):
             ).select_related("store").first()
             if session is None:
                 return Response({"cash_session": "Une session de caisse ouverte est requise."}, status=status.HTTP_400_BAD_REQUEST)
+            if timezone.localdate(session.opened_at) != timezone.localdate():
+                return Response(
+                    {"cash_session": "Clôturez la session de la veille avant d’enregistrer un mouvement."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             if not user_can_access_store(request.user, session.store):
                 return Response({"detail": "Vous n’avez pas accès à cette caisse."}, status=status.HTTP_403_FORBIDDEN)
             self.perform_create(serializer)
@@ -2183,8 +2461,11 @@ class ActivityLogViewSet(ScopedModelViewSet):
     queryset = ActivityLog.objects.select_related("store", "actor_user").all().order_by("-created_at")
     serializer_class = ActivityLogSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("reports_view",) for action in ("list", "retrieve", "create")}
-    http_method_names = ["get", "post", "head", "options"]
+    permission_map = {
+        "list": any_permission("reports_view", "reports_export"),
+        "retrieve": any_permission("reports_view", "reports_export"),
+    }
+    http_method_names = ["get", "head", "options"]
 
     def perform_create(self, serializer):
         store = serializer.validated_data.get("store")
@@ -2197,6 +2478,12 @@ class AlertNotificationViewSet(ScopedModelViewSet):
     queryset = AlertNotification.objects.select_related("store").all().order_by("-is_active", "is_read", "-created_at")
     serializer_class = AlertNotificationSerializer
     http_method_names = ["get", "patch", "post", "head", "options"]
+    permission_map = {
+        "list": any_permission("dashboard_view"),
+        "retrieve": any_permission("dashboard_view"),
+        "partial_update": any_permission("dashboard_view"),
+        "mark_all_read": any_permission("dashboard_view"),
+    }
 
     def get_queryset(self):
         return super().get_queryset().filter(recipient=self.request.user)
@@ -2222,7 +2509,12 @@ class BusinessSettingsViewSet(ScopedModelViewSet):
     queryset = BusinessSettings.objects.all()
     serializer_class = BusinessSettingsSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("stores_manage",) for action in ("list", "retrieve", "update", "partial_update")}
+    http_method_names = ["get", "patch", "head", "options"]
+    permission_map = {
+        "list": any_permission("settings_view", "settings_business_update", "settings_cash_update", "stores_manage"),
+        "retrieve": any_permission("settings_view", "settings_business_update", "settings_cash_update", "stores_manage"),
+        "partial_update": any_permission("settings_business_update", "settings_cash_update", "stores_manage"),
+    }
 
     def get_object(self):
         obj, _ = BusinessSettings.objects.get_or_create(id=1, defaults={"name": "StockManager"})
@@ -2235,7 +2527,32 @@ class UserStoreViewSet(ScopedModelViewSet):
     lookup_field = "user_id"
     http_method_names = ["get", "post", "delete", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
-    permission_map = {action: ("users_manage",) for action in ("list", "retrieve", "create", "destroy")}
+    permission_map = {
+        "list": any_permission("users_view", "users_assign_roles", "users_manage"),
+        "retrieve": any_permission("users_view", "users_assign_roles", "users_manage"),
+        "create": any_permission("users_assign_roles", "users_manage"),
+        "destroy": any_permission("users_assign_roles", "users_manage"),
+    }
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user = self.request.user
+        if user.role != User.Role.OWNER:
+            assigned_store_ids = user.store_assignments.values_list("store_id", flat=True)
+            queryset = queryset.filter(
+                store_id__in=assigned_store_ids,
+                user__store_assignments__store_id__in=assigned_store_ids,
+            ).distinct()
+        store_id = self.request.query_params.get("store")
+        if store_id:
+            try:
+                store_id = int(store_id)
+            except (TypeError, ValueError):
+                raise ValidationError({"store": "Identifiant de magasin invalide."})
+            if not user_can_access_store(user, store_id):
+                raise PermissionDenied("Vous n’avez pas accès à ce magasin.")
+            queryset = queryset.filter(store_id=store_id)
+        return queryset
 
     def get_object(self):
         store_id = self.request.query_params.get("store")
@@ -2251,9 +2568,10 @@ class CentralInboundTransferViewSet(ScopedModelViewSet):
     serializer_class = CentralInboundTransferSerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": (("stock_view",), ("central_transfer_receive",)),
-        "retrieve": (("stock_view",), ("central_transfer_receive",)),
-        "dispatch_transfer": ("stock_manage",),
+        "list": any_permission("stock_view", "central_transfer_receive"),
+        "retrieve": any_permission("stock_view", "central_transfer_receive"),
+        "create": any_permission("stock_exit", "stock_manage"),
+        "dispatch_transfer": any_permission("stock_exit", "stock_manage"),
         "receive": ("central_transfer_receive",),
     }
     http_method_names = ["get", "post", "head", "options"]
@@ -2261,7 +2579,7 @@ class CentralInboundTransferViewSet(ScopedModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
-        if user.role != User.Role.OWNER and not user.has_perm("stockmanager.central_transfer_receive"):
+        if user.role != User.Role.OWNER:
             queryset = queryset.filter(source_store_id__in=user.store_assignments.values_list("store_id", flat=True))
         store_id = self.request.query_params.get("store")
         if store_id:
@@ -2303,7 +2621,7 @@ class CentralInboundTransferViewSet(ScopedModelViewSet):
             source = Store.objects.select_for_update().filter(pk=source_id, status="active").first()
             if source is None:
                 raise ValidationError({"source_store": "Magasin source introuvable ou inactif."})
-            if not can_manage_stock(request.user, source):
+            if not can_manage_stock(request.user, source, permission="stock_exit"):
                 raise PermissionDenied("Vous n’êtes pas autorisé à gérer le stock de ce magasin.")
             products = {
                 product.pk: product
@@ -2437,8 +2755,6 @@ class CentralInboundTransferViewSet(ScopedModelViewSet):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_stock_movement(request):
-    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.stock_manage"):
-        return Response({"detail": "Permission requise : gestion du stock."}, status=status.HTTP_403_FORBIDDEN)
     data = request.data.copy()
     data.setdefault("occurred_at", timezone.now())
     delta = data.get("quantity_delta")
@@ -2454,6 +2770,16 @@ def create_stock_movement(request):
     )
     if movement_type not in allowed_types:
         return Response({"movement_type": "Type de mouvement invalide."}, status=status.HTTP_400_BAD_REQUEST)
+    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.stock_manage"):
+        specific_permissions = {
+            StockMovement.MovementType.RECEIPT: ("stock_entry",),
+            StockMovement.MovementType.RETURN: ("stock_entry",),
+            StockMovement.MovementType.DAMAGE: ("stock_exit",),
+            StockMovement.MovementType.EXPIRY: ("stock_exit",),
+            StockMovement.MovementType.ADJUSTMENT: ("stock_adjust",),
+        }[movement_type]
+        if not any(request.user.has_perm(f"stockmanager.{code}") for code in specific_permissions):
+            return Response({"detail": "Permission requise : enregistrement de ce mouvement de stock."}, status=status.HTTP_403_FORBIDDEN)
     try:
         delta = Decimal(str(delta))
     except (InvalidOperation, TypeError, ValueError):
@@ -2488,7 +2814,10 @@ def create_stock_movement(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def open_cash_session(request):
-    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.cash_manage"):
+    if request.user.role != User.Role.OWNER and not (
+        request.user.has_perm("stockmanager.cash_open")
+        or request.user.has_perm("stockmanager.cash_manage")
+    ):
         return Response({"detail": "Permission requise : gestion de caisse."}, status=status.HTTP_403_FORBIDDEN)
     store_id = request.data.get("store")
     try:
@@ -2505,13 +2834,23 @@ def open_cash_session(request):
             return Response({"store": "Magasin actif introuvable."}, status=status.HTTP_400_BAD_REQUEST)
         if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=store).exists():
             return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
-        if CashSession.objects.filter(store=store, status=CashSession.Status.OPEN).exists():
+        existing_session = CashSession.objects.filter(store=store, status=CashSession.Status.OPEN).first()
+        if existing_session:
+            if timezone.localdate(existing_session.opened_at) != timezone.localdate():
+                return Response(
+                    {"detail": "Clôturez la session de la veille avant d’en ouvrir une nouvelle."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             return Response({"detail": "Une session de caisse est déjà ouverte pour ce magasin."}, status=status.HTTP_409_CONFLICT)
+        opening_note = str(request.data.get("opening_note", "")).strip()
+        if len(opening_note) > 500:
+            return Response({"opening_note": "Le commentaire ne peut pas dépasser 500 caractères."}, status=status.HTTP_400_BAD_REQUEST)
         session = CashSession.objects.create(
             store=store,
             opened_by=request.user,
             opened_at=timezone.now(),
             opening_amount=opening_amount,
+            opening_note=opening_note,
         )
     return Response(CashSessionSerializer(session).data, status=status.HTTP_201_CREATED)
 
@@ -2519,8 +2858,6 @@ def open_cash_session(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def close_cash_session(request, pk):
-    if request.user.role != User.Role.OWNER and not request.user.has_perm("stockmanager.cash_manage"):
-        return Response({"detail": "Permission requise : gestion de caisse."}, status=status.HTTP_403_FORBIDDEN)
     try:
         counted_amount = Decimal(str(request.data.get("counted_amount")))
     except (InvalidOperation, TypeError, ValueError):
@@ -2535,6 +2872,18 @@ def close_cash_session(request, pk):
         ).first()
         if session is None:
             return Response({"detail": "Session de caisse ouverte introuvable."}, status=status.HTTP_404_NOT_FOUND)
+        if request.user.role != User.Role.OWNER and not (
+            request.user.has_perm("stockmanager.cash_manage")
+            or request.user.has_perm("stockmanager.cash_force_close")
+        ):
+            required_permission = (
+                "cash_close_own" if session.opened_by_id == request.user.pk else "cash_close_other"
+            )
+            if (
+                not request.user.has_perm("stockmanager.cash_force_close")
+                and not request.user.has_perm(f"stockmanager.{required_permission}")
+            ):
+                return Response({"detail": "Permission requise : clôture de cette caisse."}, status=status.HTTP_403_FORBIDDEN)
         if request.user.role != User.Role.OWNER and not request.user.store_assignments.filter(store=session.store).exists():
             return Response({"detail": "Vous n’avez pas accès à ce magasin."}, status=status.HTTP_403_FORBIDDEN)
 
@@ -2547,7 +2896,13 @@ def close_cash_session(request, pk):
         outgoing_payments = cash_payments.filter(direction=Payment.Direction.OUT).aggregate(total=Sum("amount"))["total"] or Decimal("0")
         cash_movements = CashMovement.objects.filter(cash_session=session)
         incoming_movements = cash_movements.filter(movement_type=CashMovement.MovementType.IN).aggregate(total=Sum("amount"))["total"] or Decimal("0")
-        outgoing_movements = cash_movements.filter(movement_type=CashMovement.MovementType.OUT).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        outgoing_movements = cash_movements.filter(
+            movement_type__in=(
+                CashMovement.MovementType.OUT,
+                CashMovement.MovementType.EXPENSE,
+                CashMovement.MovementType.WITHDRAWAL,
+            ),
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
 
         session.status = CashSession.Status.CLOSED
         session.closed_by = request.user

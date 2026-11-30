@@ -35,15 +35,14 @@ export type ValeurContexteApplication = {
   updateRecord: (cle: CleRessource, enregistrement: EnregistrementDemo) => void
   adjustStoreProductStock: (magasin: string, code: string, delta: number) => boolean
   cashSessionOpen: boolean
+  cashSessionNeedsClosing: boolean
   cashOpeningAmount: number
   cashSession: SessionCaisse | null
   cashSessions: SessionCaisse[]
   cashMovements: MouvementCaisse[]
-  cashStorageError: string
-  startCashSession: (openingAmount: number, comment: string) => void
-  closeCashSession: (countedAmount: number, expectedAmount: number, reason: string) => void
-  addCashMovement: (type: TypeMouvementCaisse, amount: number, reason: string) => void
-  associateCashSale: (saleReference: string, sessionId: string | null) => void
+  startCashSession: (openingAmount: number, comment: string) => Promise<SessionCaisse>
+  closeCashSession: (countedAmount: number, expectedAmount: number, reason: string) => Promise<SessionCaisse>
+  addCashMovement: (type: TypeMouvementCaisse, amount: number, reason: string) => Promise<void>
   refreshData: () => Promise<boolean>
   refreshSalesData: (silent?: boolean) => Promise<boolean>
 }

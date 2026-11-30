@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  CLE_STOCKAGE_CAISSE,
   calculerMontantTheorique,
   dateLocaleISO,
-  enregistrerDonneesCaisse,
-  lireDonneesCaisse,
+  mapperMouvementCaisse,
+  mapperSessionCaisse,
   montantEspecesVente,
 } from '../src/services/caisse.ts'
+import { formaterArgent, formaterDateEtHeure, formaterQuantite } from '../src/utilitaires/formatage.ts'
+
+test('formats Ariary values and quantities without unnecessary decimals', () => {
+  const normaliserEspaces = (valeur) => valeur.replace(/\s/g, ' ')
+  assert.equal(normaliserEspaces(formaterArgent('15000.000000')), '15 000 Ar')
+  assert.equal(formaterQuantite('1.000000'), '1')
+  assert.equal(formaterQuantite('0.250'), '0,25')
+})
+
+test('formats sale date and time using Madagascar local time', () => {
+  assert.deepEqual(formaterDateEtHeure('2026-11-29T08:48:00.000Z'), {
+    date: '29/11/2026',
+    heure: '11:48',
+  })
+})
 
 test('calculates the expected balance from cash sales and all movement types', () => {
   assert.equal(calculerMontantTheorique(100000, 25000, [
@@ -24,42 +38,40 @@ test('counts only the cash portion of a sale', () => {
   assert.equal(montantEspecesVente({ total: 50000, method: 'Paiement mixte', cashAmount: 12000 }), 12000)
 })
 
-test('persists and reloads caisse sessions without duplicating sales data', () => {
-  const valeurs = new Map()
-  const stockage = {
-    getItem: (key) => valeurs.get(key) ?? null,
-    setItem: (key, value) => valeurs.set(key, value),
-  }
-  const donnees = {
-    sessions: [{
-      id: 'session-1',
-      store: 'Magasin A',
-      cashierId: '4',
-      cashier: 'Caissier',
-      openedAt: '2026-11-27T06:00:00.000Z',
-      openingAmount: 10000,
-      openingComment: '',
-      saleRefs: ['VTE-1'],
-      status: 'open',
-    }],
-    movements: [],
-  }
+test('maps server cash sessions for shared-device use', () => {
+  const session = mapperSessionCaisse({
+    id: 12,
+    store: 4,
+    store_name: 'Magasin A',
+    opened_by: 7,
+    opened_by_name: 'Caissier',
+    opened_at: '2026-11-27T06:00:00.000Z',
+    opening_amount: '10000.00',
+    opening_note: 'Ouverture du matin',
+    status: 'open',
+  }, new Map())
 
-  enregistrerDonneesCaisse(donnees, stockage)
-  assert.deepEqual(lireDonneesCaisse(stockage), donnees)
-  assert.equal(valeurs.has(CLE_STOCKAGE_CAISSE), true)
-  assert.equal('sales' in lireDonneesCaisse(stockage), false)
+  assert.equal(session.id, '12')
+  assert.equal(session.store, 'Magasin A')
+  assert.equal(session.storeId, '4')
+  assert.equal(session.cashier, 'Caissier')
+  assert.equal(session.openingAmount, 10000)
+  assert.equal(session.openingComment, 'Ouverture du matin')
+})
+
+test('maps expenses and withdrawals from shared cash movements', () => {
+  const base = {
+    id: 27,
+    cash_session: 12,
+    amount: '3000.00',
+    reason: 'Petite dépense',
+    occurred_at: '2026-11-27T06:10:00.000Z',
+  }
+  assert.equal(mapperMouvementCaisse({ ...base, movement_type: 'expense' }).type, 'Dépense')
+  assert.equal(mapperMouvementCaisse({ ...base, movement_type: 'withdraw' }).type, 'Retrait')
 })
 
 test('formats a local calendar date without converting it to UTC', () => {
   const date = new Date(2026, 10, 27, 23, 30)
   assert.equal(dateLocaleISO(date), '2026-11-27')
-})
-
-test('does not silently replace corrupted local caisse data', () => {
-  const stockage = {
-    getItem: () => '{',
-    setItem: () => assert.fail('invalid data must not be overwritten'),
-  }
-  assert.throws(() => lireDonneesCaisse(stockage), /illisibles/)
 })

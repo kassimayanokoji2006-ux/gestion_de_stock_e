@@ -21,7 +21,7 @@ export type ApiUser = {
   email: string
   full_name: string
   phone: string | null
-  role: 'owner' | 'manager' | 'cashier' | 'storekeeper' | 'accountant'
+  role: 'owner' | 'manager' | 'cashier' | 'storekeeper' | 'accountant' | 'custom'
   status: 'active' | 'inactive'
   discount_limit_percent: string
   store_ids: number[]

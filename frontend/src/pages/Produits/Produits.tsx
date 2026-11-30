@@ -5,6 +5,7 @@ import BadgeStatut from '../../composants/commun/BadgeStatut'
 import PageRessource from '../../composants/commun/ResourcePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { ressourceConfigs } from '../../services/configurationsRessources'
+import { formaterArgent, formaterQuantite } from '../../utilitaires/formatage'
 import { lireSpreadsheet } from '../../utilitaires/tableur'
 import type { EnregistrementDemo } from '../../types'
 import './Produits.css'
@@ -57,7 +58,7 @@ function CartesProduits({ lignes, onEdit, onArchive }: ProprietesCartesProduits)
                     <h2>{nom}</h2>
                   </div>
                   <strong className="product-card-price">
-                    {new Intl.NumberFormat('fr-FR').format(Number.isFinite(prix) ? prix : 0)} Ar
+                    {formaterArgent(prix)}
                   </strong>
                 </div>
                 <div className="product-card-meta">
@@ -66,7 +67,7 @@ function CartesProduits({ lignes, onEdit, onArchive }: ProprietesCartesProduits)
                 </div>
                 <div className={`product-card-stock ${stock <= 0 ? 'product-card-stock--empty' : ''}`}>
                   <span>Stock disponible</span>
-                  <strong>{new Intl.NumberFormat('fr-FR').format(Number.isFinite(stock) ? stock : 0)} {String(produit.unit ?? 'unité(s)')}</strong>
+                  <strong>{formaterQuantite(stock)} {String(produit.unit ?? 'unité(s)')}</strong>
                 </div>
                 {(onEdit || onArchive) && (
                   <div className="product-card-actions">

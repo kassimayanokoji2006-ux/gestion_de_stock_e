@@ -37,6 +37,29 @@ npm run dev
 
 Vite transmet automatiquement les requêtes `/api` au backend local.
 
+## Utilisation depuis plusieurs appareils
+
+Pour retrouver les mêmes ventes, stocks et sessions de caisse sur un ordinateur
+et un téléphone, hébergez le frontend, l'API Django et la base MySQL sur un
+serveur accessible en permanence. Les appareils doivent utiliser le même
+frontend et la même API ; l'ordinateur du magasin ne doit pas servir de serveur
+si l'application doit rester disponible lorsqu'il est en panne.
+
+En production, configurez au minimum `DJANGO_DEBUG=0`,
+`DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DB_HOST`, `DB_PORT`, `DB_NAME`,
+`DB_USER` et `DB_PASSWORD`. Si le frontend et l'API sont sur des origines
+différentes, définissez également `CORS_ALLOWED_ORIGINS` avec l'origine HTTPS
+du frontend et construisez le frontend avec `VITE_API_BASE_URL` pointant vers
+l'API, par exemple `https://api.exemple.mg/api`. Avec un proxy HTTPS qui sert
+le frontend et transmet `/api` à Django sur la même origine,
+`VITE_API_BASE_URL=/api` suffit.
+
+Exécutez les migrations sur le serveur et utilisez une base MySQL persistante
+avec des sauvegardes. Ne rendez pas MySQL directement accessible depuis
+Internet. Chaque appareil doit se connecter avec son propre navigateur ; le
+panier reste local à l'appareil, tandis que les ventes, le stock et la caisse
+sont synchronisés via le serveur.
+
 ## Vérifications
 
 Depuis `backend`, lancez les tests et contrôles Django :

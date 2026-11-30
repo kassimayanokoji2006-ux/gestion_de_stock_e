@@ -2,6 +2,7 @@ import { Archive, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pe
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EnregistrementDemo, ColonneRessource } from '../../types'
 import { estColonneTelephone, formaterTelephone } from '../../utilitaires/telephone'
+import { formaterArgent, formaterQuantite } from '../../utilitaires/formatage'
 import BadgeStatut from './BadgeStatut'
 
 type Proprietes = {
@@ -22,10 +23,20 @@ function formaterCellule(cle: string, valeur: string | number | boolean | File |
   if (cle === 'image' && typeof valeur === 'string') {
     return <img className="product-image-thumbnail" src={valeur} alt="" loading="lazy" />
   }
-  if (['amount', 'total', 'balance', 'paid', 'price', 'purchaseCost', 'stockValue', 'creditLimit'].includes(cle)) {
-    const montant = typeof valeur === 'number' ? valeur : Number(valeur)
-    if (Number.isFinite(montant)) return `${new Intl.NumberFormat('fr-FR').format(montant)} Ar`
-  }
+  if ([
+    'amount', 'total', 'balance', 'paid', 'price', 'purchaseCost', 'stockValue', 'creditLimit',
+    'discountAmount', 'subtotal', 'taxAmount', 'totalAmount', 'revenue', 'profit', 'expenses',
+    'purchases', 'openingAmount', 'expectedAmount', 'countedAmount', 'varianceAmount',
+    'retail_price', 'wholesale_price', 'unit_price', 'unit_cost', 'average_cost', 'line_total',
+    'discount_amount', 'tax_amount', 'total_amount', 'amount_received', 'change_amount',
+    'credit_limit', 'shipping_cost', 'opening_amount', 'expected_amount', 'counted_amount',
+    'variance_amount',
+  ].includes(cle)) return typeof valeur === 'boolean' ? '—' : formaterArgent(valeur)
+  if ([
+    'quantity', 'stock', 'on_hand_quantity', 'quantity_delta', 'reorder_level',
+    'opening_quantity', 'counted_quantity', 'difference_quantity', 'quantity_sent',
+    'quantity_received', 'expected_quantity', 'counted_quantity',
+  ].includes(cle)) return typeof valeur === 'boolean' ? '—' : formaterQuantite(valeur)
   if (cle === 'status' && typeof valeur === 'string') return <BadgeStatut status={valeur} />
   return String(valeur)
 }

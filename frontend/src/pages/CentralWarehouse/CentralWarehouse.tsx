@@ -1,10 +1,11 @@
-import { Boxes, Package, RefreshCw, Warehouse } from 'lucide-react'
+import { ArrowLeftRight, Boxes, Package, RefreshCw, Warehouse } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
-import { formaterArgent } from '../../utilitaires/formatage'
+import { formaterArgent, formaterQuantite } from '../../utilitaires/formatage'
 import './CentralWarehouse.css'
 
 type StockDepot = {
@@ -62,6 +63,7 @@ function dateLabel(value: string) {
 
 export default function CentralWarehouse() {
   const { hasPermission, isOwner, notify } = useApp()
+  const peutCreerTransfert = isOwner || hasPermission('Créer un transfert du dépôt')
   const peutVoirStock = isOwner || hasPermission('Consulter le stock central') || hasPermission('Créer un transfert du dépôt')
   const peutVoirMouvements = isOwner || hasPermission('Consulter les mouvements du dépôt')
   const peutRecevoirAchat = isOwner || hasPermission('Réceptionner des achats au dépôt')
@@ -157,8 +159,8 @@ export default function CentralWarehouse() {
         description="Un stock central unique, indépendant des magasins, avec suivi des réceptions et des sorties."
         actions={(
           <>
+            {peutCreerTransfert && <Link className="button button--primary" to="/central-transfers/new"><ArrowLeftRight aria-hidden="true" />Nouveau transfert</Link>}
             <Bouton variant="secondary" icon={<RefreshCw />} disabled={loading} onClick={() => void charger()}>{loading ? 'Actualisation…' : 'Actualiser'}</Bouton>
-
           </>
         )}
       />
@@ -167,8 +169,8 @@ export default function CentralWarehouse() {
       {summary && (
         <section className="central-kpis" aria-label="Indicateurs du dépôt">
           <article><span><Warehouse aria-hidden="true" />Dépôt unique</span><strong>{summary.name}</strong><small>{summary.product_count} référence(s) en stock</small></article>
-          <article><span><Package aria-hidden="true" />Quantité disponible</span><strong>{Number(summary.quantity).toLocaleString('fr-FR')}</strong><small>Quantités sorties du dépôt exclues</small></article>
-          <article><span><Warehouse aria-hidden="true" />En transit</span><strong>{Number(summary.in_transit_quantity).toLocaleString('fr-FR')}</strong><small>Déjà déduit du dépôt, pas encore reçu en magasin</small></article>
+          <article><span><Package aria-hidden="true" />Quantité disponible</span><strong>{formaterQuantite(Number(summary.quantity))}</strong><small>Quantités sorties du dépôt exclues</small></article>
+          <article><span><Warehouse aria-hidden="true" />En transit</span><strong>{formaterQuantite(Number(summary.in_transit_quantity))}</strong><small>Déjà déduit du dépôt, pas encore reçu en magasin</small></article>
           {summary.stock_value !== undefined && <article><span><Boxes aria-hidden="true" />Valeur au coût moyen</span><strong>{formaterArgent(Number(summary.stock_value))}</strong><small>Stock restant au dépôt</small></article>}
         </section>
       )}
@@ -200,20 +202,20 @@ export default function CentralWarehouse() {
         <div className="central-panel-heading"><div><h2>Stock disponible</h2><p>Quantités et valorisation indépendantes des magasins.</p></div></div>
         {loading && stock.length === 0 ? <p className="central-empty">Chargement du stock…</p> : stock.length === 0 ? <p className="central-empty">Aucun produit n’a encore été reçu au dépôt central.</p> : (
           <div className="central-table-wrap"><table><thead><tr><th>Code</th><th>Produit</th><th>Quantité centrale</th><th>Coût moyen</th><th>Valeur</th></tr></thead>
-            <tbody>{stock.map((row) => <tr key={row.id}><td>{row.product_code}</td><th scope="row">{row.product_name}</th><td>{Number(row.on_hand_quantity).toLocaleString('fr-FR')} {row.unit}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost))}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost) * Number(row.on_hand_quantity))}</td></tr>)}</tbody>
+            <tbody>{stock.map((row) => <tr key={row.id}><td>{row.product_code}</td><th scope="row">{row.product_name}</th><td>{formaterQuantite(Number(row.on_hand_quantity))} {row.unit}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost))}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost) * Number(row.on_hand_quantity))}</td></tr>)}</tbody>
           </table></div>
         )}
         {peutVoirCouts && stock.length > 0 && <p className="central-table-footnote">Valeur totale au coût moyen : <strong>{formaterArgent(stockValue)}</strong></p>}
       </section>}
 
       {peutVoirMouvements && <section className="central-panel">
-        <div className="central-panel-heading"><div><h2>Mouvements du dépôt</h2><p>Historique des entrées fournisseur et des transferts sortants.</p></div></div>
+        <div className="central-panel-heading"><div><h2>Mouvements du dépôt</h2><p>Historique des entrées fournisseur, des ajustements et des transferts sortants.</p></div></div>
         {movements.length === 0 ? <p className="central-empty">Aucun mouvement enregistré.</p> : (
           <div className="central-table-wrap"><table><thead><tr><th>Date</th><th>Référence</th><th>Produit</th><th>Type</th><th>Quantité</th><th>Responsable</th><th>Motif</th></tr></thead>
             <tbody>{movements.map((movement) => <tr key={movement.id}>
               <td>{dateLabel(movement.occurred_at)}</td><td>{movement.receipt_number ?? movement.transfer_number ?? `MVT-${movement.id}`}</td>
               <th scope="row">{movement.product_code} · {movement.product_name}</th><td>{movementLabels[movement.movement_type]}</td>
-              <td className={Number(movement.quantity_delta) < 0 ? 'central-quantity-out' : 'central-quantity-in'}>{Number(movement.quantity_delta) > 0 ? '+' : ''}{Number(movement.quantity_delta).toLocaleString('fr-FR')} {movement.unit}</td>
+              <td className={Number(movement.quantity_delta) < 0 ? 'central-quantity-out' : 'central-quantity-in'}>{Number(movement.quantity_delta) > 0 ? '+' : ''}{formaterQuantite(Number(movement.quantity_delta))} {movement.unit}</td>
               <td>{movement.actor_name}</td><td>{movement.reason}</td>
             </tr>)}</tbody>
           </table></div>

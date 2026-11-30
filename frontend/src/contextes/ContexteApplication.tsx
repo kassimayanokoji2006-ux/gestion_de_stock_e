@@ -4,15 +4,14 @@ import { ContexteApplication } from './magasinContexte'
 import type { EnregistrementDemo, CleRessource } from '../types'
 import { apiClient, connecter, deconnecter, hasToken, type ApiUser } from '../services/api'
 import {
-  CLE_STOCKAGE_CAISSE,
-  creerIdentifiantCaisse,
-  enregistrerDonneesCaisse,
-  lireDonneesCaisse,
+  mapperMouvementCaisse,
+  mapperSessionCaisse,
+  estSessionDuJour,
   type MouvementCaissePersistant,
   type SessionCaisse,
   type TypeMouvementCaisse,
 } from '../services/caisse'
-import { permissionCodes, permissionLabels } from '../services/permissions'
+import { permissionCodes } from '../services/permissions'
 import { TOUS_MAGASINS } from '../donnees/donneesDemo'
 
 const resourceEndpoints: Partial<Record<CleRessource, string>> = {
@@ -64,6 +63,7 @@ const roleLabels: Record<ApiUser['role'], string> = {
   cashier: 'Caissier',
   storekeeper: 'Magasinier',
   accountant: 'Comptable',
+  custom: 'Personnalisé',
 }
 
 function formaterEnregistrement(cle: CleRessource, record: Record<string, unknown>, storeNames: Map<number, string>, stockRows: Record<string, unknown>[] = []): EnregistrementDemo {
@@ -120,7 +120,7 @@ function formaterEnregistrement(cle: CleRessource, record: Record<string, unknow
       status: statusLabel,
       storeIds: Array.isArray(record.store_ids) ? record.store_ids.join(',') : '',
       stores: '',
-      permissions: Array.isArray(record.permissions) ? record.permissions.map((code) => permissionLabels[String(code)] ?? String(code)).join(',') : '',
+      permissions: Array.isArray(record.permissions) ? record.permissions.join(',') : '',
       discountLimit: Number(record.discount_limit_percent ?? 0),
     }
   }
@@ -219,45 +219,14 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const [notices, setNotices] = useState<Notification[]>([])
   const [notificationsError, setNotificationsError] = useState(false)
   const [notificationsLoading, setNotificationsLoading] = useState(false)
-  const [cashData, setCashData] = useState(() => {
-    try {
-      return { ...lireDonneesCaisse(), error: '' }
-    } catch (error) {
-      return {
-        sessions: [] as SessionCaisse[],
-        movements: [] as MouvementCaissePersistant[],
-        error: error instanceof Error ? error.message : 'Les données locales de caisse sont indisponibles.',
-      }
-    }
+  const [cashData, setCashData] = useState<{ sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] }>({
+    sessions: [],
+    movements: [],
   })
   const cashSessions = cashData.sessions
   const cashMovements = cashData.movements
   const cashSession = cashSessions.find((session) => session.status === 'open' && session.store === activeStore) ?? null
-
-  useEffect(() => {
-    function synchroniserCaisse(event: StorageEvent) {
-      if (event.key && event.key !== CLE_STOCKAGE_CAISSE) return
-      try {
-        setCashData({ ...lireDonneesCaisse(), error: '' })
-      } catch (error) {
-        setCashData((current) => ({
-          ...current,
-          error: error instanceof Error ? error.message : 'Les données locales de caisse sont indisponibles.',
-        }))
-      }
-    }
-    window.addEventListener('storage', synchroniserCaisse)
-    return () => window.removeEventListener('storage', synchroniserCaisse)
-  }, [])
-
-  const mettreAJourCaisse = useCallback((miseAJour: (
-    donnees: { sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] },
-  ) => { sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] }) => {
-    const donnees = lireDonneesCaisse()
-    const suivantes = miseAJour(donnees)
-    enregistrerDonneesCaisse(suivantes)
-    setCashData({ ...suivantes, error: '' })
-  }, [])
+  const cashSessionNeedsClosing = Boolean(cashSession && !estSessionDuJour(cashSession))
 
   const notify = useCallback<ValeurContexteApplication['notify']>((title, message, tone = 'info') => {
     setNotices((current) => [...current, { id: Date.now(), title, message, tone }])
@@ -272,7 +241,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     profile: roleLabels[currentUser.role],
     status: currentUser.status === 'active' ? 'Actif' : 'Inactif',
     storeIds: currentUser.store_ids.join(','),
-    permissions: currentUser.permissions.map((code) => permissionLabels[code] ?? code).join(','),
+    permissions: currentUser.permissions.join(','),
   }) : ({
     id: '',
     name: '',
@@ -296,13 +265,13 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     try {
       const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
       const [saleRows, storeRows, customerRows, userRows, paymentRows] = await Promise.all([
-        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view')
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_sales_view', 'reports_view')
           ? apiClient.get<Record<string, unknown>[]>(currentUser?.permissions.includes('sales_history') ? '/sales/history/' : '/sales/', storeRequest)
           : Promise.resolve({ data: [] }),
         apiClient.get<Record<string, unknown>[]>('/stores/'),
-        utilisateurAutorise(currentUser, 'customers_view', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/') : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view', 'customers_view', 'purchases_manage', 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/payments/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'customers_view', 'customers_create', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'users_view', 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view', 'customers_view', 'payments_view', 'purchases_view', 'expenses_view') ? apiClient.get<Record<string, unknown>[]>('/payments/', storeRequest) : Promise.resolve({ data: [] }),
       ])
       const storeNames = new Map(storeRows.data.map((store) => [Number(store.id), String(store.name)]))
       const storesForUser = currentUser?.store_ids
@@ -322,6 +291,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         customer: customerNames.get(Number(row.customer)) ?? 'Client comptoir',
         seller: String(userRows.data.find((user) => Number(user.id) === Number(row.cashier))?.full_name ?? ''),
         method: paymentMethodLabel(paymentRows.data.find((payment) => Number(payment.sale) === Number(row.id))?.method),
+        cashSessionId: String(row.cash_session ?? ''),
       }))
       setResources((current) => ({ ...current, sales }))
       return true
@@ -340,24 +310,29 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     if (!hasToken()) return false
     try {
       const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
-      const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows] = await Promise.all([
+      const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows, cashSessionRows, cashMovementRows] = await Promise.all([
         apiClient.get<Record<string, unknown>[]>('/stores/'),
-        utilisateurAutorise(currentUser, 'stock_view', 'sales_view', 'sales_create', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/store-products/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'sales_view', 'sales_create', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/products/') : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/suppliers/') : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'customers_view', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view')
+        utilisateurAutorise(currentUser, 'stock_view', 'sales_view', 'sales_create', 'products_view', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/store-products/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'products_view', 'sales_view', 'sales_create', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/products/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'suppliers_view', 'purchases_view', 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/suppliers/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'customers_view', 'customers_create', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_sales_view', 'reports_view')
           ? apiClient.get<Record<string, unknown>[]>(currentUser?.permissions.includes('sales_history') ? '/sales/history/' : '/sales/', storeRequest)
           : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/purchases/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'stock_view', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/stock-movements/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'stock_manage') ? apiClient.get<Record<string, unknown>[]>('/stock-transfers/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view', 'customers_view', 'purchases_manage', 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/payments/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/expenses/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'purchases_view', 'purchases_history', 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/purchases/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'stock_view', 'stock_movements_view', 'reports_stock_view', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/stock-movements/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'stock_adjust', 'inventory_validate', 'stock_manage') ? apiClient.get<Record<string, unknown>[]>('/stock-transfers/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_view', 'customers_view', 'payments_view', 'purchases_view', 'expenses_view') ? apiClient.get<Record<string, unknown>[]>('/payments/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'expenses_view', 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/expenses/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'users_view', 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/', storeRequest) : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/activity-logs/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'sales_create', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-sessions/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-movements/', storeRequest) : Promise.resolve({ data: [] }),
       ])
       const storeNames = new Map(storeRows.data.map((store) => [Number(store.id), String(store.name)]))
+      const cashSessions = cashSessionRows.data.map((row) => mapperSessionCaisse(row, storeNames))
+      const cashMovements = cashMovementRows.data.map((row) => mapperMouvementCaisse(row))
+      setCashData({ sessions: cashSessions, movements: cashMovements })
       const stockData = stockRows.data
       const storesForUser = currentUser?.store_ids as number[] | undefined
       const visibleStoreRows = storeRows.data.filter((store) => (
@@ -419,6 +394,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         customer: customerNames.get(Number(row.customer)) ?? 'Client comptoir',
         seller: String(userRows.data.find((user) => Number(user.id) === Number(row.cashier))?.full_name ?? ''),
         method: paymentMethodLabel(paymentRows.data.find((payment) => Number(payment.sale) === Number(row.id))?.method),
+        cashSessionId: String(row.cash_session ?? ''),
       }))
       newResources.purchases = purchaseRows.data.map((row) => ({
         ...formaterEnregistrement('purchases', row, storeNames),
@@ -716,34 +692,32 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     return requested.some((item) => (permissionCodes[item] ?? [item]).some((code) => assigned.has(code)))
   }, [currentUser])
 
-  const startCashSession = useCallback<ValeurContexteApplication['startCashSession']>((openingAmount, comment) => {
+  const startCashSession = useCallback<ValeurContexteApplication['startCashSession']>(async (openingAmount, comment) => {
     if (!activeStore || activeStore === TOUS_MAGASINS || !currentUser) {
       throw new Error('Sélectionnez un magasin et connectez-vous avant d’ouvrir une caisse.')
     }
     if (!Number.isFinite(openingAmount) || openingAmount < 0) {
       throw new Error('Le fonds initial doit être un montant positif ou nul.')
     }
-    const session: SessionCaisse = {
-      id: creerIdentifiantCaisse('CAI'),
-      store: activeStore,
-      cashierId: String(currentUser.id),
-      cashier: currentUser.full_name,
-      openedAt: new Date().toISOString(),
-      openingAmount,
-      openingComment: comment.trim(),
-      saleRefs: [],
-      status: 'open',
-    }
-    mettreAJourCaisse((donnees) => {
-      if (donnees.sessions.some((article) => article.store === activeStore && article.status === 'open')) {
-        throw new Error('Une caisse est déjà ouverte pour ce magasin. Clôturez-la avant d’en ouvrir une autre.')
-      }
-      return { ...donnees, sessions: [...donnees.sessions, session] }
+    const store = stores.find((row) => row.name === activeStore)
+    if (!store) throw new Error('Magasin actif introuvable. Actualisez les données puis réessayez.')
+    const { data } = await apiClient.post<Record<string, unknown>>('/cash-sessions/open/', {
+      store: Number(store.id),
+      opening_amount: openingAmount,
+      opening_note: comment.trim(),
     })
-  }, [activeStore, currentUser, mettreAJourCaisse])
-  const closeCashSession = useCallback<ValeurContexteApplication['closeCashSession']>((countedAmount, expectedAmount, reason) => {
+    const session = mapperSessionCaisse(data, new Map([[Number(store.id), String(store.name)]]))
+    setCashData((current) => ({
+      ...current,
+      sessions: [...current.sessions.filter((row) => row.id !== session.id), session],
+    }))
+    await refresh()
+    return session
+  }, [activeStore, currentUser, refresh, stores])
+  const closeCashSession = useCallback<ValeurContexteApplication['closeCashSession']>(async (countedAmount, expectedAmount, reason) => {
     if (!cashSession) throw new Error('Aucune session ouverte ne peut être clôturée pour ce magasin.')
-    if (cashSession.cashierId !== String(currentUser?.id ?? '')) {
+    if (!isOwner && cashSession.cashierId !== String(currentUser?.id ?? '') &&
+      !hasPermission(['Clôturer une autre caisse', 'Clôture forcée de caisse'])) {
       throw new Error(`Seul ${cashSession.cashier} peut clôturer cette session.`)
     }
     if (!Number.isFinite(countedAmount) || countedAmount < 0 || !Number.isFinite(expectedAmount)) {
@@ -751,66 +725,45 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     }
     const difference = countedAmount - expectedAmount
     if (difference !== 0 && !reason.trim()) throw new Error('Une justification est obligatoire lorsque la caisse présente un écart.')
-    mettreAJourCaisse((donnees) => {
-      if (!donnees.sessions.some((session) => session.id === cashSession.id && session.status === 'open')) {
-        throw new Error('Cette session a déjà été clôturée ou n’est plus disponible.')
-      }
-      return {
-        ...donnees,
-        sessions: donnees.sessions.map((session) => session.id === cashSession.id
-          ? {
-          ...session,
-          status: 'closed',
-          closedAt: new Date().toISOString(),
-          countedAmount,
-          expectedAmount,
-          difference,
-          closingReason: reason.trim(),
-        }
-          : session),
-      }
+    const { data } = await apiClient.post<Record<string, unknown>>(`/cash-sessions/${cashSession.id}/close/`, {
+      counted_amount: countedAmount,
+      closing_note: reason.trim(),
     })
-  }, [cashSession, currentUser, mettreAJourCaisse])
-  const addCashMovement = useCallback<ValeurContexteApplication['addCashMovement']>((type: TypeMouvementCaisse, amount: number, reason: string) => {
+    const session = mapperSessionCaisse(data, new Map([[Number(data.store), String(data.store_name ?? cashSession.store)]]))
+    setCashData((current) => ({
+      ...current,
+      sessions: current.sessions.map((row) => row.id === session.id ? session : row),
+    }))
+    await refresh()
+    return session
+  }, [cashSession, currentUser, hasPermission, isOwner, refresh])
+  const addCashMovement = useCallback<ValeurContexteApplication['addCashMovement']>(async (type: TypeMouvementCaisse, amount: number, reason: string) => {
     if (!cashSession) throw new Error('Aucun mouvement ne peut être ajouté lorsque la caisse est clôturée.')
-    if (cashSession.cashierId !== String(currentUser?.id ?? '')) {
+    if (!isOwner && cashSession.cashierId !== String(currentUser?.id ?? '')) {
       throw new Error(`Seul ${cashSession.cashier} peut modifier cette caisse.`)
     }
     if (!Number.isFinite(amount) || amount <= 0 || !reason.trim()) {
       throw new Error('Saisissez un montant supérieur à zéro et un motif.')
     }
-    const now = new Date()
-    const movement: MouvementCaissePersistant = {
-      id: creerIdentifiantCaisse('MVT'),
-      sessionId: cashSession.id,
-      type,
+    const movementTypes: Record<TypeMouvementCaisse, string> = {
+      Entrée: 'in',
+      Dépense: 'expense',
+      Retrait: 'withdraw',
+    }
+    const { data } = await apiClient.post<Record<string, unknown>>('/cash-movements/', {
+      cash_session: Number(cashSession.id),
+      movement_type: movementTypes[type],
       amount,
       reason: reason.trim(),
-      occurredAt: now.toISOString(),
-      reference: `MVT-${now.getTime()}`,
-    }
-    mettreAJourCaisse((donnees) => {
-      if (!donnees.sessions.some((session) => session.id === cashSession.id && session.status === 'open')) {
-        throw new Error('La session est clôturée. Aucun nouveau mouvement n’a été enregistré.')
-      }
-      return { ...donnees, movements: [...donnees.movements, movement] }
+      occurred_at: new Date().toISOString(),
     })
-  }, [cashSession, currentUser, mettreAJourCaisse])
-  const associateCashSale = useCallback<ValeurContexteApplication['associateCashSale']>((saleReference, sessionId) => {
-    if (!sessionId) return
-    if (!saleReference.trim()) throw new Error('La référence de vente est requise pour l’association à la caisse.')
-    mettreAJourCaisse((donnees) => {
-      const session = donnees.sessions.find((article) => article.id === sessionId)
-      if (!session) throw new Error('La session de caisse associée à cette vente est introuvable.')
-      if (session.saleRefs.includes(saleReference)) return donnees
-      return {
-        ...donnees,
-        sessions: donnees.sessions.map((article) => article.id === sessionId
-          ? { ...article, saleRefs: [...article.saleRefs, saleReference] }
-          : article),
-      }
-    })
-  }, [mettreAJourCaisse])
+    const movement = mapperMouvementCaisse(data)
+    setCashData((current) => ({
+      ...current,
+      movements: [...current.movements.filter((row) => row.id !== movement.id), movement],
+    }))
+    await refresh()
+  }, [cashSession, currentUser, isOwner, refresh])
   const adjustStoreProductStock = useCallback<ValeurContexteApplication['adjustStoreProductStock']>((store, code, delta) => {
     const product = resources.products.find((item) => item.code === code && item.store === store)
     const storeId = Number(stores.find((item) => item.name === store)?.id)
@@ -856,22 +809,21 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     addRecord,
     updateRecord,
     adjustStoreProductStock,
-    cashSessionOpen: cashSession !== null,
+    cashSessionOpen: cashSession !== null && !cashSessionNeedsClosing,
+    cashSessionNeedsClosing,
     cashOpeningAmount: cashSession?.openingAmount ?? 0,
     cashSession,
     cashSessions,
     cashMovements,
-    cashStorageError: cashData.error,
     startCashSession,
     closeCashSession,
     addCashMovement,
-    associateCashSale,
     refreshData: refresh,
     refreshSalesData,
   }), [
-    resources, notificationsError, notificationsLoading, cashSession, cashSessions, cashData.error, activeStore, setActiveStore, currentAccount, isOwner, hasPermission,
+    resources, notificationsError, notificationsLoading, cashSession, cashSessionNeedsClosing, cashSessions, activeStore, setActiveStore, currentAccount, isOwner, hasPermission,
     notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, updateRecord,
-    adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, associateCashSale, refresh,
+    adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, refresh,
     refreshSalesData,
   ])
 
@@ -970,8 +922,9 @@ function paymentMethodCode(method: string) {
 
 function roleFromLabel(label: string): ApiUser['role'] {
   if (label === 'Propriétaire') return 'owner'
-  if (label === 'Responsable' || label === 'Manager') return 'manager'
+  if (label === 'Responsable' || label === 'Manager' || label === 'Gérant') return 'manager'
   if (label === 'Magasinier') return 'storekeeper'
   if (label === 'Comptable') return 'accountant'
+  if (label === 'Personnalisé') return 'custom'
   return 'cashier'
 }
