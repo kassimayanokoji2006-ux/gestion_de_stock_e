@@ -327,6 +327,47 @@
   font-weight: 400;
 }
 
+.login-password-input {
+  position: relative;
+  display: block;
+}
+
+.login-password-input input {
+  padding-right: 44px;
+}
+
+.login-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  transform: translateY(-50%);
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: #69798e;
+  background: transparent;
+  cursor: pointer;
+}
+
+.login-password-toggle:hover {
+  color: #172541;
+  background: #f2f5f9;
+}
+
+.login-password-toggle:focus-visible {
+  outline: 2px solid #f0a51c;
+  outline-offset: 1px;
+}
+
+.login-password-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
 .login-field input:focus {
   border-color: #f0a51c;
   box-shadow: 0 0 0 3px rgba(252, 163, 17, 0.13);

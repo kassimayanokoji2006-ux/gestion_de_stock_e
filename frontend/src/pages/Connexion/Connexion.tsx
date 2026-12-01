@@ -1,11 +1,13 @@
-import { ArrowRight, Archive, Info } from 'lucide-react'
+import { ArrowRight, Archive, Eye, EyeOff, Info } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
+import { useState } from 'react'
 import { useApp } from '../../contextes/utiliserApplication'
 import Bouton from '../../composants/commun/Bouton'
 import './Connexion.css'
 
 export default function Connexion() {
   const { signedIn, signIn } = useApp()
+  const [motDePasseVisible, setMotDePasseVisible] = useState(false)
 
   if (signedIn) return <Navigate to="/" replace />
 
@@ -47,7 +49,18 @@ export default function Connexion() {
             </label>
             <label className="login-field">
               <span>Mot de passe</span>
-              <input type="password" name="password" autoComplete="current-password" placeholder="Saisissez un mot de passe" required />
+              <span className="login-password-input">
+                <input type={motDePasseVisible ? 'text' : 'password'} name="password" autoComplete="current-password" placeholder="Saisissez un mot de passe" required />
+                <button
+                  type="button"
+                  className="login-password-toggle"
+                  aria-label={motDePasseVisible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  aria-pressed={motDePasseVisible}
+                  onClick={() => setMotDePasseVisible((visible) => !visible)}
+                >
+                  {motDePasseVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </button>
+              </span>
             </label>
             <Bouton type="submit" className="login-submit" icon={<ArrowRight aria-hidden="true" />}>Se connecter</Bouton>
           </form>
