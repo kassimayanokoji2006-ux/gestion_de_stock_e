@@ -1,0 +1,244 @@
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    color: #e6edf7;
+    background: #0b1220;
+    --couleur-nuit: #e6edf7;
+    --couleur-bleu-marine: #93c5fd;
+    --couleur-bleu: #60a5fa;
+    --couleur-bleu-soft: #78b4ff;
+    --couleur-ciel: #9bdcff;
+    --couleur-accent: #60a5fa;
+    --couleur-accent-soft: rgba(96, 165, 250, 0.16);
+    --couleur-accent-deep: #93c5fd;
+    --couleur-violet-doux: #2a2340;
+    --couleur-turquoise-doux: #17383d;
+    --couleur-corail-doux: #3a252c;
+    --couleur-orange-doux: #3b3020;
+    --couleur-fond-carte-bleu: #1b2e49;
+    --couleur-fond-carte-violet: #2a2340;
+    --couleur-fond-carte-cyan: #17343c;
+    --couleur-fond-carte-orange: #3b3020;
+    --couleur-fond-carte-vert: #19372e;
+    --couleur-fond-carte-rouge: #3a252c;
+    --couleur-fond-graphique: #111c2c;
+    --couleur-encre: #e6edf7;
+    --couleur-estompee: #a4b2c5;
+    --couleur-bordure: #2b3b50;
+    --couleur-surface: #141f2f;
+    --couleur-surface-soft: #1c2a3d;
+    --couleur-fond: #0b1220;
+    --couleur-fond-contenu: #0b1220;
+    --couleur-surface-elevee: #172436;
+    --couleur-bordure-surface: #2b3b50;
+    --couleur-texte-secondaire: #a4b2c5;
+    --couleur-succes: #69d3a6;
+    --couleur-succes-bg: rgba(54, 166, 120, 0.18);
+    --couleur-avertissement: #f0c36b;
+    --couleur-avertissement-bg: rgba(208, 147, 45, 0.18);
+    --couleur-alerte: #ff9292;
+    --couleur-alerte-bg: rgba(214, 75, 75, 0.18);
+    --ombre-carte: 0 4px 14px rgba(0, 0, 0, 0.22);
+    --ombre-flottante: 0 18px 48px rgba(0, 0, 0, 0.48);
+    --ombre-carte-hover: 0 8px 22px rgba(0, 0, 0, 0.3);
+  }
+
+  :root[data-theme="dark"] body {
+    color: var(--couleur-encre);
+    background:
+      radial-gradient(ellipse at 86% 4%, rgba(84, 131, 179, 0.12), transparent 32rem),
+      var(--couleur-fond);
+  }
+
+  :root[data-theme="dark"] .app-content,
+  :root[data-theme="dark"] .app-content:has(.dashboard-page) {
+    background: var(--couleur-fond);
+  }
+
+  :root[data-theme="dark"] .sidebar {
+    background: linear-gradient(180deg, #0d2340, #07101f);
+  }
+
+  :root[data-theme="dark"] .content-container {
+    color: var(--couleur-encre);
+  }
+
+  :root[data-theme="dark"] .content-container :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    .page-title,
+    .cash-hero-copy h1,
+    .breadcrumb strong
+  ) {
+    color: var(--couleur-encre);
+  }
+
+  :root[data-theme="dark"] .content-container :is(
+    .page-description,
+    .form-field > span:first-child,
+    .cash-hero-copy p,
+    .sales-product-info strong
+  ) {
+    color: var(--couleur-texte-secondaire);
+  }
+
+  :root[data-theme="dark"] .content-container :is(
+    .panel,
+    .stat-card,
+    .report-panel,
+    [class*="-panel"],
+    [class*="-card"],
+    [class*="-summary"],
+    .settings-form,
+    .settings-tabs,
+    .data-table-shell,
+    .sales-recent
+  ) {
+    border-color: var(--couleur-bordure);
+    color: var(--couleur-encre);
+    background: var(--couleur-surface);
+    box-shadow: var(--ombre-carte);
+  }
+
+  :root[data-theme="dark"] .dashboard-page .stats-grid > .stat-card {
+    border-color: var(--couleur-bordure);
+    background: var(--couleur-surface);
+  }
+
+  :root[data-theme="dark"] .cash-hero {
+    border-color: var(--couleur-bordure);
+    background: linear-gradient(135deg, #17283d, #121d2d 58%, #172338);
+    box-shadow: var(--ombre-carte);
+  }
+
+  :root[data-theme="dark"] .cash-report-chip {
+    border-color: var(--couleur-bordure);
+    color: var(--couleur-bleu-marine);
+    background: var(--couleur-surface-soft);
+  }
+
+  :root[data-theme="dark"] .login-page .login-showcase {
+    background:
+      radial-gradient(ellipse at 82% 18%, rgba(252, 163, 17, 0.16), transparent 34%),
+      radial-gradient(ellipse at 12% 90%, rgba(70, 106, 157, 0.25), transparent 42%),
+      #14223d;
+  }
+
+  :root[data-theme="dark"] .login-form-card h2,
+  :root[data-theme="dark"] .login-mobile-brand {
+    color: var(--couleur-encre);
+  }
+
+  :root[data-theme="dark"] :is(.login-field, .login-security) {
+    color: var(--couleur-texte-secondaire);
+  }
+
+  :root[data-theme="dark"] :is(input, select, textarea) {
+    border-color: var(--couleur-bordure);
+    color: var(--couleur-encre);
+    background-color: var(--couleur-surface-elevee);
+  }
+
+  :root[data-theme="dark"] :is(input, select, textarea)::placeholder {
+    color: var(--couleur-estompee);
+  }
+
+  :root[data-theme="dark"] .data-table th {
+    color: #e6edf7;
+    background: linear-gradient(180deg, #1d3655, #172b45);
+  }
+
+  :root[data-theme="dark"] .data-table td {
+    border-bottom-color: var(--couleur-bordure);
+    color: #c1ccda;
+  }
+
+  :root[data-theme="dark"] .data-table tbody tr:hover,
+  :root[data-theme="dark"] .data-table tbody .table-row--selectionne,
+  :root[data-theme="dark"] .data-table tbody .table-row--selectionne:hover {
+    background: #1b2a3d;
+  }
+
+  :root[data-theme="dark"] .app-content :is(
+    .table-row-action,
+    .table-clear-selection,
+    .pagination button,
+    .sales-mode-switch,
+    .settings-tabs,
+    .notification-filters
+  ) {
+    border-color: var(--couleur-bordure);
+    color: var(--couleur-estompee);
+    background-color: var(--couleur-surface-soft);
+  }
+
+  :root[data-theme="dark"] .app-content :is(
+    .sales-mode-switch button.sales-mode--actif,
+    .settings-tabs button.settings-tab--active,
+    .notification-filters button.notification-filter--active
+  ) {
+    color: var(--couleur-encre);
+    background: #26374d;
+  }
+
+  :root[data-theme="dark"] .topbar {
+    border-bottom-color: var(--couleur-bordure);
+    background: rgba(17, 27, 42, 0.94);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  }
+
+  :root[data-theme="dark"] :is(
+    .topbar-store,
+    .topbar-search,
+    .topbar-icon-button,
+    .theme-toggle-button,
+    .mobile-menu-button,
+    .header-popover,
+    .popover-footer
+  ) {
+    border-color: var(--couleur-bordure);
+    color: var(--couleur-encre);
+    background: var(--couleur-surface);
+  }
+
+  :root[data-theme="dark"] :is(
+    .topbar-store select,
+    .profile-copy strong,
+    .popover-notice strong,
+    .breadcrumb strong
+  ) {
+    color: var(--couleur-encre);
+  }
+
+  :root[data-theme="dark"] :is(
+    .popover-heading,
+    .popover-notice,
+    .profile-popover > a
+  ) {
+    border-color: var(--couleur-bordure);
+  }
+
+  :root[data-theme="dark"] .modal-header {
+    border-bottom-color: var(--couleur-bordure);
+    background: linear-gradient(110deg, #172437, #19263a);
+  }
+
+  :root[data-theme="dark"] .store-selection-note {
+    border-color: #554628;
+    color: #e8ca85;
+    background: #292316;
+  }
+
+  :root[data-theme="dark"] .sales-mode-switch button.sales-mode--active,
+  :root[data-theme="dark"] .notification-filter--active {
+    color: var(--couleur-encre);
+    background: #26374d;
+  }
+
+  :root[data-theme="dark"] ::selection {
+    color: #0b1220;
+    background: #9bdcff;
+  }
+}
