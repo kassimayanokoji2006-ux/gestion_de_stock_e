@@ -4,6 +4,7 @@ import autoTable from 'jspdf-autotable'
 type OptionsExportPdf = {
   filename: string
   title: string
+  companyName?: string
   subtitle?: string
   headers: string[]
   rows: Array<Array<unknown>>
@@ -22,6 +23,7 @@ function nomFichierPdf(filename: string) {
 export function telechargerPdf({
   filename,
   title,
+  companyName = 'StockManager',
   subtitle,
   headers,
   rows,
@@ -56,8 +58,8 @@ export function telechargerPdf({
   document.setProperties({
     title,
     subject: subtitle ?? title,
-    author: 'StockManager',
-    creator: 'StockManager',
+    author: companyName,
+    creator: companyName,
   })
 
   autoTable(document, {
@@ -99,7 +101,7 @@ export function telechargerPdf({
       document.setTextColor(255, 255, 255)
       document.setFont('helvetica', 'bold')
       document.setFontSize(10)
-      document.text('STOCKMANAGER', marge, 9)
+      document.text(companyName, marge, 9, { maxWidth: largeurPage - marge * 2 })
       document.setFont('helvetica', 'normal')
       document.setFontSize(7)
       document.text('GESTION COMMERCIALE', marge, 15)

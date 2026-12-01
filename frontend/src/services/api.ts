@@ -20,6 +20,7 @@ export type ApiUser = {
   id: number
   email: string
   full_name: string
+  company_name?: string
   phone: string | null
   role: 'owner' | 'manager' | 'cashier' | 'storekeeper' | 'accountant' | 'custom'
   status: 'active' | 'inactive'

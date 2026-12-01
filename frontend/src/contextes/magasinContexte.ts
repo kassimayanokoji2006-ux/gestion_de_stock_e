@@ -20,6 +20,8 @@ export type ValeurContexteApplication = {
   openCashStores: string[]
   activeStore: string
   setActiveStore: (magasin: string) => void
+  companyName: string
+  setCompanyName: (name: string) => void
   currentAccount: EnregistrementDemo
   isOwner: boolean
   hasPermission: (autorisation: string | string[]) => boolean

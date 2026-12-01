@@ -264,7 +264,7 @@ function CarteModesPaiement({ distribution }: { distribution: { name: string; to
 }
 
 export default function Rapports() {
-  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData, hasPermission } = useApp()
+  const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData, hasPermission, companyName } = useApp()
   const canViewSales = hasPermission('Rapports de ventes')
   const canViewStock = hasPermission('Rapports de stock')
   const canViewFinancial = hasPermission('Rapports financiers')
@@ -394,6 +394,7 @@ export default function Rapports() {
     telechargerPdf({
       filename: 'rapport-des-ventes',
       title: 'Rapport des ventes',
+      companyName,
       subtitle: `Synthèse des ventes du ${periodLabels[period].toLocaleLowerCase('fr')}.`,
       headers: entete,
       rows: lignes,

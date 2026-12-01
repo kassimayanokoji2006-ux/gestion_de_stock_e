@@ -10,7 +10,7 @@ import './Parametres.css'
 type OngletParametres = 'Entreprise' | 'Documents' | 'Sécurité'
 
 export default function Parametres() {
-  const { notify, activeStore, resources } = useApp()
+  const { notify, activeStore, resources, setCompanyName } = useApp()
   const [activeTab, setActiveTab] = useState<OngletParametres>('Entreprise')
   const [company, setCompany] = useState({
     name: '',
@@ -70,6 +70,7 @@ export default function Parametres() {
         }))
       }
       await Promise.all(requests)
+      setCompanyName(company.name)
       notify('Paramètres enregistrés', 'La configuration a été enregistrée.', 'success')
     } catch {
       notify('Enregistrement impossible', 'Le serveur a refusé la configuration. Vérifiez les valeurs saisies.', 'error')
@@ -91,7 +92,7 @@ export default function Parametres() {
           {activeTab === 'Entreprise' && <>
             <div className="settings-section-heading"><div><h2>Informations de l’entreprise</h2><p>Coordonnées affichées sur les documents commerciaux.</p></div></div>
             <div className="form-grid">
-              <label className="form-field form-field--full"><span>Raison sociale *</span><input required value={company.name} onChange={(evenement) => setCompany({ ...company, name: evenement.target.value })} /></label>
+              <label className="form-field form-field--full"><span>Nom de l’entreprise *</span><input required value={company.name} onChange={(evenement) => setCompany({ ...company, name: evenement.target.value })} /></label>
               <label className="form-field"><span>NIF</span><input value={company.nif} onChange={(evenement) => setCompany({ ...company, nif: evenement.target.value })} /></label>
               <label className="form-field"><span>STAT</span><input value={company.stat} onChange={(evenement) => setCompany({ ...company, stat: evenement.target.value })} /></label>
               <label className="form-field"><span>Téléphone</span><input type="tel" inputMode="numeric" autoComplete="tel" placeholder="000 00 000 00" maxLength={13} pattern="[0-9]{3} [0-9]{2} [0-9]{3} [0-9]{2}" title="Saisissez 10 chiffres au format 000 00 000 00." value={formaterTelephone(company.phone)} onChange={(evenement) => setCompany({ ...company, phone: formaterTelephone(evenement.target.value) })} /></label>

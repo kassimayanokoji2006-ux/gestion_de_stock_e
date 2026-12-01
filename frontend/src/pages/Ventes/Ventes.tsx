@@ -71,7 +71,7 @@ function lireMontant(valeur: unknown, valeurParDefaut = 0) {
   return Number.isFinite(montant) ? montant : valeurParDefaut
 }
 
-function ContenuRecu({ vente, articles, caissier }: { vente: EnregistrementDemo; articles: ArticleVendu[]; caissier: string }) {
+function ContenuRecu({ vente, articles, caissier, companyName }: { vente: EnregistrementDemo; articles: ArticleVendu[]; caissier: string; companyName: string }) {
   const sousTotalArticles = articles.reduce((somme, article) => somme + article.total, 0)
   const sousTotal = lireMontant(vente.subtotal, sousTotalArticles)
   const remise = lireMontant(vente.discount_amount)
@@ -81,7 +81,7 @@ function ContenuRecu({ vente, articles, caissier }: { vente: EnregistrementDemo;
 
   return (
     <div className="receipt-paper">
-      <header className="receipt-brand"><span className="receipt-brand-mark" aria-hidden="true">S</span><strong>StockManager</strong></header>
+      <header className="receipt-brand"><span className="receipt-brand-mark" aria-hidden="true">{companyName.charAt(0).toUpperCase()}</span><strong>{companyName}</strong></header>
       <h3>REÇU DE VENTE</h3>
       <p className="receipt-number">N° Reçu : <strong>#{String(vente.id)}</strong></p>
       <div className="receipt-meta">
@@ -109,7 +109,7 @@ function ContenuRecu({ vente, articles, caissier }: { vente: EnregistrementDemo;
         <div><span>TVA</span><strong>{formaterArgent(tva)}</strong></div>
       </div>
       <div className="receipt-grand-total"><strong>TOTAL À PAYER</strong><strong>{formaterArgent(total)}</strong></div>
-      <footer className="receipt-thanks"><strong>Merci pour votre achat !</strong><span>À bientôt chez StockManager !</span></footer>
+      <footer className="receipt-thanks"><strong>Merci pour votre achat !</strong><span>À bientôt chez {companyName} !</span></footer>
     </div>
   )
 }
@@ -158,7 +158,7 @@ function lireSavedCart(magasin: string) {
 }
 
 export default function Ventes() {
-  const { resources, activeStore, currentAccount, cashSessionOpen, cashSessionNeedsClosing, notify, refreshData, refreshSalesData, hasPermission } = useApp()
+  const { resources, activeStore, currentAccount, cashSessionOpen, cashSessionNeedsClosing, notify, refreshData, refreshSalesData, hasPermission, companyName } = useApp()
   const [query, setQuery] = useState('')
   const [catalogView, setCatalogView] = useState<'search' | 'categories'>('search')
   const [selectedCategory, setSelectedCategory] = useState('Toutes les catégories')
@@ -639,8 +639,8 @@ export default function Ventes() {
       </section>}
       {receipt && (
         <FenetreModale title="Détail de la vente" description={`${String(receipt.id)} · Reçu de vente au format 80 mm.`} onClose={() => setReceipt(null)} className="receipt-modal">
-          <div className="receipt-preview"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} /></div>
-          <div className="receipt-print" ref={receiptPrintRef} aria-hidden="true"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} /></div>
+          <div className="receipt-preview"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} companyName={companyName} /></div>
+          <div className="receipt-print" ref={receiptPrintRef} aria-hidden="true"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} companyName={companyName} /></div>
           <div className="form-actions"><Bouton variant="secondary" onClick={() => setReceipt(null)}>Fermer</Bouton><Bouton icon={<Printer />} onClick={imprimerRecu}>Imprimer le reçu (80 mm)</Bouton></div>
         </FenetreModale>
       )}

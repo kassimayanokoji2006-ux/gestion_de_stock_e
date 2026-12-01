@@ -214,6 +214,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const [resources, setResources] = useState(emptyResources)
   const [activeStore, setActiveStoreState] = useState('')
   const [currentUser, setCurrentUser] = useState<ApiUser | null>(null)
+  const [companyName, setCompanyNameState] = useState('StockManager')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [signedIn, setSignedIn] = useState(hasToken)
   const [notices, setNotices] = useState<Notification[]>([])
@@ -230,6 +231,9 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
 
   const notify = useCallback<ValeurContexteApplication['notify']>((title, message, tone = 'info') => {
     setNotices((current) => [...current, { id: Date.now(), title, message, tone }])
+  }, [])
+  const setCompanyName = useCallback((name: string) => {
+    setCompanyNameState(name.trim() || 'StockManager')
   }, [])
 
   const stores = resources.stores
@@ -485,13 +489,16 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     if (!signedIn) return
     let active = true
     apiClient.get<ApiUser>('/auth/me/').then(({ data }) => {
-      if (active) setCurrentUser(data)
+      if (active) {
+        setCurrentUser(data)
+        setCompanyName(data.company_name)
+      }
     }).catch(() => {
       sessionStorage.removeItem('stockmanager-auth-token')
       if (active) setSignedIn(false)
     })
     return () => { active = false }
-  }, [signedIn])
+  }, [setCompanyName, signedIn])
 
   useEffect(() => {
     if (!signedIn || !currentUser) return
@@ -664,12 +671,13 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     try {
       const user = await connecter(email, password)
       setCurrentUser(user)
+      setCompanyName(user.company_name)
       setSignedIn(true)
       notify('Connexion réussie', `Bienvenue ${user.full_name}.`, 'success')
     } catch {
       notify('Connexion impossible', 'Vérifiez votre adresse e-mail et votre mot de passe.', 'error')
     }
-  }, [notify])
+  }, [notify, setCompanyName])
 
   const signOut = useCallback(async () => {
     try {
@@ -678,11 +686,12 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       notify('Déconnexion du serveur impossible', 'La session locale a été fermée, mais le serveur n’a pas confirmé la déconnexion.', 'error')
     } finally {
       setCurrentUser(null)
+      setCompanyName('StockManager')
       setSignedIn(false)
       setActiveStoreState('')
       setResources(emptyResources())
     }
-  }, [notify])
+  }, [notify, setCompanyName])
 
   const hasPermission = useCallback<ValeurContexteApplication['hasPermission']>((permission) => {
     if (!currentUser) return false
@@ -795,6 +804,8 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     openCashStores: cashSessions.filter((session) => session.status === 'open').map((session) => session.store),
     activeStore,
     setActiveStore,
+    companyName,
+    setCompanyName,
     currentAccount,
     isOwner: Boolean(isOwner),
     hasPermission,
@@ -821,7 +832,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     refreshData: refresh,
     refreshSalesData,
   }), [
-    resources, notificationsError, notificationsLoading, cashSession, cashSessionNeedsClosing, cashSessions, activeStore, setActiveStore, currentAccount, isOwner, hasPermission,
+    resources, notificationsError, notificationsLoading, cashSession, cashSessionNeedsClosing, cashSessions, activeStore, setActiveStore, companyName, setCompanyName, currentAccount, isOwner, hasPermission,
     notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, updateRecord,
     adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, refresh,
     refreshSalesData,

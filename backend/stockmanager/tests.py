@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from .models import (
     CashMovement,
     CashSession,
+    BusinessSettings,
     CentralInboundTransfer,
     CentralStockTransfer,
     CentralWarehouse,
@@ -64,6 +65,22 @@ class BackendWorkflowTests(APITestCase):
             codename__in=permissions,
         ))
         return user
+
+    def test_authenticated_user_data_includes_only_business_name_for_documents(self):
+        BusinessSettings.objects.create(id=1, name="Ma Société")
+        cashier = User.objects.create_user(
+            email="cashier-brand@example.test",
+            full_name="Cashier",
+            password="test-password",
+            role=User.Role.CASHIER,
+        )
+
+        self.client.force_authenticate(cashier)
+        response = self.client.get("/api/auth/me/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["company_name"], "Ma Société")
+        self.assertNotIn("nif", response.data)
 
     def create_completed_sale(self, store, number, amount="100", *, status=Sale.Status.COMPLETED):
         return Sale.objects.create(

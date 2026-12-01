@@ -261,7 +261,14 @@ def token_login(request):
     serializer.is_valid(raise_exception=True)
     user = serializer.validated_data["user"]
     token, _ = Token.objects.get_or_create(user=user)
-    return Response({"token": token.key, "user": UserSerializer(user).data})
+    return Response({"token": token.key, "user": donnees_utilisateur_authentifie(user)})
+
+
+def donnees_utilisateur_authentifie(user):
+    donnees = UserSerializer(user).data
+    entreprise = BusinessSettings.objects.filter(pk=1).only("name").first()
+    donnees["company_name"] = entreprise.name if entreprise else "StockManager"
+    return donnees
 
 
 @api_view(["POST"])
@@ -275,7 +282,7 @@ def token_logout(request):
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def current_user(request):
-    return Response(UserSerializer(request.user).data)
+    return Response(donnees_utilisateur_authentifie(request.user))
 
 
 @api_view(["GET"])

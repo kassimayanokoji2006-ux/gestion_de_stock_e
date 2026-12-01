@@ -51,7 +51,7 @@ function prochainCodeProduit(categorie: string, produits: EnregistrementDemo[]) 
 }
 
 export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, renderCards, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
-  const { resources, companyResources, addRecord, updateRecord, notify, activeStore } = useApp()
+  const { resources, companyResources, addRecord, updateRecord, notify, activeStore, companyName } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -86,6 +86,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
     telechargerPdf({
       filename: config.key,
       title: config.title,
+      companyName,
       subtitle: config.description,
       headers: entete,
       rows: exporterRows,
