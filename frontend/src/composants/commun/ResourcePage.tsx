@@ -76,7 +76,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   const filteredRows = useMemo(() => rows.filter((ligne) => {
     const matchesRechercher = Object.values(ligne).some((valeur) => String(valeur).toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr')))
     const matchesStatut = actifStatut === 'Tous les statuts' || ligne.status === actifStatut
-    const matchesMagasin = activeStore === 'Tous les magasins' || typeof ligne.store !== 'string' || ligne.store === activeStore
+    const matchesMagasin = activeStore === TOUS_MAGASINS || !ligne.store || typeof ligne.store !== 'string' || ligne.store === activeStore
     return matchesRechercher && matchesStatut && matchesMagasin && (filterRows?.(ligne) ?? true)
   }), [rows, query, actifStatut, activeStore, filterRows])
 
