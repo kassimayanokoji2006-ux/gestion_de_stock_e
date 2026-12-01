@@ -11,9 +11,6 @@ import './styles/global.css'
 import './styles/utilitaires.css'
 import './styles/adaptatif.css'
 import './styles/harmonisation.css'
-import './styles/theme.css'
-
-document.documentElement.dataset.theme = localStorage.getItem('stockmanager-theme') === 'dark' ? 'dark' : 'light'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

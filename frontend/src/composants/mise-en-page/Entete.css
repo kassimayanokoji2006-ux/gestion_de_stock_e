@@ -73,8 +73,7 @@
 }
 
 .topbar-search,
-.topbar-icon-button,
-.theme-toggle-button {
+.topbar-icon-button {
   position: relative;
   display: grid;
   width: 40px;
@@ -88,22 +87,19 @@
 }
 
 .topbar-search:hover,
-.topbar-icon-button:hover,
-.theme-toggle-button:hover {
+.topbar-icon-button:hover {
   color: var(--couleur-bleu-marine);
   background: rgba(229, 229, 229, 0.3);
 }
 
 .topbar-search:hover,
-.topbar-icon-button:hover,
-.theme-toggle-button:hover {
+.topbar-icon-button:hover {
   border-color: #E5E5E5;
   transform: translateY(-1px);
 }
 
 .topbar-search svg,
-.topbar-icon-button svg,
-.theme-toggle-button svg {
+.topbar-icon-button svg {
   width: 16px;
   height: 16px;
 }
@@ -431,11 +427,6 @@
   }
 
   .topbar-icon-button {
-    width: 32px;
-    height: 32px;
-  }
-
-  .theme-toggle-button {
     width: 32px;
     height: 32px;
   }

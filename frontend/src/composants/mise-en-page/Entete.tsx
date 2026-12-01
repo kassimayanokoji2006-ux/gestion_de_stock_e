@@ -1,5 +1,5 @@
-import { Bell, ChevronDown, Menu, Moon, Search, Sun } from 'lucide-react'
-import { useLayoutEffect, useState } from 'react'
+import { Bell, ChevronDown, Menu, Search } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
@@ -35,7 +35,6 @@ type Proprietes = {
 export default function Entete({ onToggleSidebar }: Proprietes) {
   const { activeStore, setActiveStore, setSidebarOpen, resources, updateRecord, notify, signOut, currentAccount, isOwner } = useApp()
   const emplacement = useLocation()
-  const [themeSombre, setThemeSombre] = useState(() => localStorage.getItem('stockmanager-theme') === 'dark')
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const nonLue = resources.notifications.filter((article) => article.status === 'Non lue')
@@ -44,12 +43,6 @@ export default function Entete({ onToggleSidebar }: Proprietes) {
     magasin.status === 'Actif' && (isOwner || attribueMagasinIds.includes(magasin.id))
   ))
   const initials = String(currentAccount.name ?? 'U').split(/\s+/).slice(0, 2).map((partie) => partie[0]).join('').toUpperCase()
-
-  useLayoutEffect(() => {
-    const theme = themeSombre ? 'dark' : 'light'
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('stockmanager-theme', theme)
-  }, [themeSombre])
 
   function marquerTousLire() {
     resources.notifications.filter((article) => article.status === 'Non lue').forEach((article) => {
@@ -96,16 +89,6 @@ export default function Entete({ onToggleSidebar }: Proprietes) {
           }
           notify('Recherche des données', 'La recherche est disponible dans les pages de données. Choisissez un module dans le menu.', 'info')
         }}><Search /></button>
-        <button
-          type="button"
-          className="theme-toggle-button"
-          aria-label={themeSombre ? 'Activer le mode clair' : 'Activer le mode sombre'}
-          aria-pressed={themeSombre}
-          title={themeSombre ? 'Activer le mode clair' : 'Activer le mode sombre'}
-          onClick={() => setThemeSombre((sombre) => !sombre)}
-        >
-          {themeSombre ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-        </button>
         <div className="header-popover-anchor">
           <button type="button" className="topbar-icon-button" aria-label={`Notifications (${nonLue.length} non lues)`} aria-expanded={notificationsOpen} onClick={() => {
             setNotificationsOpen((ouvrir) => !ouvrir)
