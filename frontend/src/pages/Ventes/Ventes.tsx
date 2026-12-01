@@ -180,9 +180,31 @@ export default function Ventes() {
   const [submitting, setSubmitting] = useState(false)
   const [refreshingSales, setRefreshingSales] = useState(false)
   const [salesLoadState, setSalesLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const receiptPrintRef = useRef<HTMLDivElement>(null)
   const encaisserVerrou = useRef(false)
   const storageAvertissementShown = useRef(false)
   const cartStorageCle = `stockmanager-cart:${encodeURIComponent(activeStore)}`
+
+  function imprimerRecu() {
+    const elementRecu = receiptPrintRef.current
+    const hauteurEnMm = elementRecu
+      ? elementRecu.getBoundingClientRect().height * 25.4 / 96
+      : 0
+    if (!Number.isFinite(hauteurEnMm) || hauteurEnMm <= 0) {
+      notify('Impression impossible', 'La hauteur du reçu n’a pas pu être déterminée. Fermez puis rouvrez le détail de la vente.', 'error')
+      return
+    }
+
+    let stylePage = document.querySelector<HTMLStyleElement>('#receipt-page-size')
+    if (!stylePage) {
+      stylePage = document.createElement('style')
+      stylePage.id = 'receipt-page-size'
+      document.head.append(stylePage)
+    }
+    const hauteurPage = Math.ceil(hauteurEnMm * 10) / 10
+    stylePage.textContent = `@page receipt { size: 80mm ${hauteurPage}mm; margin: 0; }`
+    window.print()
+  }
 
   function validerCart(suivantCart: ArticlePanier[]) {
     setCart(suivantCart)
@@ -616,10 +638,10 @@ export default function Ventes() {
         </div>
       </section>}
       {receipt && (
-        <FenetreModale title="Détail de la vente" description={`${String(receipt.id)} · Reçu de vente au format 80 mm.`} onClose={() => setReceipt(null)}>
+        <FenetreModale title="Détail de la vente" description={`${String(receipt.id)} · Reçu de vente au format 80 mm.`} onClose={() => setReceipt(null)} className="receipt-modal">
           <div className="receipt-preview"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} /></div>
-          <div className="receipt-print"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} /></div>
-          <div className="form-actions"><Bouton variant="secondary" onClick={() => setReceipt(null)}>Fermer</Bouton><Bouton icon={<Printer />} onClick={() => window.print()}>Imprimer le reçu (80 mm)</Bouton></div>
+          <div className="receipt-print" ref={receiptPrintRef} aria-hidden="true"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} /></div>
+          <div className="form-actions"><Bouton variant="secondary" onClick={() => setReceipt(null)}>Fermer</Bouton><Bouton icon={<Printer />} onClick={imprimerRecu}>Imprimer le reçu (80 mm)</Bouton></div>
         </FenetreModale>
       )}
     </div>
