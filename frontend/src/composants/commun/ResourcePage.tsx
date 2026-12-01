@@ -60,7 +60,12 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   const [telephoneDraft, setTelephoneDraft] = useState('')
   const rows = resources[config.key]
   const champsFormulaire = config.fields.filter((champ) => !(config.key === 'products' && champ.name === 'code'))
-  const peutModifierInScope = (Boolean(activeStore) && activeStore !== TOUS_MAGASINS) || config.key === 'stores'
+  const peutModifierInScope = (
+    (Boolean(activeStore) && activeStore !== TOUS_MAGASINS)
+    || config.key === 'stores'
+    || config.key === 'suppliers'
+    || config.key === 'customers'
+  )
 
   const statutOptions = useMemo(() => [
     'Tous les statuts',
