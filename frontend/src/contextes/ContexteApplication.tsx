@@ -326,7 +326,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         utilisateurAutorise(currentUser, 'expenses_view', 'expenses_manage') ? apiClient.get<Record<string, unknown>[]>('/expenses/', storeRequest) : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'users_view', 'users_manage') ? apiClient.get<Record<string, unknown>[]>('/users/', storeRequest) : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/activity-logs/', storeRequest) : Promise.resolve({ data: [] }),
-        utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'sales_create', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-sessions/', storeRequest) : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'cash_open', 'sales_create', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-sessions/', storeRequest) : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-movements/', storeRequest) : Promise.resolve({ data: [] }),
       ])
       const storeNames = new Map(storeRows.data.map((store) => [Number(store.id), String(store.name)]))

@@ -633,12 +633,16 @@
   }
 }
 
-@page {
+@page reports {
   size: landscape;
   margin: 12mm;
 }
 
 @media print {
+  .reports-page {
+    page: reports;
+  }
+
   body,
   #root,
   .app-shell,

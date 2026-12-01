@@ -23,6 +23,7 @@ import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { TypeMouvementCaisse } from '../../services/caisse'
 import { calculerMontantTheorique, dateLocaleISO, montantEspecesVente } from '../../services/caisse'
 import { formaterArgent } from '../../utilitaires/formatage'
+import { messageErreurApi } from '../../utilitaires/messageErreurApi'
 import './Caisse.css'
 
 type DialogueCaisse = 'ouverture' | 'cloture' | 'mouvement' | null
@@ -174,7 +175,7 @@ export default function Caisse() {
       setOpeningComment('')
       notify('Caisse ouverte', `Fonds initial de ${formaterArgent(montant)} enregistré.`, 'success')
     } catch (erreur) {
-      notify('Ouverture impossible', erreur instanceof Error ? erreur.message : 'La session n’a pas pu être ouverte.', 'error')
+      notify('Ouverture impossible', messageErreurApi(erreur, 'La session n’a pas pu être ouverte.'), 'error')
     } finally {
       setCashAction(false)
     }
@@ -275,7 +276,7 @@ export default function Caisse() {
                   {cashSessionOpen && estCaissierResponsable && <Bouton variant="secondary" icon={<ArrowUpRight />} onClick={() => setDialogue('mouvement')}>Nouveau mouvement</Bouton>}
                   <Bouton onClick={() => setDialogue('cloture')}>Clôturer la caisse</Bouton>
                 </div>
-                : <p className="cash-session-comment">Seul {cashSession.cashier} peut effectuer des mouvements ou clôturer cette session.</p>}
+                : <p className="cash-session-comment">Cette caisse est déjà ouverte et partagée : une nouvelle ouverture n’est pas nécessaire. Seul {cashSession.cashier} peut effectuer des mouvements ou clôturer cette session.</p>}
             </>
           ) : (
             <div className="cash-closed-state">

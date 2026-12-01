@@ -229,6 +229,34 @@ class BackendWorkflowTests(APITestCase):
         self.assertEqual(Decimal(closed.data["variance_amount"]), Decimal("0"))
         self.assertEqual(closed.data["closing_note"], "Fin de journée")
 
+    def test_cash_open_permission_can_view_shared_open_session_without_closing_it(self):
+        open_session = self.open_cash_session()
+        yesterday = timezone.now() - timedelta(days=1)
+        CashSession.objects.create(
+            store=self.store,
+            opened_by=self.user,
+            closed_by=self.user,
+            status=CashSession.Status.CLOSED,
+            opened_at=yesterday,
+            closed_at=yesterday,
+            opening_amount=Decimal("0"),
+        )
+        cashier = self.create_store_user("shared-cashier@example.test", [self.store], ["cash_open"])
+        self.client.force_authenticate(cashier)
+
+        sessions = self.client.get(f"/api/cash-sessions/?store={self.store.pk}")
+
+        self.assertEqual(sessions.status_code, 200, sessions.data)
+        self.assertEqual([row["id"] for row in sessions.data], [open_session.pk])
+        self.assertEqual(sessions.data[0]["opened_by_name"], self.user.full_name)
+
+        close = self.client.post(
+            f"/api/cash-sessions/{open_session.pk}/close/",
+            {"counted_amount": "100"},
+            format="json",
+        )
+        self.assertEqual(close.status_code, 403, close.data)
+
     def test_checkout_rejects_duplicate_cart_lines_that_exceed_stock(self):
         product = Product.objects.create(
             code="ITEM-1",

@@ -823,8 +823,8 @@ class CashSessionViewSet(ScopedModelViewSet):
     http_method_names = ["get", "head", "options"]
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": any_permission("cash_other_view", "cash_own_view", "cash_manage", "sales_create"),
-        "retrieve": any_permission("cash_other_view", "cash_own_view", "cash_manage", "sales_create"),
+        "list": any_permission("cash_other_view", "cash_own_view", "cash_manage", "cash_open", "sales_create"),
+        "retrieve": any_permission("cash_other_view", "cash_own_view", "cash_manage", "cash_open", "sales_create"),
     }
 
     def get_queryset(self):
@@ -835,7 +835,10 @@ class CashSessionViewSet(ScopedModelViewSet):
             and not user.has_perm("stockmanager.cash_other_view")
             and not user.has_perm("stockmanager.cash_manage")
         ):
-            queryset = queryset.filter(opened_by=user)
+            if user.has_perm("stockmanager.cash_open"):
+                queryset = queryset.filter(Q(opened_by=user) | Q(status=CashSession.Status.OPEN))
+            else:
+                queryset = queryset.filter(opened_by=user)
         return queryset
 
 

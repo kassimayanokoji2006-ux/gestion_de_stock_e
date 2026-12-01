@@ -802,7 +802,7 @@
 }
 
 @media print {
-  @page {
+  @page receipt {
     size: 80mm auto;
     margin: 0;
   }
@@ -824,6 +824,7 @@
   }
 
   .receipt-print {
+    page: receipt;
     position: absolute !important;
     inset: 0 auto auto 0 !important;
     display: block !important;
