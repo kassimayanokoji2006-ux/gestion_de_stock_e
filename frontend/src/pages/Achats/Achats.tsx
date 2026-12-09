@@ -36,7 +36,7 @@ function mapPurchasePaymentMethod(method: string) {
 export default function Achats() {
   const { resources, activeStore, notify, refreshData, addReceivedPurchase } = useApp()
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [supplier, setSupplier] = useState(String(resources.suppliers[0]?.name ?? ''))
+  const [supplier, setSupplier] = useState('')
   const [productId, setProductId] = useState(String(resources.products[0]?.id ?? ''))
   const [selectedStore, setSelectedStore] = useState(() => activeStore === TOUS_MAGASINS
     ? String(resources.stores.find((article) => article.status === 'Actif')?.name ?? '')
@@ -58,6 +58,9 @@ export default function Achats() {
       : String(disponibleStores[0]?.name ?? '')
     : activeStore
   const magasinProducts = resources.products.filter((article) => article.store === magasin)
+  const fournisseurSelectionne = resources.suppliers.some((article) => article.name === supplier)
+    ? supplier
+    : String(resources.suppliers[0]?.name ?? '')
   const selectionneProduitIdentifiant = magasinProducts.some((article) => article.id === productId)
     ? productId
     : String(magasinProducts[0]?.id ?? '')
@@ -70,8 +73,17 @@ export default function Achats() {
   async function recevoirAchat(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault()
     const facture = invoiceNumber.trim()
-    if (!magasin || !supplier || !produit || !facture || !Number.isInteger(Number(quantity)) || Number(quantity) <= 0 || !Number.isInteger(Number(unitCost)) || Number(unitCost) <= 0) {
-      notify('Vérifiez les champs', 'Le produit, le fournisseur, le numéro de facture, la quantité et le prix unitaire sont obligatoires.', 'error')
+    const fournisseurRecord = resources.suppliers.find((item) => item.name === fournisseurSelectionne)
+    const champsInvalides = [
+      !magasin && 'magasin',
+      !fournisseurRecord && 'fournisseur',
+      !produit && 'produit',
+      !facture && 'numéro de facture',
+      (!Number.isInteger(Number(quantity)) || Number(quantity) <= 0) && 'quantité entière positive',
+      (!Number.isInteger(Number(unitCost)) || Number(unitCost) <= 0) && 'prix unitaire entier positif',
+    ].filter((champ): champ is string => Boolean(champ))
+    if (champsInvalides.length > 0) {
+      notify('Vérifiez les champs', `Vérifiez : ${champsInvalides.join(', ')}.`, 'error')
       return
     }
     if (montantRegle > total) {
@@ -88,14 +100,13 @@ export default function Achats() {
       return
     }
     const doublon = resources.purchases.some((article) =>
-      article.supplier === supplier && String(article.invoiceNumber ?? '').toLocaleLowerCase('fr') === facture.toLocaleLowerCase('fr'))
+      article.supplier === fournisseurSelectionne && String(article.invoiceNumber ?? '').toLocaleLowerCase('fr') === facture.toLocaleLowerCase('fr'))
     if (doublon) {
-      notify('Facture déjà enregistrée', `La facture ${facture} existe déjà pour ${supplier}.`, 'error')
+      notify('Facture déjà enregistrée', `La facture ${facture} existe déjà pour ${fournisseurSelectionne}.`, 'error')
       return
     }
 
     const magasinRecord = resources.stores.find((item) => item.name === magasin)
-    const fournisseurRecord = resources.suppliers.find((item) => item.name === supplier)
     if (!magasinRecord || !fournisseurRecord) {
       notify('Données de réception introuvables', 'Sélectionnez un magasin et un fournisseur enregistrés.', 'error')
       return
@@ -113,8 +124,8 @@ export default function Achats() {
         method: mapPurchasePaymentMethod(paymentMethod),
         reference: paymentReference.trim(),
       })
-      addReceivedPurchase(achatRecu)
       await refreshData()
+      addReceivedPurchase(achatRecu)
     } catch {
       notify('Réception impossible', 'Le serveur a refusé la réception. Vérifiez le stock, la facture et le paiement.', 'error')
       return
@@ -145,7 +156,7 @@ export default function Achats() {
       <TableauDonnees columns={columns} rows={filteredAchats} />
       {dialogOpen && <FenetreModale title="Réceptionner une facture fournisseur" description="L’enregistrement met à jour le stock et le coût pondéré dans cette session." onClose={() => setDialogOpen(false)} wide>
         <form className="form-grid" onSubmit={recevoirAchat}>
-          <label className="form-field"><span>Fournisseur *</span><select required value={supplier} onChange={(evenement) => setSupplier(evenement.target.value)}>{resources.suppliers.map((article) => <option key={article.id}>{String(article.name)}</option>)}</select></label>
+          <label className="form-field"><span>Fournisseur *</span><select required value={fournisseurSelectionne} onChange={(evenement) => setSupplier(evenement.target.value)}><option value="" disabled>Choisir un fournisseur</option>{resources.suppliers.map((article) => <option key={article.id} value={String(article.name)}>{String(article.name)}</option>)}</select></label>
           <label className="form-field"><span>Facture fournisseur *</span><input required value={invoiceNumber} onChange={(evenement) => setInvoiceNumber(evenement.target.value)} /></label>
           <label className="form-field"><span>Produit réceptionné *</span><select required value={selectionneProduitIdentifiant} onChange={(evenement) => setProductId(evenement.target.value)}>{magasinProducts.map((article) => <option key={article.id} value={article.id}>{String(article.name)} · {formaterQuantite(String(article.stock))} {String(article.unit)}</option>)}</select></label>
           <label className="form-field"><span>Magasin de réception *</span>{activeStore === TOUS_MAGASINS

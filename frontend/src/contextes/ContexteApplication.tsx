@@ -246,6 +246,10 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   }, [])
 
   const stores = resources.stores
+  const storesRef = useRef(stores)
+  useEffect(() => {
+    storesRef.current = stores
+  }, [stores])
   const currentAccount = useMemo<EnregistrementDemo>(() => currentUser ? ({
     id: String(currentUser.id),
     name: currentUser.full_name,
@@ -276,7 +280,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const refreshSales = useCallback(async () => {
     if (!hasToken()) return false
     try {
-      const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
+      const storeRequest = requeteMagasinActif(storesRef.current, activeStore, currentUser)
       const [saleRows, storeRows, customerRows, userRows, paymentRows] = await Promise.all([
         utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_sales_view', 'reports_view')
           ? apiClient.get<Record<string, unknown>[]>(currentUser?.permissions.includes('sales_history') ? '/sales/history/' : '/sales/', storeRequest)
@@ -317,13 +321,13 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       }
       return false
     }
-  }, [activeStore, currentUser, stores])
+  }, [activeStore, currentUser])
 
   const refresh = useCallback(async () => {
     if (!hasToken()) return false
     const sequence = ++refreshSequence.current
     try {
-      const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
+      const storeRequest = requeteMagasinActif(storesRef.current, activeStore, currentUser)
       const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows, cashSessionRows, cashMovementRows] = await Promise.all([
         apiClient.get<Record<string, unknown>[]>('/stores/'),
         utilisateurAutorise(currentUser, 'stock_view', 'sales_view', 'sales_create', 'products_view', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/store-products/', storeRequest) : Promise.resolve({ data: [] }),
@@ -399,8 +403,8 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
             date: String(transfer.shipped_at ?? ''),
             status: 'En transit',
           }))))
-      newResources.suppliers = supplierRows.data.map((row) => formaterEnregistrement('suppliers', row, storeNames)).filter(inScope)
-      newResources.customers = customerRows.data.map((row) => formaterEnregistrement('customers', row, storeNames)).filter(inScope)
+      newResources.suppliers = supplierRows.data.filter(inScope).map((row) => formaterEnregistrement('suppliers', row, storeNames))
+      newResources.customers = customerRows.data.filter(inScope).map((row) => formaterEnregistrement('customers', row, storeNames))
       newResources.sales = saleRows.data.filter(inScope).map((row) => ({
         ...formaterEnregistrement('sales', row, storeNames),
         id: String(row.sale_number ?? row.id),
@@ -411,17 +415,17 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         method: paymentMethodLabel(paymentRows.data.find((payment) => Number(payment.sale) === Number(row.id))?.method),
         cashSessionId: String(row.cash_session ?? ''),
       }))
-      newResources.purchases = purchaseRows.data.map((row) => formaterAchat(row, storeNames, supplierNames)).filter(inScope)
-      newResources.payments = paymentRows.data.map((row) => ({
+      newResources.purchases = purchaseRows.data.filter(inScope).map((row) => formaterAchat(row, storeNames, supplierNames))
+      newResources.payments = paymentRows.data.filter(inScope).map((row) => ({
         ...formaterEnregistrement('payments', row, storeNames),
         method: paymentMethodLabel(row.method),
         party: customerNames.get(Number(row.customer)) ?? supplierNames.get(Number(row.supplier)) ?? '',
         reference: String(row.reference ?? ''),
         status: row.status === 'confirmed' ? 'Confirmé' : row.status === 'pending' ? 'À vérifier' : String(row.status ?? ''),
-      })).filter(inScope)
-      newResources.expenses = expenseRows.data.map((row) => formaterEnregistrement('expenses', row, storeNames)).filter(inScope)
+      }))
+      newResources.expenses = expenseRows.data.filter(inScope).map((row) => formaterEnregistrement('expenses', row, storeNames))
       newResources.users = userRows.data.map((row) => formaterEnregistrement('users', row, storeNames))
-      newResources.activity = activityRows.data.map((row) => formaterEnregistrement('activity', row, storeNames)).filter(inScope)
+      newResources.activity = activityRows.data.filter(inScope).map((row) => formaterEnregistrement('activity', row, storeNames))
       setNotificationsLoading(true)
       try {
         const notificationRows = await apiClient.get<Record<string, unknown>[]>('/notifications/', storeRequest)
@@ -479,7 +483,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       )
       return false
     }
-  }, [activeStore, currentUser, notify, refreshSales, stores])
+  }, [activeStore, currentUser, notify, refreshSales])
 
   const refreshSalesData = useCallback(async (silent = false) => {
     const success = await refreshSales()
