@@ -8,6 +8,7 @@ import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { apiClient } from '../../services/api'
 import { formaterArgent, formaterQuantite } from '../../utilitaires/formatage'
+import { messageErreurApi } from '../../utilitaires/messageErreurApi'
 import './Achats.css'
 
 const columns = [
@@ -126,8 +127,12 @@ export default function Achats() {
       })
       await refreshData()
       addReceivedPurchase(achatRecu)
-    } catch {
-      notify('Réception impossible', 'Le serveur a refusé la réception. Vérifiez le stock, la facture et le paiement.', 'error')
+    } catch (erreur) {
+      notify(
+        'Réception impossible',
+        messageErreurApi(erreur, 'Le serveur a refusé la réception. Vérifiez le magasin, la facture et le règlement.'),
+        'error',
+      )
       return
     }
 

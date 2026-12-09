@@ -14,6 +14,18 @@ test('prefers the detail returned by the API over the generic Axios message', ()
   )
 })
 
+test('shows field-level messages returned by the API', () => {
+  const error = Object.assign(new Error('Request failed with status code 400'), {
+    isAxiosError: true,
+    response: { data: { cash_session: 'Ouvrez une session de caisse avant un règlement fournisseur en espèces.' } },
+  })
+
+  assert.equal(
+    messageErreurApi(error, 'La réception a échoué.'),
+    'Ouvrez une session de caisse avant un règlement fournisseur en espèces.',
+  )
+})
+
 test('uses the fallback when the error has no useful message', () => {
   assert.equal(messageErreurApi(null, 'La session n’a pas pu être ouverte.'), 'La session n’a pas pu être ouverte.')
 })
