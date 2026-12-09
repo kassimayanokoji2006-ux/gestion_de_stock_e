@@ -5,6 +5,7 @@ export const pagePermissions: Record<string, AutorisationPage> = {
   '/sales': ['Consulter les ventes', 'Vendre', 'Historique des ventes'],
   '/cash': 'Ouvrir et clôturer sa caisse',
   '/products': 'Consulter les produits',
+  '/categories': 'Gérer les catégories',
   '/stock': ['Réceptions et mouvements de stock', 'Ajuster le stock et valider les inventaires'],
   '/product-availability': ['Consulter les produits', 'Gérer le stock du dépôt'],
   '/stock-transfers': ['Ajuster le stock et valider les inventaires', 'Créer un transfert du dépôt', 'Historique des transferts du dépôt', 'Réceptionner un transfert du dépôt'],

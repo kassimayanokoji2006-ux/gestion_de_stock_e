@@ -103,6 +103,26 @@ class BackendWorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return CashSession.objects.get(pk=response.data["id"])
 
+    def test_category_manager_can_list_and_create_product_categories(self):
+        manager = self.create_store_user(
+            "category-manager@example.test",
+            [self.store],
+            ["categories_manage"],
+        )
+        self.client.force_authenticate(manager)
+
+        listing = self.client.get("/api/product-categories/")
+        self.assertEqual(listing.status_code, 200, listing.data)
+        response = self.client.post(
+            "/api/product-categories/",
+            {"name": "Papeterie"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["name"], "Papeterie")
+        self.assertEqual(response.data["status"], "active")
+
     def test_open_cash_session_rejects_negative_amount(self):
         response = self.client.post(
             "/api/cash-sessions/open/",
@@ -1101,7 +1121,7 @@ class BackendWorkflowTests(APITestCase):
         movement = StockMovement.objects.get(movement_type=StockMovement.MovementType.RECEIPT)
         self.assertEqual(movement.quantity_delta, Decimal("2"))
 
-    def test_cash_purchase_requires_an_open_cash_session(self):
+    def test_cash_purchase_can_be_received_without_an_open_cash_session(self):
         supplier = Supplier.objects.create(name="Supplier", phone="123")
         product = Product.objects.create(code="ITEM-11", name="Item", retail_price=Decimal("10"))
         stock = StoreProduct.objects.create(store=self.store, product=product, on_hand_quantity=Decimal("2"))
@@ -1121,10 +1141,14 @@ class BackendWorkflowTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(Purchase.objects.exists())
+        self.assertEqual(response.status_code, 201, response.data)
+        purchase = Purchase.objects.get(pk=response.data["id"])
+        payment = Payment.objects.get(purchase=purchase)
+        self.assertEqual(payment.amount, Decimal("5"))
+        self.assertEqual(payment.method, Payment.Method.CASH)
+        self.assertIsNone(payment.cash_session)
         stock.refresh_from_db()
-        self.assertEqual(stock.on_hand_quantity, Decimal("2"))
+        self.assertEqual(stock.on_hand_quantity, Decimal("3"))
 
     def test_inventory_count_persists_expected_count_and_stock_adjustment(self):
         product = Product.objects.create(

@@ -30,6 +30,25 @@ export const ressourceConfigs: Record<Exclude<CleRessource, 'users' | 'activity'
       { name: 'price', label: 'Prix de détail (Ar)', type: 'number', required: true },
     ],
   },
+  categories: {
+    key: 'categories',
+    title: 'Catégories de produits',
+    eyebrow: 'Catalogue',
+    description: 'Organisez les produits par catégories pour les retrouver facilement dans les ventes.',
+    addLabel: 'Nouvelle catégorie',
+    editable: true,
+    deactivatable: true,
+    defaultStatus: 'Actif',
+    searchPlaceholder: 'Rechercher une catégorie…',
+    columns: [
+      { key: 'name', label: 'Catégorie' },
+      { key: 'productCount', label: 'Produits associés' },
+      { key: 'status', label: 'Statut' },
+    ],
+    fields: [
+      { name: 'name', label: 'Nom de la catégorie', required: true },
+    ],
+  },
   stores: {
     key: 'stores',
     title: 'Entreprise & magasins',

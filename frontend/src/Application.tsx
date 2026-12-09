@@ -11,6 +11,7 @@ import { pagePermissions } from './utilitaires/autorisationsPages'
 const Connexion = lazy(() => import('./pages/Connexion/Connexion'))
 const TableauDeBord = lazy(() => import('./pages/TableauDeBord/TableauDeBord'))
 const Produits = lazy(() => import('./pages/Produits/Produits'))
+const Categories = lazy(() => import('./pages/Produits/Categories'))
 const Stock = lazy(() => import('./pages/Stock/Stock'))
 const CentralWarehouse = lazy(() => import('./pages/CentralWarehouse/CentralWarehouse'))
 const CentralTransfers = lazy(() => import('./pages/CentralWarehouse/CentralTransfers'))
@@ -66,6 +67,7 @@ export default function Application() {
         <Route path="sales" element={autorise('/sales', <Ventes />)} />
         <Route path="cash" element={autorise('/cash', <Caisse />)} />
         <Route path="products" element={autorise('/products', <Produits />)} />
+        <Route path="categories" element={autorise('/categories', <Categories />)} />
         <Route path="stock" element={autorise('/stock', <Stock />)} />
         <Route path="product-availability" element={<Navigate to="/stock" replace />} />
         <Route path="stock-transfers" element={<Navigate to="/stock" replace />} />

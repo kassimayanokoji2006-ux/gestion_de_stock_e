@@ -6,6 +6,7 @@ import type { EnregistrementDemo, ConfigurationRessource } from '../../types'
 import { telechargerPdf } from '../../utilitaires/exportPdf'
 import { telechargerXlsx } from '../../utilitaires/tableur'
 import { formaterTelephone } from '../../utilitaires/telephone'
+import { Link } from 'react-router-dom'
 import Bouton from './Bouton'
 import TableauDonnees from './TableauDonnees'
 import FenetreModale from './FenetreModale'
@@ -51,7 +52,7 @@ function prochainCodeProduit(categorie: string, produits: EnregistrementDemo[]) 
 }
 
 export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, renderCards, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
-  const { resources, companyResources, addRecord, updateRecord, notify, activeStore, companyName } = useApp()
+  const { resources, companyResources, addRecord, updateRecord, notify, activeStore, companyName, hasPermission } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -65,6 +66,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
     || config.key === 'stores'
     || config.key === 'suppliers'
     || config.key === 'customers'
+    || config.key === 'categories'
   )
 
   const statutOptions = useMemo(() => [
@@ -162,9 +164,9 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
       notify('Dernier magasin actif', 'L’entreprise doit conserver au moins un magasin actif.', 'error')
       return
     }
-    const statut = enregistrement.status === 'Inactif' ? 'Actif' : 'Inactif'
-    updateRecord(config.key, { ...enregistrement, statut })
-    notify(statut === 'Inactif' ? 'Entrée désactivée' : 'Entrée réactivée', 'Aucune donnée n’a été supprimée ; cet état reste dans cette session.', 'success')
+    const status = enregistrement.status === 'Inactif' ? 'Actif' : 'Inactif'
+    updateRecord(config.key, { ...enregistrement, status })
+    notify(status === 'Inactif' ? 'Entrée désactivée' : 'Entrée réactivée', 'Aucune donnée n’a été supprimée ; cet état reste dans cette session.', 'success')
   }
 
   const definirStatutFiltrerEtPage = (valeur: string) => {
@@ -255,7 +257,19 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
                         onChange={(event) => setTelephoneDraft(formaterTelephone(event.target.value))}
                       />
                     ) : config.key === 'products' && champ.name === 'category' ? (
-                      <input name={champ.name} type="text" required={champ.required} value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)} />
+                      <>
+                        <select name={champ.name} required={champ.required} value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)}>
+                          <option value="" disabled>Choisir une catégorie</option>
+                          {resources.categories
+                            .filter((category) => category.status === 'Actif' || category.name === categoryDraft)
+                            .map((category) => <option key={category.id} value={String(category.name)}>{String(category.name)}</option>)}
+                        </select>
+                        {resources.categories.filter((category) => category.status === 'Actif').length === 0 && (
+                          <small>Aucune catégorie active. {hasPermission('Gérer les catégories')
+                            ? <><Link to="/categories">Créer une catégorie</Link> avant d’ajouter un produit.</>
+                            : 'Demandez à un responsable de créer une catégorie avant d’ajouter un produit.'}</small>
+                        )}
+                      </>
                     ) : (
                       <input name={champ.name} type={champ.type ?? 'text'} required={champ.required} min={champ.type === 'number' ? 0 : undefined} defaultValue={String(editingRecord?.[champ.name] ?? '')} />
                     )}

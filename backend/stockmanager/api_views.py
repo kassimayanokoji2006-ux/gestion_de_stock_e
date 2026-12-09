@@ -780,8 +780,8 @@ class ProductCategoryViewSet(ScopedModelViewSet):
     serializer_class = ProductCategorySerializer
     permission_classes = [IsAuthenticated, HasResourcePermission]
     permission_map = {
-        "list": any_permission("products_view", "sales_view", "sales_create", "products_manage"),
-        "retrieve": any_permission("products_view", "sales_view", "sales_create", "products_manage"),
+        "list": any_permission("products_view", "products_create", "sales_view", "sales_create", "categories_manage", "products_manage"),
+        "retrieve": any_permission("products_view", "products_create", "sales_view", "sales_create", "categories_manage", "products_manage"),
         "create": any_permission("categories_manage", "products_manage"),
         "update": any_permission("categories_manage", "products_manage"),
         "partial_update": any_permission("categories_manage", "products_manage"),
@@ -1303,11 +1303,6 @@ class PurchaseViewSet(ScopedModelViewSet):
                         store=store,
                         status=CashSession.Status.OPEN,
                     ).first()
-                    if cash_session is None:
-                        return Response(
-                            {"cash_session": "Ouvrez une session de caisse avant un règlement fournisseur en espèces."},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
                 supplier = get_object_or_404(Supplier, pk=data["supplier"], status="active")
                 product = get_object_or_404(Product, pk=data["product"], status="active")
                 subtotal = quantity * unit_cost

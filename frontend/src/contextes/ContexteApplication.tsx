@@ -16,6 +16,7 @@ import { TOUS_MAGASINS } from '../donnees/donneesDemo'
 
 const resourceEndpoints: Partial<Record<CleRessource, string>> = {
   products: '/products/',
+  categories: '/product-categories/',
   stores: '/stores/',
   suppliers: '/suppliers/',
   customers: '/customers/',
@@ -43,6 +44,7 @@ function paymentMethodLabel(method: unknown) {
 
 const emptyResources = (): Record<CleRessource, EnregistrementDemo[]> => ({
   products: [],
+  categories: [],
   stores: [],
   suppliers: [],
   customers: [],
@@ -91,6 +93,14 @@ function formaterEnregistrement(cle: CleRessource, record: Record<string, unknow
       status: statusLabel,
       store,
       storeId,
+    }
+  }
+  if (cle === 'categories') {
+    return {
+      id,
+      name: String(record.name ?? ''),
+      status: statusLabel,
+      productCount: Number(record.product_count ?? 0),
     }
   }
   if (cle === 'stores') {
@@ -328,10 +338,11 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     const sequence = ++refreshSequence.current
     try {
       const storeRequest = requeteMagasinActif(storesRef.current, activeStore, currentUser)
-      const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows, cashSessionRows, cashMovementRows] = await Promise.all([
+      const [storeRows, stockRows, productRows, categoryRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows, cashSessionRows, cashMovementRows] = await Promise.all([
         apiClient.get<Record<string, unknown>[]>('/stores/'),
         utilisateurAutorise(currentUser, 'stock_view', 'sales_view', 'sales_create', 'products_view', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/store-products/', storeRequest) : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'products_view', 'sales_view', 'sales_create', 'products_manage') ? apiClient.get<Record<string, unknown>[]>('/products/') : Promise.resolve({ data: [] }),
+        utilisateurAutorise(currentUser, 'products_view', 'products_create', 'sales_view', 'sales_create', 'products_manage', 'categories_manage') ? apiClient.get<Record<string, unknown>[]>('/product-categories/') : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'suppliers_view', 'purchases_view', 'purchases_manage') ? apiClient.get<Record<string, unknown>[]>('/suppliers/') : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'customers_view', 'customers_create', 'sales_create', 'reports_view') ? apiClient.get<Record<string, unknown>[]>('/customers/') : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'sales_view', 'sales_history', 'reports_sales_view', 'reports_view')
@@ -372,6 +383,10 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       const newResources = emptyResources()
       newResources.stores = mappedStores
       newResources.products = mappedProducts
+      newResources.categories = categoryRows.data.map((row) => formaterEnregistrement('categories', {
+        ...row,
+        product_count: productRows.data.filter((product) => Number(product.category) === Number(row.id)).length,
+      }, storeNames))
       const productNames = new Map(productRows.data.map((row) => [Number(row.id), String(row.name)]))
       const supplierNames = new Map(supplierRows.data.map((row) => [Number(row.id), String(row.name)]))
       const customerNames = new Map(customerRows.data.map((row) => [Number(row.id), String(row.name)]))
@@ -893,6 +908,12 @@ function mapPayload(key: CleRessource, record: EnregistrementDemo, stores: Enreg
       initial_stock: record.stock ?? 0,
       reorder_level: record.reorderLevel ?? 12,
       average_cost: record.purchaseCost ?? 0,
+    }
+  }
+  if (key === 'categories') {
+    return {
+      name: record.name,
+      status: statutApi(record.status),
     }
   }
   if (key === 'stores') {

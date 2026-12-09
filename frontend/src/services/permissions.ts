@@ -196,6 +196,7 @@ export const permissionCodes: Record<string, string[]> = {
   'Réceptionner un transfert du dépôt': ['central_transfer_receive'],
   'Réceptionner des achats au dépôt': ['central_purchase_receive'],
   'Consulter les produits': ['products_view'],
+  'Gérer les catégories': ['categories_manage', 'products_manage'],
   'Consulter les utilisateurs': ['users_view'],
   'Gérer les utilisateurs': ['users_manage', 'users_view'],
 }

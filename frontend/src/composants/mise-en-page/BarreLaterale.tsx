@@ -2,6 +2,7 @@ import {
   Bell,
   Boxes,
   Building2,
+  Tags,
   CircleDollarSign,
   ClipboardList,
   CreditCard,
@@ -40,6 +41,7 @@ const groups = [
       { to: '/stock', label: 'Stocks & inventaires', icon: Boxes },
       { to: '/central-warehouse', label: 'Dépôt central', icon: Warehouse },
       { to: '/products', label: 'Produits', icon: Package },
+      { to: '/categories', label: 'Catégories', icon: Tags },
     ],
   },
   {

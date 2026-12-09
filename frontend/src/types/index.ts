@@ -1,5 +1,6 @@
 export type CleRessource =
   | 'products'
+  | 'categories'
   | 'stores'
   | 'suppliers'
   | 'customers'
