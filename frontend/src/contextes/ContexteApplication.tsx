@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ValeurContexteApplication, Notification } from './magasinContexte'
 import { ContexteApplication } from './magasinContexte'
 import type { EnregistrementDemo, CleRessource } from '../types'
@@ -190,6 +190,14 @@ function formaterEnregistrement(cle: CleRessource, record: Record<string, unknow
   return base as EnregistrementDemo
 }
 
+function formaterAchat(record: Record<string, unknown>, storeNames: Map<number, string>, supplierNames: Map<number, string>): EnregistrementDemo {
+  return {
+    ...formaterEnregistrement('purchases', record, storeNames),
+    id: String(record.purchase_number ?? record.id),
+    supplier: supplierNames.get(Number(record.supplier)) ?? '',
+  }
+}
+
 function statutApi(statut: unknown) {
   if (statut === 'Actif' || statut === 'Disponible') return 'active'
   if (statut === 'Inactif') return 'inactive'
@@ -212,6 +220,7 @@ function requeteMagasinActif(stores: EnregistrementDemo[], activeStore: string, 
 
 export function FournisseurApplication({ children }: { children: ReactNode }) {
   const [resources, setResources] = useState(emptyResources)
+  const refreshSequence = useRef(0)
   const [activeStore, setActiveStoreState] = useState('')
   const [currentUser, setCurrentUser] = useState<ApiUser | null>(null)
   const [companyName, setCompanyNameState] = useState('StockManager')
@@ -312,6 +321,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     if (!hasToken()) return false
+    const sequence = ++refreshSequence.current
     try {
       const storeRequest = requeteMagasinActif(stores, activeStore, currentUser)
       const [storeRows, stockRows, productRows, supplierRows, customerRows, saleRows, purchaseRows, movementRows, transferRows, paymentRows, expenseRows, userRows, activityRows, cashSessionRows, cashMovementRows] = await Promise.all([
@@ -333,6 +343,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'cash_open', 'sales_create', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-sessions/', storeRequest) : Promise.resolve({ data: [] }),
         utilisateurAutorise(currentUser, 'cash_own_view', 'cash_other_view', 'cash_manage') ? apiClient.get<Record<string, unknown>[]>('/cash-movements/', storeRequest) : Promise.resolve({ data: [] }),
       ])
+      if (sequence !== refreshSequence.current) return true
       const storeNames = new Map(storeRows.data.map((store) => [Number(store.id), String(store.name)]))
       const cashSessions = cashSessionRows.data.map((row) => mapperSessionCaisse(row, storeNames))
       const cashMovements = cashMovementRows.data.map((row) => mapperMouvementCaisse(row))
@@ -400,11 +411,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         method: paymentMethodLabel(paymentRows.data.find((payment) => Number(payment.sale) === Number(row.id))?.method),
         cashSessionId: String(row.cash_session ?? ''),
       }))
-      newResources.purchases = purchaseRows.data.map((row) => ({
-        ...formaterEnregistrement('purchases', row, storeNames),
-        id: String(row.purchase_number ?? row.id),
-        supplier: supplierNames.get(Number(row.supplier)) ?? '',
-      })).filter(inScope)
+      newResources.purchases = purchaseRows.data.map((row) => formaterAchat(row, storeNames, supplierNames)).filter(inScope)
       newResources.payments = paymentRows.data.map((row) => ({
         ...formaterEnregistrement('payments', row, storeNames),
         method: paymentMethodLabel(row.method),
@@ -453,6 +460,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       setResources(newResources)
       return true
     } catch (error) {
+      if (sequence !== refreshSequence.current) return false
       setNotificationsLoading(false)
       if (axiosIsUnauthorized(error)) {
         sessionStorage.removeItem('stockmanager-auth-token')
@@ -621,6 +629,17 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     const payload = mapPayload(key, record, stores, activeStore)
     void callRefresh(apiClient.post(endpoint, withProductImage(payload)))
   }, [activeStore, callRefresh, currentUser, notify, resources.products, resources.sales, stores])
+
+  const addReceivedPurchase = useCallback<ValeurContexteApplication['addReceivedPurchase']>((purchase) => {
+    const storeNames = new Map(stores.map((store) => [Number(store.id), String(store.name)]))
+    const supplierNames = new Map(resources.suppliers.map((supplier) => [Number(supplier.id), String(supplier.name)]))
+    const receivedPurchase = formaterAchat(purchase, storeNames, supplierNames)
+    refreshSequence.current += 1
+    setResources((current) => ({
+      ...current,
+      purchases: [receivedPurchase, ...current.purchases.filter((item) => item.id !== receivedPurchase.id)],
+    }))
+  }, [resources.suppliers, stores])
 
   const updateRecord = useCallback<ValeurContexteApplication['updateRecord']>((key, record) => {
     if (key === 'notifications') {
@@ -818,6 +837,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     notify,
     dismissNotice,
     addRecord,
+    addReceivedPurchase,
     updateRecord,
     adjustStoreProductStock,
     cashSessionOpen: cashSession !== null && !cashSessionNeedsClosing,
@@ -833,7 +853,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     refreshSalesData,
   }), [
     resources, notificationsError, notificationsLoading, cashSession, cashSessionNeedsClosing, cashSessions, activeStore, setActiveStore, companyName, setCompanyName, currentAccount, isOwner, hasPermission,
-    notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, updateRecord,
+    notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, addReceivedPurchase, updateRecord,
     adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, refresh,
     refreshSalesData,
   ])

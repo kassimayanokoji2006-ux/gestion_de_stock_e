@@ -166,7 +166,7 @@ export default function Ventes() {
   const [savedCart] = useState(() => lireSavedCart(activeStore))
   const [cart, setCart] = useState<ArticlePanier[]>(savedCart.items)
   const [cartWarning, setCartWarning] = useState(savedCart.warning)
-  const [customer, setCustomer] = useState('Comptoir')
+  const [customer, setCustomer] = useState('')
   const [selectedCustomer, setSelectedCustomer] = useState<EnregistrementDemo | null>(null)
   const [customerSuggestions, setCustomerSuggestions] = useState<EnregistrementDemo[]>([])
   const [customerSearchOpen, setCustomerSearchOpen] = useState(false)
@@ -425,7 +425,7 @@ export default function Ventes() {
       setReceipt(vente)
       validerCart([])
       setAmountReceived(undefined)
-      setCustomer('Comptoir')
+      setCustomer('')
       setSelectedCustomer(null)
       setCustomerSuggestions([])
       setCustomerSearchError(false)
@@ -510,19 +510,10 @@ export default function Ventes() {
                 aria-expanded={customerSearchOpen && customerSuggestions.length > 0}
                 aria-controls="sales-customer-suggestions"
                 value={customer}
-                onFocus={(event) => {
-                  setCustomerSearchOpen(true)
-                  if (customer === 'Comptoir') event.currentTarget.select()
-                }}
+                onFocus={() => setCustomerSearchOpen(true)}
                 onBlur={() => {
                   setCustomerSearchOpen(false)
-                  if (!customer.trim()) {
-                    setCustomer('Comptoir')
-                    setSelectedCustomer(null)
-                    setCustomerSuggestions([])
-                    setCustomerSearchError(false)
-                    setCustomerSearchLoading(false)
-                  }
+                  if (!customer.trim()) setSelectedCustomer(null)
                 }}
                 onChange={(evenement) => {
                   setCustomer(evenement.target.value)
@@ -532,7 +523,7 @@ export default function Ventes() {
                   setCustomerSearchLoading(false)
                   setCustomerSearchOpen(true)
                 }}
-                placeholder="Comptoir ou nom du client"
+                placeholder="Nom du client (facultatif)"
               />
               {customerSearchOpen && customerSuggestions.length > 0 && (
                 <ul className="sales-customer-suggestions" id="sales-customer-suggestions" role="listbox">

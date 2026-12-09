@@ -34,6 +34,7 @@ export type ValeurContexteApplication = {
   notify: (titre: string, message: string, ton?: Notification['tone']) => void
   dismissNotice: (identifiant: number) => void
   addRecord: (cle: CleRessource, enregistrement: EnregistrementDemo) => void
+  addReceivedPurchase: (purchase: Record<string, unknown>) => void
   updateRecord: (cle: CleRessource, enregistrement: EnregistrementDemo) => void
   adjustStoreProductStock: (magasin: string, code: string, delta: number) => boolean
   cashSessionOpen: boolean

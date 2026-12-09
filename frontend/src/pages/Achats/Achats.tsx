@@ -34,7 +34,7 @@ function mapPurchasePaymentMethod(method: string) {
 }
 
 export default function Achats() {
-  const { resources, activeStore, notify, refreshData } = useApp()
+  const { resources, activeStore, notify, refreshData, addReceivedPurchase } = useApp()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [supplier, setSupplier] = useState(String(resources.suppliers[0]?.name ?? ''))
   const [productId, setProductId] = useState(String(resources.products[0]?.id ?? ''))
@@ -45,7 +45,7 @@ export default function Achats() {
   const [quantity, setQuantity] = useState('')
   const [unitCost, setUnitCost] = useState('')
   const [shippingCost, setShippingCost] = useState('0')
-  const [paidNow, setPaidNow] = useState('')
+  const [paidNow, setPaidNow] = useState<string | undefined>()
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
   const [paymentReference, setPaymentReference] = useState('')
 
@@ -63,7 +63,8 @@ export default function Achats() {
     : String(magasinProducts[0]?.id ?? '')
   const produit = magasinProducts.find((article) => article.id === selectionneProduitIdentifiant)
   const total = quantity && unitCost ? (Number(quantity) * Number(unitCost)) + Number(shippingCost || 0) : 0
-  const montantDu = Math.max(0, total - Number(paidNow || 0))
+  const montantRegle = Number(paidNow ?? total)
+  const montantDu = Math.max(0, total - montantRegle)
   const filteredAchats = useMemo(() => resources.purchases.filter((article) => activeStore === 'Tous les magasins' || article.store === activeStore), [resources.purchases, activeStore])
 
   async function recevoirAchat(evenement: FormEvent<HTMLFormElement>) {
@@ -73,12 +74,12 @@ export default function Achats() {
       notify('Vérifiez les champs', 'Le produit, le fournisseur, le numéro de facture, la quantité et le prix unitaire sont obligatoires.', 'error')
       return
     }
-    if (Number(paidNow) > total) {
+    if (montantRegle > total) {
       notify('Montant de règlement invalide', 'Le montant payé ne peut pas dépasser le total de la réception.', 'error')
       return
     }
     const needsReference = ['MVola', 'Orange Money', 'Airtel Money', 'Virement', 'Chèque'].includes(paymentMethod)
-    if (Number(paidNow) > 0 && needsReference && !paymentReference.trim()) {
+    if (montantRegle > 0 && needsReference && !paymentReference.trim()) {
       notify('Référence requise', 'Saisissez la référence du règlement mobile ou bancaire.', 'error')
       return
     }
@@ -100,7 +101,7 @@ export default function Achats() {
       return
     }
     try {
-      await apiClient.post('/purchases/receive/', {
+      const { data: achatRecu } = await apiClient.post<Record<string, unknown>>('/purchases/receive/', {
         store: Number(magasinRecord.id),
         supplier: Number(fournisseurRecord.id),
         product: Number(produit.id),
@@ -108,10 +109,11 @@ export default function Achats() {
         quantity: Number(quantity),
         unit_cost: Number(unitCost),
         shipping_cost: Number(shippingCost || 0),
-        paid_amount: Number(paidNow || 0),
+        paid_amount: montantRegle,
         method: mapPurchasePaymentMethod(paymentMethod),
         reference: paymentReference.trim(),
       })
+      addReceivedPurchase(achatRecu)
       await refreshData()
     } catch {
       notify('Réception impossible', 'Le serveur a refusé la réception. Vérifiez le stock, la facture et le paiement.', 'error')
@@ -131,7 +133,10 @@ export default function Achats() {
 
   return (
     <div className="purchases-page">
-      <TitrePage eyebrow="Approvisionnement" title="Achats & réceptions" description="Saisissez les factures fournisseurs et réceptionnez les marchandises dans le stock." actions={<Bouton icon={<Plus />} onClick={() => setDialogOpen(true)}>Réceptionner un achat</Bouton>} />
+      <TitrePage eyebrow="Approvisionnement" title="Achats & réceptions" description="Saisissez les factures fournisseurs et réceptionnez les marchandises dans le stock." actions={<Bouton icon={<Plus />} onClick={() => {
+        setPaidNow(undefined)
+        setDialogOpen(true)
+      }}>Réceptionner un achat</Bouton>} />
       <div className="purchase-summary">
         <article><span><Truck /></span><div><strong>{filteredAchats.length}</strong><small>Achats dans la liste</small></div></article>
         <article><span><Plus /></span><div><strong>{formaterArgent(filteredAchats.reduce((sum, article) => sum + Number(article.amount), 0))}</strong><small>Montants des achats</small></div></article>
@@ -153,9 +158,9 @@ export default function Achats() {
           <label className="form-field"><span>Quantité reçue *</span><input type="number" min="1" step="1" required value={quantity} onChange={(evenement) => setQuantity(evenement.target.value)} /></label>
           <label className="form-field"><span>Coût d’achat unitaire (Ar) *</span><input type="number" min="1" step="1" required value={unitCost} onChange={(evenement) => setUnitCost(evenement.target.value)} /></label>
           <label className="form-field"><span>Transport (Ar)</span><input type="number" min="0" value={shippingCost} onChange={(evenement) => setShippingCost(evenement.target.value)} /></label>
-          <label className="form-field"><span>Règlement immédiat (Ar)</span><input type="number" min="0" value={paidNow} onChange={(evenement) => setPaidNow(evenement.target.value)} /></label>
-          {Number(paidNow) > 0 && <label className="form-field"><span>Mode de règlement *</span><select value={paymentMethod} onChange={(evenement) => setPaymentMethod(evenement.target.value)}><option>Espèces</option><option>MVola</option><option>Orange Money</option><option>Airtel Money</option><option>Virement</option><option>Chèque</option></select></label>}
-          {Number(paidNow) > 0 && ['MVola', 'Orange Money', 'Airtel Money', 'Virement', 'Chèque'].includes(paymentMethod) && <label className="form-field"><span>Référence transaction *</span><input required value={paymentReference} onChange={(evenement) => setPaymentReference(evenement.target.value)} /></label>}
+          <label className="form-field"><span>Règlement immédiat (Ar)</span><input type="number" min="0" value={paidNow ?? String(total)} onChange={(evenement) => setPaidNow(evenement.target.value)} /></label>
+          {montantRegle > 0 && <label className="form-field"><span>Mode de règlement *</span><select value={paymentMethod} onChange={(evenement) => setPaymentMethod(evenement.target.value)}><option>Espèces</option><option>MVola</option><option>Orange Money</option><option>Airtel Money</option><option>Virement</option><option>Chèque</option></select></label>}
+          {montantRegle > 0 && ['MVola', 'Orange Money', 'Airtel Money', 'Virement', 'Chèque'].includes(paymentMethod) && <label className="form-field"><span>Référence transaction *</span><input required value={paymentReference} onChange={(evenement) => setPaymentReference(evenement.target.value)} /></label>}
           <div className="purchase-calculation form-field--full">
             <div><span>Total de la réception</span><strong>{formaterArgent(total)}</strong></div>
             <div><span>Solde fournisseur</span><strong>{formaterArgent(montantDu)}</strong></div>
