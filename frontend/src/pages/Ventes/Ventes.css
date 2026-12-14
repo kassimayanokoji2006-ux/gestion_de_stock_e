@@ -51,6 +51,7 @@
   display: grid;
   min-width: 0;
   align-content: start;
+  gap: 20px;
 }
 
 .sales-product-panel,
@@ -1689,7 +1690,7 @@
 }
 
 .sales-page .sales-recent {
-  margin-top: 16px;
+  margin-top: 0;
   padding: 16px;
 }
 
