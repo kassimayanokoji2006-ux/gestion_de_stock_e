@@ -1180,7 +1180,7 @@
 .sales-page .sales-workspace {
   grid-template-columns: minmax(0, 1.38fr) minmax(350px, 0.92fr);
   gap: 16px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .sales-page .sales-product-panel,
@@ -1464,10 +1464,10 @@
 .sales-page .sales-cart-panel {
   grid-column: 2;
   grid-row: 1;
-  position: static;
-  max-height: calc(100vh - var(--hauteur-entete) - 28px);
-  overflow: visible;
-  overflow-y: auto;
+  position: sticky;
+  top: calc(var(--hauteur-entete) + 12px);
+  max-height: calc(100vh - var(--hauteur-entete) - 24px);
+  overflow: auto;
   overscroll-behavior: contain;
   padding: 0 15px 14px;
 }
