@@ -494,6 +494,7 @@ export default function Ventes() {
           </div>
         </section>
 
+        <div className="sales-side-column">
         <aside className={`sales-cart-panel${mobileCartOpen ? ' sales-cart-panel--mobile-open' : ''}`}>
           <div className="sales-cart-heading"><div className="sales-cart-heading-title"><ShoppingCart aria-hidden="true" /><span><h2>Panier</h2><p>{nombreArticlesPanier} article(s)</p></span></div><div className="sales-cart-heading-actions"><button type="button" className="sales-clear-cart" disabled={cart.length === 0} onClick={() => validerCart([])}><Trash2 aria-hidden="true" /> Vider</button><button type="button" className="sales-cart-close" aria-label="Fermer le panier" onClick={() => setMobileCartOpen(false)}><X aria-hidden="true" /></button></div></div>
           <label className="sales-customer-field">
@@ -592,12 +593,11 @@ export default function Ventes() {
             <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est conservée dans cette session.</p>
           </div>
         </aside>
-      </div>
-      {!mobileCartOpen && (
-        <button type="button" className="sales-mobile-cart-toggle" aria-expanded={false} onClick={() => setMobileCartOpen(true)}>
-          <ShoppingCart aria-hidden="true" /><span>Panier · {nombreArticlesPanier} article(s)</span><strong>{formaterArgent(total)}</strong><ArrowRight aria-hidden="true" />
-        </button>
-      )}
+        {!mobileCartOpen && (
+          <button type="button" className="sales-mobile-cart-toggle" aria-expanded={false} onClick={() => setMobileCartOpen(true)}>
+            <ShoppingCart aria-hidden="true" /><span>Panier · {nombreArticlesPanier} article(s)</span><strong>{formaterArgent(total)}</strong><ArrowRight aria-hidden="true" />
+          </button>
+        )}
       {hasPermission(['Historique des ventes', 'Consulter les ventes']) && <section className="sales-recent">
         <div className="sales-recent-heading">
           <div><h2>{afficherToutesVentes ? 'Toutes les ventes' : 'Ventes récentes'}</h2><p>Factures enregistrées dans la base de données.</p></div>
@@ -640,6 +640,8 @@ export default function Ventes() {
           {salesLoadState === 'ready' && salesRecentes.length === 0 && <p className="sales-history-empty">{'Aucune vente r\u00e9cente.'}</p>}
         </div>
       </section>}
+        </div>
+      </div>
       {apercuFacture && (
         <FenetreModale
           title={`Facture ${String(apercuFacture.vente.id)}`}
