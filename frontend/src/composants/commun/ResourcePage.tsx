@@ -69,7 +69,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   const { resources, companyResources, addRecord, updateRecord, deleteRecord, notify, activeStore, companyName, hasPermission } = useApp()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('Tous les statuts')
+  const [statusFilter, setStatusFilter] = useState(() => config.key === 'stores' ? 'Actif' : 'Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingRecord, setEditingRecord] = useState<EnregistrementDemo | null>(null)
   const [categoryDraft, setCategoryDraft] = useState('')
@@ -86,8 +86,11 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
 
   const statutOptions = useMemo(() => [
     'Tous les statuts',
-    ...new Set(rows.map((ligne) => typeof ligne.status === 'string' ? ligne.status : '').filter(Boolean)),
-  ], [rows])
+    ...new Set([
+      ...(config.key === 'stores' ? ['Actif', 'Inactif'] : []),
+      ...rows.map((ligne) => typeof ligne.status === 'string' ? ligne.status : '').filter(Boolean),
+    ]),
+  ], [config.key, rows])
 
   const actifStatut = selectedStatus ?? statusFilter
   const filteredRows = useMemo(() => rows.filter((ligne) => {
