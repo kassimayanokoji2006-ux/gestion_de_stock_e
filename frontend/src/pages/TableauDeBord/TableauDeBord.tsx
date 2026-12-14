@@ -11,7 +11,6 @@ import {
   Truck,
   Users,
   Wallet,
-  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -226,13 +225,6 @@ export default function TableauDeBord() {
     profit: number
     topProducts: { product_name_snapshot: string; quantity: number }[]
   } | null>(null)
-  const [centralWarehouseStats, setCentralWarehouseStats] = useState<{
-    quantity: number
-    product_count: number
-    in_transit_quantity: number
-    stock_value?: number
-  } | null>(null)
-
   const maintenant = new Date()
   const aujourdhui = debutOfJour(maintenant)
   const debut = periodeDebut(period, aujourdhui)
@@ -262,24 +254,6 @@ export default function TableauDeBord() {
     }).catch(() => { if (active) setDashboardStats(null) })
     return () => { active = false }
   }, [hasPermission, dashboardStartDate, dashboardEndDate, storeIdForStats])
-  useEffect(() => {
-    if (!hasPermission('Consulter le dépôt central')) return
-    let active = true
-    apiClient.get<{
-      quantity: string | number
-      product_count: number
-      in_transit_quantity: string | number
-      stock_value?: string | number
-    }>('/central-warehouse/').then(({ data }) => {
-      if (active) setCentralWarehouseStats({
-        quantity: Number(data.quantity),
-        product_count: Number(data.product_count),
-        in_transit_quantity: Number(data.in_transit_quantity),
-        ...(data.stock_value === undefined ? {} : { stock_value: Number(data.stock_value) }),
-      })
-    }).catch(() => { if (active) setCentralWarehouseStats(null) })
-    return () => { active = false }
-  }, [hasPermission])
   const tableauDeBordScope = isOwner && tableauDeBordMagasin === TOUS_MAGASINS
     ? 'toute votre entreprise'
     : tableauDeBordMagasin || 'votre compte'
@@ -553,7 +527,6 @@ export default function TableauDeBord() {
         <CarteStatistique label="Bénéfice brut" value={visibleDashboardStats && hasPermission('Voir prix d’achat et marges') ? formaterArgent(visibleDashboardStats.profit) : '—'} detail={visibleDashboardStats && hasPermission('Voir prix d’achat et marges') ? 'Ventes moins coût des articles' : 'Permission de consultation du coût requise'} icon={TrendingUp} tone="green" />
         <CarteStatistique label="Valeur du stock" value={formaterArgent(inventaireValeur)} detail="Valorisation au prix de vente" icon={Boxes} tone="blue" onClick={() => setDetail('stock')} />
         <CarteStatistique label="Stock à surveiller" value={String(basStock.length)} detail={`${basStock.filter((produit) => produit.stockStatus === 'Rupture').length} rupture(s) · ${basStock.filter((produit) => produit.stockStatus === 'Stock bas').length} stock(s) bas`} icon={Package} tone="amber" onClick={() => setDetail('stock')} />
-        {centralWarehouseStats && <CarteStatistique label="Stock du dépôt central" value={centralWarehouseStats.stock_value === undefined ? `${new Intl.NumberFormat('fr-FR').format(centralWarehouseStats.quantity)} article(s)` : formaterArgent(centralWarehouseStats.stock_value)} detail={`${centralWarehouseStats.product_count} référence(s) · ${new Intl.NumberFormat('fr-FR').format(centralWarehouseStats.in_transit_quantity)} en transit`} icon={Warehouse} tone="sky" onClick={() => navigate('/central-warehouse')} />}
       </section>
 
       <section className="dashboard-glance" aria-label="Autres indicateurs">
