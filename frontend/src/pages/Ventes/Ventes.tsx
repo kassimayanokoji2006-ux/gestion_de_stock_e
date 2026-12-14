@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Barcode, Check, Grid2X2, History, Minus, Package, Plus, RefreshCw, Search, ShoppingBag, ShoppingCart, Trash2, X } from 'lucide-react'
+import { ArrowRight, Barcode, Check, Grid2X2, History, Minus, Package, Plus, Printer, RefreshCw, Search, ShoppingBag, ShoppingCart, Trash2, X } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
+import FenetreModale from '../../composants/commun/FenetreModale'
 import TitrePage from '../../composants/commun/TitrePage'
 import BadgeStatut from '../../composants/commun/BadgeStatut'
 import { useApp } from '../../contextes/utiliserApplication'
@@ -19,6 +20,84 @@ type ArticlePanier = {
   unit: string
   price: number
   quantity: number
+}
+
+type ApercuFacture = {
+  vente: EnregistrementDemo
+  articles: ArticlePanier[]
+  magasin: EnregistrementDemo
+  montantRecu: number | null
+}
+
+function formaterDateVente(valeur: string) {
+  const date = new Date(valeur)
+  if (Number.isNaN(date.getTime())) return null
+  const options = { timeZone: 'Indian/Antananarivo' }
+  return {
+    date: new Intl.DateTimeFormat('fr-FR', {
+      ...options,
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(date),
+    heure: new Intl.DateTimeFormat('fr-FR', {
+      ...options,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(date),
+  }
+}
+
+function ContenuFacture({ facture }: { facture: ApercuFacture }) {
+  const { vente, articles, magasin, montantRecu } = facture
+  const date = formaterDateEtHeure(String(vente.date ?? ''))
+
+  return (
+    <div className="receipt-paper">
+      <div className="receipt-brand">
+        <span className="receipt-brand-mark">G</span>
+        <strong>{String(magasin.name ?? 'Magasin')}</strong>
+      </div>
+      {(magasin.address || magasin.phone) && (
+        <p className="receipt-store-contact">
+          {[magasin.address, magasin.phone].filter(Boolean).map(String).join(' · ')}
+        </p>
+      )}
+      <h3>Facture de vente</h3>
+      <p className="receipt-number">N° {String(vente.id)}</p>
+      <div className="receipt-meta">
+        <div><span>Date</span><strong>{date ? `${date.date} · ${date.heure}` : 'Non renseignée'}</strong></div>
+        <div><span>Client</span><strong>{String(vente.customer ?? 'Client comptoir')}</strong></div>
+        <div><span>Caissier</span><strong>{String(vente.seller ?? '—')}</strong></div>
+        <div><span>Paiement</span><strong>{String(vente.method ?? '—')}</strong></div>
+      </div>
+      <div className="receipt-table">
+        <div className="receipt-table-head"><span>Article</span><span>Qté</span><span>P.U.</span><span>Total</span></div>
+        {articles.map((article) => (
+          <div className="receipt-table-row" key={article.id}>
+            <span className="receipt-product-name">{article.name}</span>
+            <span>{formaterQuantite(article.quantity)}</span>
+            <span>{formaterArgent(article.price)}</span>
+            <span>{formaterArgent(article.price * article.quantity)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="receipt-summary">
+        <div><span>Sous-total</span><strong>{formaterArgent(Number(vente.subtotal ?? vente.total))}</strong></div>
+        {Number(vente.discount_amount ?? 0) > 0 && <div><span>Remise</span><strong>{formaterArgent(Number(vente.discount_amount))}</strong></div>}
+        {Number(vente.tax_amount ?? 0) > 0 && <div><span>TVA</span><strong>{formaterArgent(Number(vente.tax_amount))}</strong></div>}
+      </div>
+      <div className="receipt-grand-total"><span>Total à payer</span><strong>{formaterArgent(Number(vente.total))}</strong></div>
+      {montantRecu !== null && (
+        <div className="receipt-summary">
+          <div><span>Montant reçu</span><strong>{formaterArgent(montantRecu)}</strong></div>
+          <div><span>Monnaie rendue</span><strong>{formaterArgent(montantRecu - Number(vente.total))}</strong></div>
+        </div>
+      )}
+      <div className="receipt-thanks"><strong>Merci pour votre achat !</strong><span>À bientôt</span></div>
+    </div>
+  )
 }
 
 function mapPaymentMethod(method: string) {
@@ -84,6 +163,7 @@ export default function Ventes() {
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
   const [amountReceived, setAmountReceived] = useState<string | undefined>()
   const [afficherToutesVentes, setAfficherToutesVentes] = useState(false)
+  const [apercuFacture, setApercuFacture] = useState<ApercuFacture | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [refreshingSales, setRefreshingSales] = useState(false)
   const [salesLoadState, setSalesLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -103,6 +183,33 @@ export default function Ventes() {
         notify('Panier non sauvegardé', message, 'error')
       }
     }
+  }
+
+  function ouvrirDetailsFacture() {
+    if (!apercuFacture) return
+    const vente = apercuFacture.vente
+    setApercuFacture(null)
+    navigate(`/details/sales/${vente.id}`, {
+      state: {
+        record: vente,
+        title: `Vente ${vente.id}`,
+        description: 'Détail complet de la vente.',
+        fields: [
+          { key: 'date', label: 'Date' },
+          { key: 'customer', label: 'Client' },
+          { key: 'store', label: 'Magasin' },
+          { key: 'seller', label: 'Caissier' },
+          { key: 'method', label: 'Paiement' },
+          { key: 'subtotal', label: 'Sous-total' },
+          { key: 'discount_amount', label: 'Remise' },
+          { key: 'tax_amount', label: 'TVA' },
+          { key: 'total', label: 'Total' },
+          { key: 'status', label: 'Statut' },
+          { key: 'items', label: 'Articles' },
+        ],
+        backTo: '/sales',
+      },
+    })
   }
 
   const products = resources.products.filter((article) => Number(article.stock) > 0 && article.status !== 'Inactif')
@@ -304,29 +411,14 @@ export default function Ventes() {
         status: 'Payée',
         items: JSON.stringify(cart.map(({ id, name, unit, price, quantity }) => ({ id, name, unit, price, quantity }))),
       }
+      setApercuFacture({
+        vente,
+        articles: cart.map((article) => ({ ...article })),
+        magasin,
+        montantRecu: paymentMethod === 'Espèces' ? receivedAmount : null,
+      })
       const [, salesUpdated] = await Promise.all([refreshData(), refreshSalesData(true)])
       setSalesLoadState(salesUpdated ? 'ready' : 'error')
-      navigate(`/details/sales/${vente.id}`, {
-        state: {
-          record: vente,
-          title: `Vente ${vente.id}`,
-          description: 'Détail complet de la vente.',
-          fields: [
-            { key: 'date', label: 'Date' },
-            { key: 'customer', label: 'Client' },
-            { key: 'store', label: 'Magasin' },
-            { key: 'seller', label: 'Caissier' },
-            { key: 'method', label: 'Paiement' },
-            { key: 'subtotal', label: 'Sous-total' },
-            { key: 'discount_amount', label: 'Remise' },
-            { key: 'tax_amount', label: 'TVA' },
-            { key: 'total', label: 'Total' },
-            { key: 'status', label: 'Statut' },
-            { key: 'items', label: 'Articles' },
-          ],
-          backTo: '/sales',
-        },
-      })
       validerCart([])
       setAmountReceived(undefined)
       setCustomer('')
@@ -499,9 +591,11 @@ export default function Ventes() {
           <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est conservée dans cette session.</p>
         </aside>
       </div>
-      <button type="button" className="sales-mobile-cart-toggle" aria-expanded={mobileCartOpen} onClick={() => setMobileCartOpen((open) => !open)}>
-        <ShoppingCart aria-hidden="true" /><span>{mobileCartOpen ? 'Masquer le panier' : `Panier · ${nombreArticlesPanier} article(s)`}</span><strong>{formaterArgent(total)}</strong><ArrowRight aria-hidden="true" />
-      </button>
+      {!mobileCartOpen && (
+        <button type="button" className="sales-mobile-cart-toggle" aria-expanded={false} onClick={() => setMobileCartOpen(true)}>
+          <ShoppingCart aria-hidden="true" /><span>Panier · {nombreArticlesPanier} article(s)</span><strong>{formaterArgent(total)}</strong><ArrowRight aria-hidden="true" />
+        </button>
+      )}
       {hasPermission(['Historique des ventes', 'Consulter les ventes']) && <section className="sales-recent">
         <div className="sales-recent-heading">
           <div><h2>{afficherToutesVentes ? 'Toutes les ventes' : 'Ventes récentes'}</h2><p>Factures enregistrées dans la base de données.</p></div>
@@ -521,7 +615,7 @@ export default function Ventes() {
           {salesLoadState === 'loading' && salesRecentes.length === 0 && <p className="sales-history-empty" role="status">Chargement des ventes récentes…</p>}
           {salesLoadState === 'error' && salesRecentes.length === 0 && <p className="sales-history-empty" role="alert">Impossible de charger les ventes. Utilisez « Actualiser » pour réessayer.</p>}
           {(afficherToutesVentes ? salesRecentes : salesRecentes.slice(0, 10)).map((vente) => {
-            const dateLabel = formaterDateEtHeure(String(vente.date ?? ''))
+            const dateLabel = formaterDateVente(String(vente.date ?? ''))
             return <div className="sales-recent-item" key={String(vente.databaseId ?? vente.id)}>
               <button type="button" className="sales-recent-item-main" aria-label={`Afficher le d\u00e9tail de la vente ${String(vente.id)}`} disabled={!hasPermission('D\u00e9tails d\u2019une vente')} onClick={() => navigate(`/details/sales/${vente.id}`, {
                 state: {
@@ -536,7 +630,7 @@ export default function Ventes() {
                   backTo: '/sales',
                 },
               })}>
-                <strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><span className="sales-recent-date">{dateLabel ? <><span>{dateLabel.date}</span><small>{dateLabel.heure}</small></> : 'Date non renseignée'}</span><span>{String(vente.method || 'Mode non renseign\u00e9')}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} />
+                <strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><time className="sales-recent-date" dateTime={String(vente.date ?? '')}>{dateLabel ? <><span>{dateLabel.date}</span><small>à {dateLabel.heure}</small></> : 'Date indisponible'}</time><span>{String(vente.method || 'Mode non renseign\u00e9')}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} />
               </button>
               {hasPermission('Annuler une vente') && vente.status !== 'Annul\u00e9e' && <button type="button" className="sales-cancel-action" onClick={() => void annulerVente(vente)}>Annuler</button>}
             </div>
@@ -544,6 +638,21 @@ export default function Ventes() {
           {salesLoadState === 'ready' && salesRecentes.length === 0 && <p className="sales-history-empty">{'Aucune vente r\u00e9cente.'}</p>}
         </div>
       </section>}
+      {apercuFacture && (
+        <FenetreModale
+          title={`Facture ${String(apercuFacture.vente.id)}`}
+          description="Aperçu du ticket de vente — format 80 mm."
+          onClose={ouvrirDetailsFacture}
+          className="receipt-modal"
+        >
+          <div className="receipt-preview"><ContenuFacture facture={apercuFacture} /></div>
+          <div className="receipt-print" aria-hidden="true"><ContenuFacture facture={apercuFacture} /></div>
+          <div className="form-actions">
+            <Bouton variant="secondary" icon={<Printer aria-hidden="true" />} onClick={() => window.print()}>Imprimer le ticket</Bouton>
+            <Bouton onClick={ouvrirDetailsFacture}>Voir les détails</Bouton>
+          </div>
+        </FenetreModale>
+      )}
     </div>
   )
 }

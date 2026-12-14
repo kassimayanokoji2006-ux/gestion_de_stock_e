@@ -598,11 +598,17 @@
 .sales-recent-date {
   display: grid;
   gap: 2px;
+  color: #344b66;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .sales-recent-date small {
-  color: var(--couleur-estompee);
-  font-size: 9px;
+  color: #647a94;
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .sales-cancel-action {
@@ -654,6 +660,13 @@
   border: 2px solid currentColor;
   font-size: 15px;
   font-weight: 800;
+}
+
+.receipt-store-contact {
+  margin: 0;
+  padding: 5px 0 2px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .receipt-paper h3 {
