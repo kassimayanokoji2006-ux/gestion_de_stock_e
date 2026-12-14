@@ -1398,6 +1398,42 @@ class BackendWorkflowTests(APITestCase):
             Decimal("2"),
         )
 
+    def test_transfer_dispatch_allows_positive_stock_from_inactive_store_product(self):
+        destination = Store.objects.create(
+            code="DEST-INACTIVE",
+            name="Destination inactive",
+            location="Destination",
+            invoice_prefix="DEST",
+        )
+        product = Product.objects.create(code="ITEM-INACTIVE-STOCK", name="Stocked item", retail_price=Decimal("10"))
+        stock = StoreProduct.objects.create(
+            store=self.store,
+            product=product,
+            on_hand_quantity=Decimal("320"),
+            is_active=False,
+        )
+
+        availability = self.client.get("/api/product-availability/")
+        product_row = next(row for row in availability.data["products"] if row["id"] == product.pk)
+        source = next(row for row in product_row["locations"] if row["id"] == self.store.pk)
+        self.assertFalse(source["assigned"])
+        self.assertEqual(Decimal(source["stock"]), Decimal("320"))
+
+        dispatch = self.client.post(
+            "/api/stock-transfers/dispatch/",
+            {
+                "source_store": self.store.id,
+                "destination_store": destination.id,
+                "reason": "Transfer existing stock",
+                "items": [{"product": product.id, "quantity": "10"}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(dispatch.status_code, 201, dispatch.data)
+        stock.refresh_from_db()
+        self.assertEqual(stock.on_hand_quantity, Decimal("310"))
+
     def test_cash_credit_payment_requires_an_open_cash_session(self):
         customer = Customer.objects.create(name="Customer", credit_limit=Decimal("100"))
         sale = Sale.objects.create(

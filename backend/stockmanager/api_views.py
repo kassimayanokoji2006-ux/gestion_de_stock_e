@@ -1945,7 +1945,7 @@ class StockTransferViewSet(ScopedModelViewSet):
             stocks = {
                 stock.product_id: stock
                 for stock in StoreProduct.objects.select_for_update()
-                .filter(store_id=source_id, product_id__in=sorted(quantities), is_active=True)
+                .filter(store_id=source_id, product_id__in=sorted(quantities))
                 .order_by("product_id")
             }
             if len(stocks) != len(quantities):

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowLeftRight, RefreshCw } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
@@ -9,6 +9,7 @@ import './TransfertsStock.css'
 
 type Emplacement = { id: number; type: 'store' | 'central'; name: string }
 type ProduitLieu = { id: number; code: string; name: string; unit: string; locations: Array<Emplacement & { assigned: boolean; stock: string }> }
+type ProduitTransferable = ProduitLieu & { sourceStock: string }
 type Availability = { locations: Emplacement[]; products: ProduitLieu[] }
 type TransferItem = { product: number; product_code: string; product_name: string; quantity_sent: string; quantity_received: string | null }
 type StoreTransfer = {
@@ -33,6 +34,8 @@ export default function TransfertsStock() {
   const [availability, setAvailability] = useState<Availability>({ locations: [], products: [] })
   const [history, setHistory] = useState<TransferRow[]>([])
   const [sourceId, setSourceId] = useState('')
+  const sourceIdRef = useRef('')
+  const sourceSelectedManuallyRef = useRef(false)
   const [destinationId, setDestinationId] = useState('')
   const [productId, setProductId] = useState('')
   const [quantity, setQuantity] = useState('')
@@ -48,8 +51,6 @@ export default function TransfertsStock() {
   const selectableLocations = availability.locations.filter((location) => location.type === 'store')
 
   const load = useCallback(async () => {
-    setLoading(true)
-    setError('')
     try {
       let availabilityData: Availability
       try {
@@ -99,27 +100,47 @@ export default function TransfertsStock() {
       ]
       setHistory(combined)
       const stores = availabilityData.locations.filter((row) => row.type === 'store')
-      const firstStore = stores[0]
-      const secondStore = stores[1]
-      setSourceId((current) => current || (firstStore ? `${firstStore.type}:${firstStore.id}` : ''))
-      setDestinationId((current) => current || (secondStore ? `${secondStore.type}:${secondStore.id}` : ''))
+      const activeLocation = stores.find((store) => store.name === activeStore) ?? stores[0]
+      const defaultSourceKey = activeLocation ? `${activeLocation.type}:${activeLocation.id}` : ''
+      const currentSourceId = sourceIdRef.current
+      const nextSourceKey = sourceSelectedManuallyRef.current
+        && stores.some((store) => `${store.type}:${store.id}` === currentSourceId)
+        ? currentSourceId
+        : defaultSourceKey
+      const destinationLocation = stores.find((store) => `${store.type}:${store.id}` !== nextSourceKey) ?? null
+      const destinationKey = destinationLocation ? `${destinationLocation.type}:${destinationLocation.id}` : ''
+      sourceIdRef.current = nextSourceKey
+      setSourceId(nextSourceKey)
+      setDestinationId((current) => stores.some((store) => `${store.type}:${store.id}` === current && `${store.type}:${store.id}` !== nextSourceKey)
+        ? current
+        : destinationKey)
       setProductId('')
     } catch {
       setError('Impossible de charger les stocks et transferts. Vérifiez vos droits et réessayez.')
     } finally {
       setLoading(false)
     }
-  }, [canManageStores])
+  }, [activeStore, canManageStores])
 
+  // load updates state only after its API requests complete.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load() }, [load])
+
+  function reload() {
+    setLoading(true)
+    setError('')
+    void load()
+  }
 
   const source = availability.locations.find((location) => `${location.type}:${location.id}` === sourceId)
   const destination = availability.locations.find((location) => `${location.type}:${location.id}` === destinationId)
   const sourceProductStock = availability.products.find((product) => String(product.id) === productId)?.locations
     .find((location) => location.type === source?.type && location.id === source?.id)
-  const eligibleProducts = availability.products.filter((product) => {
+  const eligibleProducts: ProduitTransferable[] = availability.products.flatMap((product) => {
     const stock = product.locations.find((location) => location.type === source?.type && location.id === source?.id)
-    return stock?.assigned && Number(stock.stock) > 0
+    return stock && Number.isFinite(Number(stock.stock)) && Number(stock.stock) > 0
+      ? [{ ...product, sourceStock: stock.stock }]
+      : []
   })
   const displayedHistory = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fr')
@@ -135,7 +156,13 @@ export default function TransfertsStock() {
   const pageRows = displayedHistory.slice((page - 1) * pageSize, page * pageSize)
 
   function updateSource(value: string) {
+    sourceSelectedManuallyRef.current = true
+    sourceIdRef.current = value
     setSourceId(value)
+    if (value === destinationId) {
+      const nextDestination = selectableLocations.find((location) => `${location.type}:${location.id}` !== value)
+      setDestinationId(nextDestination ? `${nextDestination.type}:${nextDestination.id}` : '')
+    }
     setProductId('')
     setQuantity('')
   }
@@ -189,13 +216,13 @@ export default function TransfertsStock() {
 
   return (
     <div className="transfers-page">
-      <TitrePage eyebrow="Gestion des stocks" title="Transfert de stock" description="Déplacez des quantités entre magasins sans créer de vente ni d’achat." actions={<Bouton variant="secondary" icon={<RefreshCw />} disabled={loading} onClick={() => void load()}>{loading ? 'Actualisation…' : 'Actualiser'}</Bouton>} />
+      <TitrePage eyebrow="Gestion des stocks" title="Transfert de stock" description="Déplacez des quantités entre magasins sans créer de vente ni d’achat." actions={<Bouton variant="secondary" icon={<RefreshCw />} disabled={loading} onClick={reload}>{loading ? 'Actualisation…' : 'Actualiser'}</Bouton>} />
       {error && <p className="transfers-error" role="alert">{error}</p>}
       <section className="transfer-form-panel">
         <form className="transfer-form" onSubmit={(event) => void submit(event)}>
           <label><span>Emplacement source</span><select required value={sourceId} onChange={(event) => updateSource(event.target.value)}><option value="">Choisir</option>{selectableLocations.map((location) => <option key={`${location.type}-${location.id}`} value={`${location.type}:${location.id}`}>{location.name}</option>)}</select></label>
           <label><span>Emplacement destination</span><select required value={destinationId} onChange={(event) => setDestinationId(event.target.value)}><option value="">Choisir</option>{selectableLocations.map((location) => <option key={`${location.type}-${location.id}`} value={`${location.type}:${location.id}`} disabled={location.id === source?.id && location.type === source.type}>{location.name}</option>)}</select></label>
-          <label className="transfer-field-wide"><span>Produit</span><select required value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">Choisir un produit disponible</option>{eligibleProducts.map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name}</option>)}</select></label>
+          <label className="transfer-field-wide"><span>Produit disponible au magasin source</span><select required value={productId} onChange={(event) => setProductId(event.target.value)}><option value="">Choisir un produit disponible</option>{eligibleProducts.map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name} · {formaterQuantite(Number(product.sourceStock))} {product.unit}</option>)}</select>{eligibleProducts.length === 0 && <small>{source ? 'Aucun produit actif avec un stock positif dans ce magasin.' : 'Choisissez un magasin source pour afficher ses produits disponibles.'}</small>}</label>
           <div className="transfer-available"><span>Disponible à la source</span><strong>{formaterQuantite(Number(sourceProductStock?.stock ?? 0))} {availability.products.find((row) => row.id === Number(productId))?.unit ?? ''}</strong></div>
           <label><span>Quantité</span><input type="number" min="0.001" step="0.001" max={sourceProductStock?.stock} required value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
           <label className="transfer-field-wide"><span>Motif</span><input maxLength={500} required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
