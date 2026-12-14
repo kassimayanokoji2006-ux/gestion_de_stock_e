@@ -1464,8 +1464,7 @@
 .sales-page .sales-cart-panel {
   grid-column: 2;
   grid-row: 1;
-  position: sticky;
-  top: calc(var(--hauteur-entete) + 12px);
+  position: static;
   max-height: calc(100vh - var(--hauteur-entete) - 24px);
   overflow: auto;
   overscroll-behavior: contain;
