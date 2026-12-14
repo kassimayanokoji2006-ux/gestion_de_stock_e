@@ -585,10 +585,12 @@ export default function Ventes() {
               <span>{creditBloque ? 'Crédit bloqué : retard ou plafond dépassé.' : `Plafond disponible : ${formaterArgent(creditLimit - creditSolde)}`}</span>
             </div>
           )}
-          <Bouton className="sales-checkout-button" disabled={!peutEncaisser} icon={<Check />} onClick={encaisser}>
-            {submitting ? 'Validation…' : 'Finaliser la vente'}
-          </Bouton>
-          <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est conservée dans cette session.</p>
+          <div className="sales-checkout-footer">
+            <Bouton className="sales-checkout-button" disabled={!peutEncaisser} icon={<Check />} onClick={encaisser}>
+              {submitting ? 'Validation…' : 'Finaliser la vente'}
+            </Bouton>
+            <p className="sales-safe-note">Les prix affichés sont figés pour ce panier. La vente est conservée dans cette session.</p>
+          </div>
         </aside>
       </div>
       {!mobileCartOpen && (
