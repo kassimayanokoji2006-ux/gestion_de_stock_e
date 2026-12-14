@@ -214,8 +214,7 @@
 }
 
 .sales-cart-panel {
-  position: sticky;
-  top: calc(var(--hauteur-entete) + 12px);
+  position: static;
   padding: 15px;
 }
 
@@ -351,8 +350,6 @@
 
 .sales-cart-items {
   display: grid;
-  max-height: 245px;
-  overflow-y: auto;
   margin-top: 10px;
   border-top: 1px solid #eef1f5;
 }
@@ -1460,12 +1457,10 @@
 .sales-page .sales-cart-panel {
   grid-column: 2;
   grid-row: 1;
-  position: static;
   align-self: start;
   margin: 0;
-  max-height: calc(100vh - var(--hauteur-entete) - 24px);
-  overflow: auto;
-  overscroll-behavior: contain;
+  max-height: none;
+  overflow: visible;
   padding: 0 15px 14px;
 }
 
@@ -1556,7 +1551,6 @@
 }
 
 .sales-page .sales-cart-items {
-  max-height: 245px;
   margin-top: 8px;
   border-top-color: #edf2f8;
 }
@@ -1673,9 +1667,6 @@
 }
 
 .sales-page .sales-checkout-footer {
-  position: sticky;
-  z-index: 2;
-  bottom: 0;
   margin: 0 -15px;
   padding: 10px 15px 0;
   background: linear-gradient(#fff 85%, rgba(255, 255, 255, 0.96));
@@ -1762,7 +1753,6 @@
   }
 
   .sales-page .sales-checkout-footer {
-    position: static;
     margin: 0;
     padding: 0;
   }
