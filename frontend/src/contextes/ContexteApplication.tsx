@@ -727,12 +727,19 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     }
     try {
       await apiClient.delete(`${endpoint}${record.id}/`)
+      if (key === 'stores' && currentUser?.role === 'owner' && activeStore === String(record.name)) {
+        setActiveStore(TOUS_MAGASINS)
+      }
       await refresh()
-      notify('Élément supprimé', `« ${String(record.name ?? record.id)} » a été supprimé.`, 'success')
+      if (key === 'stores') {
+        notify('Magasin archivé', `« ${String(record.name ?? record.id)} » est inactif. Son historique est conservé.`, 'success')
+      } else {
+        notify('Élément supprimé', `« ${String(record.name ?? record.id)} » a été supprimé.`, 'success')
+      }
     } catch (error) {
       notify('Suppression impossible', messageErreurApi(error, 'Cet élément ne peut pas être supprimé.'), 'error')
     }
-  }, [notify, refresh])
+  }, [activeStore, currentUser, notify, refresh, setActiveStore])
 
   const signIn = useCallback(async (email: string, password: string) => {
     try {

@@ -204,7 +204,10 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
 
   function supprimer(enregistrement: EnregistrementDemo) {
     const nom = String(enregistrement.name ?? enregistrement.id)
-    if (!window.confirm(`Supprimer définitivement « ${nom} » ?`)) return
+    const confirmation = config.key === 'stores'
+      ? `Archiver le magasin « ${nom} » ? Tous ses produits doivent être inactifs et avoir un stock nul. L’historique sera conservé.`
+      : `Supprimer définitivement « ${nom} » ?`
+    if (!window.confirm(confirmation)) return
     void deleteRecord(config.key, enregistrement)
   }
 
@@ -272,7 +275,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
           onEdit={config.editable === false || !peutModifierInScope || !canEdit ? undefined : ouvrirEditor}
           onArchive={config.deactivatable && peutModifierInScope && canEdit ? toggleActif : undefined}
           onDelete={config.deletable && peutModifierInScope && canEdit ? supprimer : undefined}
-          canDeleteRow={(ligne) => Number(ligne.productCount ?? 0) === 0}
+          canDeleteRow={(ligne) => config.key === 'stores' || Number(ligne.productCount ?? 0) === 0}
         />
       )}
       {isModalOpen && (

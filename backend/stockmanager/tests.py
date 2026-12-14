@@ -143,28 +143,64 @@ class BackendWorkflowTests(APITestCase):
         self.assertIn("utilisée par des produits", response.data["detail"])
         self.assertTrue(ProductCategory.objects.filter(pk=category.pk).exists())
 
-    def test_unused_store_can_be_deleted(self):
+    def test_store_can_be_archived_when_products_are_inactive_and_stock_is_zero(self):
         store = Store.objects.create(
             code="DELETE",
             name="Store to delete",
             location="Delete",
             invoice_prefix="DELETE",
         )
+        product = Product.objects.create(code="STORE-ARCHIVE", name="Archived stock")
+        StoreProduct.objects.create(store=store, product=product, is_active=False)
+        movement = StockMovement.objects.create(
+            store=store,
+            product=product,
+            movement_type=StockMovement.MovementType.ADJUSTMENT,
+            quantity_delta=Decimal("3"),
+            reason="Historical adjustment",
+            occurred_at=timezone.now(),
+            created_by=self.user,
+        )
 
         response = self.client.delete(f"/api/stores/{store.id}/")
 
-        self.assertEqual(response.status_code, 204, response.data)
-        self.assertFalse(Store.objects.filter(pk=store.pk).exists())
+        self.assertEqual(response.status_code, 200, response.data)
+        store.refresh_from_db()
+        self.assertEqual(store.status, "inactive")
+        self.assertTrue(StoreProduct.objects.filter(store=store, product=product).exists())
+        self.assertTrue(StockMovement.objects.filter(pk=movement.pk, store=store).exists())
 
-    def test_store_with_data_cannot_be_deleted(self):
+    def test_store_cannot_be_archived_with_active_products_or_positive_stock(self):
+        Store.objects.create(
+            code="STORE-REMAINING",
+            name="Remaining active store",
+            location="Remaining",
+            invoice_prefix="REMAIN",
+        )
         product = Product.objects.create(code="STORE-DATA", name="Store data")
-        StoreProduct.objects.create(store=self.store, product=product)
+        stock = StoreProduct.objects.create(store=self.store, product=product)
 
         response = self.client.delete(f"/api/stores/{self.store.id}/")
 
         self.assertEqual(response.status_code, 400, response.data)
-        self.assertIn("données historiques", response.data["detail"])
+        self.assertIn("stock à zéro", response.data["detail"])
         self.assertTrue(Store.objects.filter(pk=self.store.pk).exists())
+
+        stock.is_active = False
+        stock.on_hand_quantity = Decimal("1")
+        stock.save(update_fields=["is_active", "on_hand_quantity"])
+        response = self.client.delete(f"/api/stores/{self.store.id}/")
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn("stock à zéro", response.data["detail"])
+
+        stock.on_hand_quantity = Decimal("0")
+        stock.save(update_fields=["on_hand_quantity"])
+        response = self.client.delete(f"/api/stores/{self.store.id}/")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.status, "inactive")
 
     def test_pending_expense_records_payment_method(self):
         response = self.client.post("/api/expenses/record/", {

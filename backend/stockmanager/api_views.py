@@ -1,7 +1,6 @@
 from django.contrib.auth import login, logout
 from django.core.management import call_command
 from django.db import transaction
-from django.db.models.deletion import ProtectedError
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, time, timedelta
@@ -635,16 +634,28 @@ class StoreViewSet(ScopedModelViewSet):
     def destroy(self, request, *args, **kwargs):
         if request.user.role != User.Role.OWNER:
             raise PermissionDenied("Seul le propriétaire peut supprimer un magasin.")
-        store = self.get_object()
-        try:
-            with transaction.atomic():
-                store.delete()
-        except ProtectedError:
-            return Response(
-                {"detail": "Ce magasin contient des données historiques. Désactivez-le plutôt que de le supprimer."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        store_id = self.get_object().pk
+        with transaction.atomic():
+            store = Store.objects.select_for_update().get(pk=store_id)
+            has_stock_or_active_products = StoreProduct.objects.filter(store=store).filter(
+                Q(on_hand_quantity__gt=0) | Q(is_active=True)
+            ).exists()
+            if has_stock_or_active_products:
+                return Response(
+                    {"detail": "Avant l’archivage, désactivez tous les produits du magasin et ramenez leur stock à zéro."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if store.status == "active" and not Store.objects.filter(status="active").exclude(pk=store.pk).exists():
+                return Response(
+                    {"detail": "L’entreprise doit conserver au moins un magasin actif."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            store.status = "inactive"
+            store.save(update_fields=["status", "updated_at"])
+        return Response(
+            {"detail": "Magasin archivé. Son historique est conservé."},
+            status=status.HTTP_200_OK,
+        )
 
     def get_queryset(self):
         queryset = super().get_queryset()
