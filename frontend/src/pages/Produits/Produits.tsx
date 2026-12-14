@@ -1,4 +1,4 @@
-import { Archive, Barcode, ChevronLeft, ChevronRight, FileUp, MapPin, Package, Pencil } from 'lucide-react'
+import { Archive, Barcode, ChevronLeft, ChevronRight, Eye, FileUp, MapPin, Package, Pencil } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
 import Bouton from '../../composants/commun/Bouton'
 import BadgeStatut from '../../composants/commun/BadgeStatut'
@@ -13,10 +13,11 @@ import './Produits.css'
 type ProprietesCartesProduits = {
   lignes: EnregistrementDemo[]
   onEdit?: (ligne: EnregistrementDemo) => void
+  onView?: (ligne: EnregistrementDemo) => void
   onArchive?: (ligne: EnregistrementDemo) => void
 }
 
-function CartesProduits({ lignes, onEdit, onArchive }: ProprietesCartesProduits) {
+function CartesProduits({ lignes, onEdit, onView, onArchive }: ProprietesCartesProduits) {
   const [page, setPage] = useState(1)
   const pageSize = 8
   const pageCount = Math.max(1, Math.ceil(lignes.length / pageSize))
@@ -69,8 +70,13 @@ function CartesProduits({ lignes, onEdit, onArchive }: ProprietesCartesProduits)
                   <span>Stock disponible</span>
                   <strong>{formaterQuantite(stock)} {String(produit.unit ?? 'unité(s)')}</strong>
                 </div>
-                {(onEdit || onArchive) && (
+                {(onEdit || onView || onArchive) && (
                   <div className="product-card-actions">
+                    {onView && (
+                      <Bouton variant="secondary" size="small" icon={<Eye aria-hidden="true" />} onClick={() => onView(produit)}>
+                        Voir
+                      </Bouton>
+                    )}
                     {onEdit && (
                       <Bouton variant="secondary" size="small" icon={<Pencil aria-hidden="true" />} onClick={() => onEdit(produit)}>
                         Modifier
@@ -172,7 +178,7 @@ export default function Produits() {
       config={ressourceConfigs.products}
       pageClass="products-page"
       renderCards={(lignes, actions) => (
-        <CartesProduits lignes={lignes} onEdit={actions.onEdit} onArchive={actions.onArchive} />
+        <CartesProduits lignes={lignes} onEdit={actions.onEdit} onView={actions.onView} onArchive={actions.onArchive} />
       )}
       extraActions={
         <>

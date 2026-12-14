@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, RefreshCw } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
+import { useNavigate } from 'react-router-dom'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
@@ -22,6 +23,7 @@ type ChangementAffectation = { product: Produit; location: StockEmplacement; ass
 
 export default function AffectationsProduits() {
   const { notify } = useApp()
+  const navigate = useNavigate()
   const [data, setData] = useState<DonneesDisponibilite>({ locations: [], products: [] })
   const [search, setSearch] = useState('')
   const [locationFilter, setLocationFilter] = useState('')
@@ -83,7 +85,7 @@ export default function AffectationsProduits() {
     }
   }, [])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void Promise.resolve().then(load) }, [load])
 
   const products = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fr')
@@ -186,6 +188,18 @@ export default function AffectationsProduits() {
                   </td>
                 })}
                 <td><div className="availability-row-actions">
+                  <button type="button" onClick={() => navigate(`/details/availability/${product.id}`, {
+                    state: {
+                      record: product,
+                      title: product.name,
+                      description: 'Détail du produit et de ses affectations.',
+                      fields: [
+                        { key: 'code', label: 'Référence' }, { key: 'category', label: 'Catégorie' }, { key: 'unit', label: 'Unité' },
+                        { key: 'locations', label: 'Affectations et stocks' },
+                      ],
+                      backTo: '/stock?section=affectations',
+                    },
+                  })}>Voir</button>
                   <button type="button" disabled={saving} onClick={() => changeAssignments(product, product.locations.filter((location) => location.type === 'store').map((location) => ({ location, assigned: true })))}><Check aria-hidden="true" />Tous</button>
                   <button type="button" disabled={saving} onClick={() => changeAssignments(product, product.locations.filter((location) => location.type === 'store' && Number(location.stock) === 0).map((location) => ({ location, assigned: false })))}>Retirer à zéro</button>
                 </div></td>

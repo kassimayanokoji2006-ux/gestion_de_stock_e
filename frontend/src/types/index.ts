@@ -44,4 +44,5 @@ export type ConfigurationRessource = {
   defaultStatus?: string
   editable?: boolean
   deactivatable?: boolean
+  deletable?: boolean
 }

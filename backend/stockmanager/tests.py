@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.contrib.auth.models import Permission
 from django.utils import timezone
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 from .models import (
@@ -22,6 +23,7 @@ from .models import (
     InventoryCountLine,
     Payment,
     Product,
+    ProductCategory,
     Purchase,
     Sale,
     SaleItem,
@@ -122,6 +124,124 @@ class BackendWorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data["name"], "Papeterie")
         self.assertEqual(response.data["status"], "active")
+
+    def test_unused_product_category_can_be_deleted(self):
+        category = ProductCategory.objects.create(name="Old category")
+
+        response = self.client.delete(f"/api/product-categories/{category.id}/")
+
+        self.assertEqual(response.status_code, 204, response.data)
+        self.assertFalse(ProductCategory.objects.filter(pk=category.pk).exists())
+
+    def test_product_category_in_use_cannot_be_deleted(self):
+        category = ProductCategory.objects.create(name="Papeterie")
+        Product.objects.create(code="CATEGORY-1", name="Notebook", category=category)
+
+        response = self.client.delete(f"/api/product-categories/{category.id}/")
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn("utilisée par des produits", response.data["detail"])
+        self.assertTrue(ProductCategory.objects.filter(pk=category.pk).exists())
+
+    def test_unused_store_can_be_deleted(self):
+        store = Store.objects.create(
+            code="DELETE",
+            name="Store to delete",
+            location="Delete",
+            invoice_prefix="DELETE",
+        )
+
+        response = self.client.delete(f"/api/stores/{store.id}/")
+
+        self.assertEqual(response.status_code, 204, response.data)
+        self.assertFalse(Store.objects.filter(pk=store.pk).exists())
+
+    def test_store_with_data_cannot_be_deleted(self):
+        product = Product.objects.create(code="STORE-DATA", name="Store data")
+        StoreProduct.objects.create(store=self.store, product=product)
+
+        response = self.client.delete(f"/api/stores/{self.store.id}/")
+
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn("données historiques", response.data["detail"])
+        self.assertTrue(Store.objects.filter(pk=self.store.pk).exists())
+
+    def test_pending_expense_records_payment_method(self):
+        response = self.client.post("/api/expenses/record/", {
+            "store": self.store.id,
+            "amount": "1250",
+            "category": "Transport",
+            "description": "Course locale",
+            "method": "mvola",
+            "status": "En attente",
+        }, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        expense = Expense.objects.get(pk=response.data["id"])
+        payment = Payment.objects.get(expense=expense)
+        self.assertEqual(expense.status, Expense.Status.PENDING)
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertEqual(payment.method, Payment.Method.MVOLA)
+        self.assertEqual(response.data["category_name"], "Transport")
+        self.assertEqual(response.data["payment_method"], "mvola")
+
+    def test_validated_expense_creates_confirmed_payment(self):
+        response = self.client.post("/api/expenses/record/", {
+            "store": self.store.id,
+            "amount": "500",
+            "category": "Internet",
+            "description": "Facture internet",
+            "method": "bank_transfer",
+            "status": "Validée",
+        }, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        expense = Expense.objects.get(pk=response.data["id"])
+        payment = Payment.objects.get(expense=expense)
+        self.assertEqual(expense.status, Expense.Status.PAID)
+        self.assertEqual(payment.status, Payment.Status.CONFIRMED)
+        self.assertEqual(payment.method, Payment.Method.BANK_TRANSFER)
+        self.assertEqual(payment.verified_by, self.user)
+
+    def test_owner_can_reset_application_data(self):
+        token = Token.objects.create(user=self.user)
+        self.client.force_authenticate(self.user, token=token)
+        other_user = User.objects.create_user(
+            email="other@example.test",
+            full_name="Other",
+            password="test-password",
+            role=User.Role.MANAGER,
+        )
+        product = Product.objects.create(code="RESET-1", name="Reset product")
+        StoreProduct.objects.create(store=self.store, product=product)
+        BusinessSettings.objects.create(id=1, name="Old company")
+
+        response = self.client.post("/api/auth/reset-data/")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["preserved_user"], self.user.email)
+        self.assertTrue(User.objects.filter(pk=self.user.pk, role=User.Role.OWNER).exists())
+        self.assertFalse(User.objects.filter(pk=other_user.pk).exists())
+        self.assertFalse(Store.objects.exists())
+        self.assertFalse(Product.objects.exists())
+        self.assertFalse(BusinessSettings.objects.exists())
+        self.assertTrue(Permission.objects.exists())
+        preserved_owner = User.objects.get(pk=self.user.pk)
+        self.assertTrue(preserved_owner.check_password("test-password"))
+        self.assertTrue(Token.objects.filter(key=token.key, user=preserved_owner).exists())
+
+    def test_non_owner_cannot_reset_application_data(self):
+        manager = self.create_store_user(
+            "reset-manager@example.test",
+            [self.store],
+            [],
+        )
+        self.client.force_authenticate(manager)
+
+        response = self.client.post("/api/auth/reset-data/")
+
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assertTrue(Store.objects.filter(pk=self.store.pk).exists())
 
     def test_open_cash_session_rejects_negative_amount(self):
         response = self.client.post(
@@ -348,6 +468,8 @@ class BackendWorkflowTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["created_by_name"], self.user.full_name)
+        self.assertEqual(response.data["validated_by_name"], self.user.full_name)
         stock.refresh_from_db()
         self.assertEqual(stock.on_hand_quantity, Decimal("3"))
         self.assertEqual(SaleItem.objects.count(), 1)
@@ -1053,6 +1175,8 @@ class BackendWorkflowTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["created_by_name"], self.user.full_name)
+        self.assertEqual(response.data["validated_by_name"], self.user.full_name)
         stock.refresh_from_db()
         self.assertEqual(stock.on_hand_quantity, Decimal("3"))
         self.assertEqual(response.data["created_by"], self.user.id)

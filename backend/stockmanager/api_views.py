@@ -1,5 +1,7 @@
 from django.contrib.auth import login, logout
+from django.core.management import call_command
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, time, timedelta
@@ -277,6 +279,37 @@ def token_logout(request):
     Token.objects.filter(user=request.user).delete()
     logout(request)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def reset_application_data(request):
+    if request.user.role != User.Role.OWNER:
+        raise PermissionDenied("Seul le propriétaire peut réinitialiser l’application.")
+
+    owner = request.user
+    owner_data = {
+        "id": owner.id,
+        "password": owner.password,
+        "last_login": owner.last_login,
+        "full_name": owner.full_name,
+        "email": owner.email,
+        "phone": owner.phone,
+        "role": owner.role,
+        "status": owner.status,
+        "discount_limit_percent": owner.discount_limit_percent,
+    }
+    token_key = getattr(request.auth, "key", None)
+
+    call_command("flush", interactive=False, verbosity=0)
+
+    preserved_owner = User.objects.create(**owner_data)
+    if token_key:
+        Token.objects.create(key=token_key, user=preserved_owner)
+    else:
+        Token.objects.create(user=preserved_owner)
+
+    return Response({"preserved_user": preserved_owner.email})
 
 
 @api_view(["GET"])
@@ -602,7 +635,16 @@ class StoreViewSet(ScopedModelViewSet):
     def destroy(self, request, *args, **kwargs):
         if request.user.role != User.Role.OWNER:
             raise PermissionDenied("Seul le propriétaire peut supprimer un magasin.")
-        return super().destroy(request, *args, **kwargs)
+        store = self.get_object()
+        try:
+            with transaction.atomic():
+                store.delete()
+        except ProtectedError:
+            return Response(
+                {"detail": "Ce magasin contient des données historiques. Désactivez-le plutôt que de le supprimer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def get_queryset(self):
         queryset = super().get_queryset()
@@ -787,6 +829,18 @@ class ProductCategoryViewSet(ScopedModelViewSet):
         "partial_update": any_permission("categories_manage", "products_manage"),
         "destroy": any_permission("categories_manage", "products_manage"),
     }
+
+    def destroy(self, request, *args, **kwargs):
+        category = self.get_object()
+        with transaction.atomic():
+            category = ProductCategory.objects.select_for_update().get(pk=category.pk)
+            if category.products.exists():
+                return Response(
+                    {"detail": "Cette catégorie est utilisée par des produits. Modifiez son nom ou réaffectez les produits avant de la supprimer."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            category.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class CustomerViewSet(ScopedModelViewSet):
@@ -2236,21 +2290,20 @@ class ExpenseViewSet(ScopedModelViewSet):
                     approved_by=request.user if approved else None,
                     approved_at=timezone.now() if approved else None,
                 )
-                if approved:
-                    Payment.objects.create(
-                        store=store,
-                        direction=Payment.Direction.OUT,
-                        method=method,
-                        amount=amount,
-                        reference=data.get("reference") or None,
-                        status=Payment.Status.CONFIRMED,
-                        paid_at=expense.occurred_at,
-                        expense=expense,
-                        cash_session=cash_session,
-                        recorded_by=request.user,
-                        verified_by=request.user,
-                        verified_at=timezone.now(),
-                    )
+                Payment.objects.create(
+                    store=store,
+                    direction=Payment.Direction.OUT,
+                    method=method,
+                    amount=amount,
+                    reference=data.get("reference") or None,
+                    status=Payment.Status.CONFIRMED if approved else Payment.Status.PENDING,
+                    paid_at=expense.occurred_at,
+                    expense=expense,
+                    cash_session=cash_session,
+                    recorded_by=request.user,
+                    verified_by=request.user if approved else None,
+                    verified_at=timezone.now() if approved else None,
+                )
         except (KeyError, ValueError, InvalidOperation, Store.DoesNotExist):
             return Response({"detail": "Les données de la dépense sont invalides."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(ExpenseSerializer(expense).data, status=status.HTTP_201_CREATED)

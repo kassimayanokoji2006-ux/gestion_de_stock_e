@@ -29,6 +29,7 @@ const Notifications = lazy(() => import('./pages/Notifications/Notifications'))
 const Utilisateurs = lazy(() => import('./pages/Utilisateurs/Utilisateurs'))
 const Parametres = lazy(() => import('./pages/Parametres/Parametres'))
 const Activite = lazy(() => import('./pages/Activite/Activite'))
+const DetailPage = lazy(() => import('./pages/Detail/DetailPage'))
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { signedIn } = useApp()
@@ -88,6 +89,7 @@ export default function Application() {
         <Route path="users" element={autorise('/users', <Utilisateurs />)} />
         <Route path="activity" element={autorise('/activity', <Activite />)} />
         <Route path="settings" element={autorise('/settings', <Parametres />)} />
+        <Route path="details/:module/:id" element={<DetailPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

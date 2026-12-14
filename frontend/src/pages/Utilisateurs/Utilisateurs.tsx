@@ -8,6 +8,7 @@ import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
 import type { EnregistrementDemo } from '../../types'
+import { useNavigate } from 'react-router-dom'
 import { defaultRolePermissions, permissionGroups } from '../../services/permissions'
 import './Utilisateurs.css'
 
@@ -51,6 +52,7 @@ function messageErreurApi(error: unknown) {
 
 export default function Utilisateurs() {
   const { resources, updateRecord, notify, isOwner, activeStore, refreshData } = useApp()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<EnregistrementDemo | null>(null)
@@ -217,13 +219,22 @@ export default function Utilisateurs() {
         <span>{filteredUsers.length} compte(s)</span>
       </div>
       <TableauDonnees
-        columns={columns}
-        rows={filteredUsers}
-        onEdit={isOwner ? ouvrirEditor : undefined}
-        onArchive={isOwner ? toggleUtilisateurStatut : undefined}
-        canEditRow={(utilisateur) => isOwner && utilisateur.accountType !== 'Propriétaire'}
-        canArchiveRow={(utilisateur) => isOwner && utilisateur.accountType !== 'Propriétaire'}
-      />
+          columns={columns}
+          rows={filteredUsers}
+          onView={(record) => navigate(`/details/users/${record.id}`, {
+            state: {
+              record,
+              title: String(record.name ?? record.id),
+              description: 'Profil, magasins attribués et permissions du compte.',
+              fields: columns,
+              backTo: '/users',
+            },
+          })}
+          onEdit={isOwner ? ouvrirEditor : undefined}
+          onArchive={isOwner ? toggleUtilisateurStatut : undefined}
+          canEditRow={(utilisateur) => isOwner && utilisateur.accountType !== 'Propriétaire'}
+          canArchiveRow={(utilisateur) => isOwner && utilisateur.accountType !== 'Propriétaire'}
+        />
       {isOpen && (
         <FenetreModale
           title={editingUser ? `Modifier ${String(editingUser.name)}` : 'Créer un utilisateur'}

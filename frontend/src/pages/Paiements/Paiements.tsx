@@ -6,6 +6,7 @@ import TitrePage from '../../composants/commun/TitrePage'
 import CarteStatistique from '../../composants/commun/CarteStatistique'
 import { useApp } from '../../contextes/utiliserApplication'
 import type { EnregistrementDemo } from '../../types'
+import { useNavigate } from 'react-router-dom'
 import { formaterArgent } from '../../utilitaires/formatage'
 import './Paiements.css'
 
@@ -21,6 +22,7 @@ const columns = [
 
 export default function Paiements() {
   const { resources, updateRecord, notify } = useApp()
+  const navigate = useNavigate()
   const [filter, setFilter] = useState('Tous')
   const enAttente = resources.payments.filter((paiement) => paiement.status === 'À vérifier')
   const visible = useMemo(() => resources.payments.filter((paiement) => (
@@ -50,7 +52,15 @@ export default function Paiements() {
       <div className="payments-filters" role="group" aria-label="Filtrer les paiements">
         {['Tous', 'À vérifier', 'Confirmé'].map((option) => <button type="button" className={filter === option ? 'payments-filter--active' : ''} key={option} onClick={() => setFilter(option)}>{option}</button>)}
       </div>
-      <TableauDonnees columns={columns} rows={visible} />
+      <TableauDonnees columns={columns} rows={visible} onView={(record) => navigate(`/details/payments/${record.id}`, {
+        state: {
+          record,
+          title: `Paiement ${String(record.id)}`,
+          description: 'Détails du règlement et de sa vérification.',
+          fields: columns,
+          backTo: '/payments',
+        },
+      })} />
     </div>
   )
 }

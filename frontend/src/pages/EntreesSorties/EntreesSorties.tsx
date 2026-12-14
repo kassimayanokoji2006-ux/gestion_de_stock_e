@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, RefreshCw } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
+import { useNavigate } from 'react-router-dom'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
@@ -41,6 +42,7 @@ function splitReason(value: string | null | undefined) {
 
 export default function EntreesSorties() {
   const { hasPermission, notify, refreshData } = useApp()
+  const navigate = useNavigate()
   const canStore = hasPermission('Ajuster le stock et valider les inventaires')
   const canManageCentral = hasPermission('Gérer le stock du dépôt')
   const canCentral = canManageCentral || hasPermission('Consulter les mouvements du dépôt') || hasPermission('Créer un transfert du dépôt')
@@ -117,7 +119,7 @@ export default function EntreesSorties() {
     }
   }, [canCentral, canStore])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void Promise.resolve().then(load) }, [load])
 
   const selectedLocation = availability.locations.find((row) => `${row.type}:${row.id}` === locationKey)
   const selectedProduct = availability.products.find((row) => String(row.id) === productId)
@@ -212,8 +214,20 @@ export default function EntreesSorties() {
           <label><span>Au</span><input type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setPage(1) }} /></label>
         </div>
         {loading && history.length === 0 ? <p className="movement-empty">Chargement de l’historique…</p> : pageRows.length === 0 ? <p className="movement-empty">Aucune opération ne correspond à ces filtres.</p> : (
-          <div className="movement-table-scroll"><table className="movement-table"><thead><tr><th>Date / référence</th><th>Type</th><th>Produit</th><th>Quantité</th><th>Emplacement</th><th>Motif / commentaire</th><th>Utilisateur</th></tr></thead><tbody>
-            {pageRows.map((row) => <tr key={row.id}><td><strong>{dateLabel(row.date)}</strong><small>{row.reference}</small></td><td><span className={`movement-type movement-type--${row.type === 'Entrée' ? 'in' : 'out'}`}>{row.type}</span></td><td><strong>{row.product}</strong><small>{row.code}</small></td><td>{formaterQuantite(row.quantity)}</td><td>{row.location}</td><td><strong>{row.motive}</strong><small>{row.comment || '—'}</small></td><td>{row.user}</td></tr>)}
+          <div className="movement-table-scroll"><table className="movement-table"><thead><tr><th>Date / référence</th><th>Type</th><th>Produit</th><th>Quantité</th><th>Emplacement</th><th>Motif / commentaire</th><th>Utilisateur</th><th>Actions</th></tr></thead><tbody>
+            {pageRows.map((row) => <tr key={row.id}><td><strong>{dateLabel(row.date)}</strong><small>{row.reference}</small></td><td><span className={`movement-type movement-type--${row.type === 'Entrée' ? 'in' : 'out'}`}>{row.type}</span></td><td><strong>{row.product}</strong><small>{row.code}</small></td><td>{formaterQuantite(row.quantity)}</td><td>{row.location}</td><td><strong>{row.motive}</strong><small>{row.comment || '—'}</small></td><td>{row.user}</td><td><Bouton size="small" variant="secondary" onClick={() => navigate(`/details/movement/${row.id}`, {
+              state: {
+                record: row,
+                title: `Mouvement ${row.reference}`,
+                description: 'Détail complet de l’entrée ou sortie.',
+                fields: [
+                  { key: 'date', label: 'Date' }, { key: 'type', label: 'Type' }, { key: 'product', label: 'Produit' },
+                  { key: 'code', label: 'Référence produit' }, { key: 'quantity', label: 'Quantité' }, { key: 'location', label: 'Emplacement' },
+                  { key: 'motive', label: 'Motif' }, { key: 'comment', label: 'Commentaire' }, { key: 'user', label: 'Utilisateur' },
+                ],
+                backTo: '/stock?section=mouvements',
+              },
+            })}>Voir</Bouton></td></tr>)}
           </tbody></table></div>
         )}
         <div className="movement-pagination"><span>Page {page} / {pageCount}</span><div><Bouton variant="secondary" size="small" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Précédent</Bouton><Bouton variant="secondary" size="small" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>Suivant</Bouton></div></div>

@@ -6,7 +6,7 @@ import type { EnregistrementDemo, ConfigurationRessource } from '../../types'
 import { telechargerPdf } from '../../utilitaires/exportPdf'
 import { telechargerXlsx } from '../../utilitaires/tableur'
 import { formaterTelephone } from '../../utilitaires/telephone'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Bouton from './Bouton'
 import TableauDonnees from './TableauDonnees'
 import FenetreModale from './FenetreModale'
@@ -21,6 +21,7 @@ type Proprietes = {
     rows: EnregistrementDemo[],
     actions: {
       onEdit?: (ligne: EnregistrementDemo) => void
+      onView?: (ligne: EnregistrementDemo) => void
       onArchive?: (ligne: EnregistrementDemo) => void
     },
   ) => ReactNode
@@ -51,8 +52,22 @@ function prochainCodeProduit(categorie: string, produits: EnregistrementDemo[]) 
   return `${prefix}--${String(maximum + 1).padStart(4, '0')}`
 }
 
+function champsDetail(enregistrement: EnregistrementDemo, config: ConfigurationRessource) {
+  const libelles = new Map(config.columns.map((column) => [column.key, column.label]))
+  return Object.keys(enregistrement)
+    .filter((key) => key !== 'id' && key !== 'password')
+    .map((key) => ({
+      key,
+      label: libelles.get(key) ?? key
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/_/g, ' ')
+        .replace(/^./, (letter) => letter.toLocaleUpperCase('fr')),
+    }))
+}
+
 export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, renderCards, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
-  const { resources, companyResources, addRecord, updateRecord, notify, activeStore, companyName, hasPermission } = useApp()
+  const { resources, companyResources, addRecord, updateRecord, deleteRecord, notify, activeStore, companyName, hasPermission } = useApp()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('Tous les statuts')
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -165,8 +180,32 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
       return
     }
     const status = enregistrement.status === 'Inactif' ? 'Actif' : 'Inactif'
+    if (config.key === 'stores' && status === 'Inactif') {
+      const nom = String(enregistrement.name ?? enregistrement.id)
+      if (!window.confirm(`Désactiver le magasin « ${nom} » ? Les données historiques seront conservées.`)) return
+    }
     updateRecord(config.key, { ...enregistrement, status })
-    notify(status === 'Inactif' ? 'Entrée désactivée' : 'Entrée réactivée', 'Aucune donnée n’a été supprimée ; cet état reste dans cette session.', 'success')
+    if (config.key === 'stores') {
+      notify(
+        status === 'Inactif' ? 'Magasin désactivé' : 'Magasin réactivé',
+        status === 'Inactif'
+          ? 'Le magasin n’apparaît plus dans les nouveaux choix. Les données historiques sont conservées.'
+          : 'Le magasin est de nouveau disponible.',
+        'success',
+      )
+    } else {
+      notify(
+        status === 'Inactif' ? 'Entrée désactivée' : 'Entrée réactivée',
+        'Les données historiques sont conservées.',
+        'success',
+      )
+    }
+  }
+
+  function supprimer(enregistrement: EnregistrementDemo) {
+    const nom = String(enregistrement.name ?? enregistrement.id)
+    if (!window.confirm(`Supprimer définitivement « ${nom} » ?`)) return
+    void deleteRecord(config.key, enregistrement)
   }
 
   const definirStatutFiltrerEtPage = (valeur: string) => {
@@ -207,13 +246,33 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
       </div>
       {renderCards ? renderCards(filteredRows, {
         onEdit: config.editable === false || !peutModifierInScope || !canEdit ? undefined : ouvrirEditor,
+        onView: (record) => navigate(`/details/${config.key}/${record.id}`, {
+          state: {
+            record,
+            title: String(record.name ?? record.id),
+            description: config.description,
+            fields: champsDetail(record, config),
+            backTo: `/${config.key}`,
+          },
+        }),
         onArchive: config.deactivatable && peutModifierInScope && canEdit ? toggleActif : undefined,
       }) : (
         <TableauDonnees
           columns={config.columns}
           rows={filteredRows}
+          onView={(record) => navigate(`/details/${config.key}/${record.id}`, {
+            state: {
+              record,
+              title: String(record.name ?? record.id),
+              description: config.description,
+              fields: champsDetail(record, config),
+              backTo: `/${config.key}`,
+            },
+          })}
           onEdit={config.editable === false || !peutModifierInScope || !canEdit ? undefined : ouvrirEditor}
           onArchive={config.deactivatable && peutModifierInScope && canEdit ? toggleActif : undefined}
+          onDelete={config.deletable && peutModifierInScope && canEdit ? supprimer : undefined}
+          canDeleteRow={(ligne) => Number(ligne.productCount ?? 0) === 0}
         />
       )}
       {isModalOpen && (
@@ -248,10 +307,10 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
                         type="tel"
                         inputMode="numeric"
                         autoComplete="tel"
-                        placeholder="000 00 000 00"
+                        placeholder="Saisissez le numéro"
                         maxLength={13}
                         pattern="[0-9]{3} [0-9]{2} [0-9]{3} [0-9]{2}"
-                        title="Saisissez 10 chiffres au format 000 00 000 00."
+                        title="Saisissez 10 chiffres au format 3-2-3-2."
                         required={champ.required}
                         value={telephoneDraft}
                         onChange={(event) => setTelephoneDraft(formaterTelephone(event.target.value))}

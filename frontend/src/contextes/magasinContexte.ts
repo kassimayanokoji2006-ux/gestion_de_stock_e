@@ -28,7 +28,7 @@ export type ValeurContexteApplication = {
   sidebarOpen: boolean
   setSidebarOpen: (ouvrir: boolean) => void
   signedIn: boolean
-  signIn: (email: string, password: string) => Promise<void>
+  signIn: (email: string, password: string) => Promise<boolean>
   signOut: () => Promise<void>
   notices: Notification[]
   notify: (titre: string, message: string, ton?: Notification['tone']) => void
@@ -36,6 +36,7 @@ export type ValeurContexteApplication = {
   addRecord: (cle: CleRessource, enregistrement: EnregistrementDemo) => void
   addReceivedPurchase: (purchase: Record<string, unknown>) => void
   updateRecord: (cle: CleRessource, enregistrement: EnregistrementDemo) => void
+  deleteRecord: (cle: CleRessource, enregistrement: EnregistrementDemo) => Promise<void>
   adjustStoreProductStock: (magasin: string, code: string, delta: number) => boolean
   cashSessionOpen: boolean
   cashSessionNeedsClosing: boolean

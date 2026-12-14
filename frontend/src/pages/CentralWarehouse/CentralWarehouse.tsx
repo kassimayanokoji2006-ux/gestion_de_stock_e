@@ -1,6 +1,6 @@
 import { ArrowLeftRight, Boxes, Package, RefreshCw, Warehouse } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
@@ -63,6 +63,7 @@ function dateLabel(value: string) {
 
 export default function CentralWarehouse() {
   const { hasPermission, isOwner, notify } = useApp()
+  const navigate = useNavigate()
   const peutCreerTransfert = isOwner || hasPermission('Créer un transfert du dépôt')
   const peutVoirStock = isOwner || hasPermission('Consulter le stock central') || hasPermission('Créer un transfert du dépôt')
   const peutVoirMouvements = isOwner || hasPermission('Consulter les mouvements du dépôt')
@@ -201,8 +202,19 @@ export default function CentralWarehouse() {
       {peutVoirStock && <section className="central-panel">
         <div className="central-panel-heading"><div><h2>Stock disponible</h2><p>Quantités et valorisation indépendantes des magasins.</p></div></div>
         {loading && stock.length === 0 ? <p className="central-empty">Chargement du stock…</p> : stock.length === 0 ? <p className="central-empty">Aucun produit n’a encore été reçu au dépôt central.</p> : (
-          <div className="central-table-wrap"><table><thead><tr><th>Code</th><th>Produit</th><th>Quantité centrale</th><th>Coût moyen</th><th>Valeur</th></tr></thead>
-            <tbody>{stock.map((row) => <tr key={row.id}><td>{row.product_code}</td><th scope="row">{row.product_name}</th><td>{formaterQuantite(Number(row.on_hand_quantity))} {row.unit}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost))}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost) * Number(row.on_hand_quantity))}</td></tr>)}</tbody>
+          <div className="central-table-wrap"><table><thead><tr><th>Code</th><th>Produit</th><th>Quantité centrale</th><th>Coût moyen</th><th>Valeur</th><th>Action</th></tr></thead>
+            <tbody>{stock.map((row) => <tr key={row.id}><td>{row.product_code}</td><th scope="row">{row.product_name}</th><td>{formaterQuantite(Number(row.on_hand_quantity))} {row.unit}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost))}</td><td>{row.average_cost === undefined ? '—' : formaterArgent(Number(row.average_cost) * Number(row.on_hand_quantity))}</td><td><Bouton size="small" variant="secondary" onClick={() => navigate(`/details/central-stock/${row.id}`, {
+              state: {
+                record: row,
+                title: row.product_name,
+                description: 'Détail du stock central.',
+                fields: [
+                  { key: 'product_code', label: 'Code' }, { key: 'unit', label: 'Unité' }, { key: 'on_hand_quantity', label: 'Quantité centrale' },
+                  { key: 'average_cost', label: 'Coût moyen' }, { key: 'retail_price', label: 'Prix de détail' }, { key: 'updated_at', label: 'Dernière mise à jour' },
+                ],
+                backTo: '/central-warehouse',
+              },
+            })}>Voir</Bouton></td></tr>)}</tbody>
           </table></div>
         )}
         {peutVoirCouts && stock.length > 0 && <p className="central-table-footnote">Valeur totale au coût moyen : <strong>{formaterArgent(stockValue)}</strong></p>}
@@ -211,12 +223,24 @@ export default function CentralWarehouse() {
       {peutVoirMouvements && <section className="central-panel">
         <div className="central-panel-heading"><div><h2>Mouvements du dépôt</h2><p>Historique des entrées fournisseur, des ajustements et des transferts sortants.</p></div></div>
         {movements.length === 0 ? <p className="central-empty">Aucun mouvement enregistré.</p> : (
-          <div className="central-table-wrap"><table><thead><tr><th>Date</th><th>Référence</th><th>Produit</th><th>Type</th><th>Quantité</th><th>Responsable</th><th>Motif</th></tr></thead>
+          <div className="central-table-wrap"><table><thead><tr><th>Date</th><th>Référence</th><th>Produit</th><th>Type</th><th>Quantité</th><th>Responsable</th><th>Motif</th><th>Action</th></tr></thead>
             <tbody>{movements.map((movement) => <tr key={movement.id}>
               <td>{dateLabel(movement.occurred_at)}</td><td>{movement.receipt_number ?? movement.transfer_number ?? `MVT-${movement.id}`}</td>
               <th scope="row">{movement.product_code} · {movement.product_name}</th><td>{movementLabels[movement.movement_type]}</td>
               <td className={Number(movement.quantity_delta) < 0 ? 'central-quantity-out' : 'central-quantity-in'}>{Number(movement.quantity_delta) > 0 ? '+' : ''}{formaterQuantite(Number(movement.quantity_delta))} {movement.unit}</td>
-              <td>{movement.actor_name}</td><td>{movement.reason}</td>
+              <td>{movement.actor_name}</td><td>{movement.reason}</td><td><Bouton size="small" variant="secondary" onClick={() => navigate(`/details/central-movement/${movement.id}`, {
+                state: {
+                  record: movement,
+                  title: `Mouvement ${movement.receipt_number ?? movement.transfer_number ?? `MVT-${movement.id}`}`,
+                  description: 'Détail du mouvement du dépôt central.',
+                  fields: [
+                    { key: 'occurred_at', label: 'Date' }, { key: 'product_name', label: 'Produit' }, { key: 'product_code', label: 'Code' },
+                    { key: 'movement_type', label: 'Type' }, { key: 'quantity_delta', label: 'Quantité' }, { key: 'unit_cost', label: 'Coût unitaire' },
+                    { key: 'actor_name', label: 'Responsable' }, { key: 'reason', label: 'Motif' },
+                  ],
+                  backTo: '/central-warehouse',
+                },
+              })}>Voir</Bouton></td>
             </tr>)}</tbody>
           </table></div>
         )}

@@ -1,16 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Building2, FileText, LockKeyhole, Save, ShieldCheck } from 'lucide-react'
+import { Building2, FileText, LockKeyhole, Save, ShieldCheck, Trash2 } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { apiClient } from '../../services/api'
+import { messageErreurApi } from '../../utilitaires/messageErreurApi'
 import { formaterTelephone } from '../../utilitaires/telephone'
 import './Parametres.css'
 
 type OngletParametres = 'Entreprise' | 'Documents' | 'Sécurité'
 
 export default function Parametres() {
-  const { notify, activeStore, resources, setCompanyName } = useApp()
+  const { notify, activeStore, resources, setCompanyName, isOwner, refreshData } = useApp()
   const [activeTab, setActiveTab] = useState<OngletParametres>('Entreprise')
   const [company, setCompany] = useState({
     name: '',
@@ -25,6 +26,7 @@ export default function Parametres() {
   const [expiryDays, setExpiryDays] = useState('30')
   const [discountCap, setDiscountCap] = useState('5')
   const [idleMinutes, setIdleMinutes] = useState('30')
+  const [resetting, setResetting] = useState(false)
 
   useEffect(() => {
     apiClient.get<Record<string, unknown>>('/business-settings/1/').then(({ data }) => {
@@ -77,6 +79,23 @@ export default function Parametres() {
     }
   }
 
+  async function reinitialiserApplication() {
+    if (!window.confirm('Réinitialiser toute l’application ? Toutes les données seront supprimées définitivement, sauf le compte administrateur.')) return
+    if (window.prompt('Tapez RESET pour confirmer la réinitialisation définitive.') !== 'RESET') return
+
+    setResetting(true)
+    try {
+      await apiClient.post('/auth/reset-data/')
+      await refreshData()
+      setCompanyName('StockManager')
+      notify('Réinitialisation terminée', 'Toutes les données ont été supprimées. Le compte administrateur a été conservé.', 'success')
+    } catch (error) {
+      notify('Réinitialisation impossible', messageErreurApi(error, 'La réinitialisation a été refusée par le serveur.'), 'error')
+    } finally {
+      setResetting(false)
+    }
+  }
+
   return (
     <div className="settings-page">
       <TitrePage eyebrow="Configuration" title="Paramètres" description="Adaptez l’espace de travail à votre entreprise. Seul le propriétaire peut modifier les paramètres sensibles." />
@@ -95,7 +114,7 @@ export default function Parametres() {
               <label className="form-field form-field--full"><span>Nom de l’entreprise *</span><input required value={company.name} onChange={(evenement) => setCompany({ ...company, name: evenement.target.value })} /></label>
               <label className="form-field"><span>NIF</span><input value={company.nif} onChange={(evenement) => setCompany({ ...company, nif: evenement.target.value })} /></label>
               <label className="form-field"><span>STAT</span><input value={company.stat} onChange={(evenement) => setCompany({ ...company, stat: evenement.target.value })} /></label>
-              <label className="form-field"><span>Téléphone</span><input type="tel" inputMode="numeric" autoComplete="tel" placeholder="000 00 000 00" maxLength={13} pattern="[0-9]{3} [0-9]{2} [0-9]{3} [0-9]{2}" title="Saisissez 10 chiffres au format 000 00 000 00." value={formaterTelephone(company.phone)} onChange={(evenement) => setCompany({ ...company, phone: formaterTelephone(evenement.target.value) })} /></label>
+              <label className="form-field"><span>Téléphone</span><input type="tel" inputMode="numeric" autoComplete="tel" placeholder="Saisissez le numéro" maxLength={13} pattern="[0-9]{3} [0-9]{2} [0-9]{3} [0-9]{2}" title="Saisissez 10 chiffres au format 3-2-3-2." value={formaterTelephone(company.phone)} onChange={(evenement) => setCompany({ ...company, phone: formaterTelephone(evenement.target.value) })} /></label>
               <label className="form-field"><span>Adresse e-mail</span><input type="email" value={company.email} onChange={(evenement) => setCompany({ ...company, email: evenement.target.value })} /></label>
               <label className="form-field form-field--full"><span>Adresse</span><input value={company.address} onChange={(evenement) => setCompany({ ...company, address: evenement.target.value })} /></label>
             </div>
@@ -126,6 +145,14 @@ export default function Parametres() {
               <label className="form-field"><span>Blocage après échecs de connexion</span><input value="5 tentatives" readOnly /></label>
             </div>
             <div className="settings-security-note"><LockKeyhole /><span>Le verrouillage, les permissions et la politique de mot de passe doivent être imposés et contrôlés par le serveur. Les paramètres saisis ici ne sont pas encore appliqués côté serveur.</span></div>
+            {isOwner && (
+              <div className="settings-reset">
+                <div><strong>Réinitialiser l’application</strong><span>Supprime définitivement tous les magasins, produits, ventes, autres utilisateurs, stocks et historiques. Le compte administrateur est conservé.</span></div>
+                <Bouton variant="danger" icon={<Trash2 />} type="button" disabled={resetting} onClick={() => void reinitialiserApplication()}>
+                  {resetting ? 'Réinitialisation…' : 'Réinitialiser toutes les données'}
+                </Bouton>
+              </div>
+            )}
           </>}
           <div className="settings-save"><span>Enregistrement dans cette session</span><Bouton icon={<Save />} type="submit">Enregistrer les modifications</Bouton></div>
         </form>

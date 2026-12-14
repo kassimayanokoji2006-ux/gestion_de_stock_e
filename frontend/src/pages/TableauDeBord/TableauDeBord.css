@@ -1005,12 +1005,23 @@
 
 .dashboard-detail-row {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 13px 5px;
+  border: 0;
   border-bottom: 1px solid var(--tableau-de-bord-border);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dashboard-detail-row:hover {
+  background: #f7f9fc;
 }
 
 .dashboard-detail-row:last-child {

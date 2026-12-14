@@ -38,6 +38,7 @@ export const ressourceConfigs: Record<Exclude<CleRessource, 'users' | 'activity'
     addLabel: 'Nouvelle catégorie',
     editable: true,
     deactivatable: true,
+    deletable: true,
     defaultStatus: 'Actif',
     searchPlaceholder: 'Rechercher une catégorie…',
     columns: [
@@ -57,6 +58,7 @@ export const ressourceConfigs: Record<Exclude<CleRessource, 'users' | 'activity'
     addLabel: 'Nouveau magasin',
     editable: true,
     deactivatable: true,
+    deletable: true,
     searchPlaceholder: 'Rechercher un magasin, responsable ou téléphone…',
     columns: [
       { key: 'name', label: 'Nom' },

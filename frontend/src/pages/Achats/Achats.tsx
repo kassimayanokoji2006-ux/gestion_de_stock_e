@@ -7,6 +7,7 @@ import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import { apiClient } from '../../services/api'
+import { useNavigate } from 'react-router-dom'
 import { formaterArgent, formaterQuantite } from '../../utilitaires/formatage'
 import { messageErreurApi } from '../../utilitaires/messageErreurApi'
 import './Achats.css'
@@ -36,6 +37,7 @@ function mapPurchasePaymentMethod(method: string) {
 
 export default function Achats() {
   const { resources, activeStore, notify, refreshData, addReceivedPurchase } = useApp()
+  const navigate = useNavigate()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [supplier, setSupplier] = useState('')
   const [productId, setProductId] = useState(String(resources.products[0]?.id ?? ''))
@@ -158,7 +160,15 @@ export default function Achats() {
         <article><span><Plus /></span><div><strong>{formaterArgent(filteredAchats.reduce((sum, article) => sum + Number(article.amount), 0))}</strong><small>Montants des achats</small></div></article>
         <article><span className="summary-marker" /><div><strong>Stock à la réception</strong><small>Le stock ne bouge qu’à la validation de la réception.</small></div></article>
       </div>
-      <TableauDonnees columns={columns} rows={filteredAchats} />
+      <TableauDonnees columns={columns} rows={filteredAchats} onView={(record) => navigate(`/details/purchases/${record.id}`, {
+        state: {
+          record,
+          title: `Achat ${String(record.id)}`,
+          description: 'Informations complètes de la réception fournisseur.',
+          fields: columns,
+          backTo: '/purchases',
+        },
+      })} />
       {dialogOpen && <FenetreModale title="Réceptionner une facture fournisseur" description="L’enregistrement met à jour le stock et le coût pondéré dans cette session." onClose={() => setDialogOpen(false)} wide>
         <form className="form-grid" onSubmit={recevoirAchat}>
           <label className="form-field"><span>Fournisseur *</span><select required value={fournisseurSelectionne} onChange={(evenement) => setSupplier(evenement.target.value)}><option value="" disabled>Choisir un fournisseur</option>{resources.suppliers.map((article) => <option key={article.id} value={String(article.name)}>{String(article.name)}</option>)}</select></label>

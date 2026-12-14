@@ -34,6 +34,7 @@ router.register("business-settings", views.BusinessSettingsViewSet)
 urlpatterns = [
     path("auth/login/", views.token_login, name="api-login"),
     path("auth/logout/", views.token_logout, name="api-logout"),
+    path("auth/reset-data/", views.reset_application_data, name="api-reset-data"),
     path("auth/me/", views.current_user, name="api-current-user"),
     path("reports/store-summary/", views.store_report_summary, name="store-report-summary"),
     path("stock-movements/record/", views.create_stock_movement, name="record-stock-movement"),

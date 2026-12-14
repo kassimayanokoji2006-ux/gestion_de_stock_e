@@ -8,6 +8,7 @@ import './Connexion.css'
 export default function Connexion() {
   const { signedIn, signIn } = useApp()
   const [motDePasseVisible, setMotDePasseVisible] = useState(false)
+  const [connexionEnCours, setConnexionEnCours] = useState(false)
 
   if (signedIn) return <Navigate to="/" replace />
 
@@ -38,10 +39,16 @@ export default function Connexion() {
           <span className="login-eyebrow">ESPACE SÉCURISÉ</span>
           <h2>Connectez-vous</h2>
           <p className="login-description">Utilisez les identifiants de votre compte StockManager.</p>
-          <form className="login-form" onSubmit={(event) => {
+          <form className="login-form" onSubmit={async (event) => {
             event.preventDefault()
+            if (connexionEnCours) return
             const form = new FormData(event.currentTarget)
-            void signIn(String(form.get('email') ?? ''), String(form.get('password') ?? ''))
+            setConnexionEnCours(true)
+            try {
+              await signIn(String(form.get('email') ?? ''), String(form.get('password') ?? ''))
+            } finally {
+              setConnexionEnCours(false)
+            }
           }}>
             <label className="login-field">
               <span>Adresse e-mail</span>
@@ -62,7 +69,9 @@ export default function Connexion() {
                 </button>
               </span>
             </label>
-            <Bouton type="submit" className="login-submit" icon={<ArrowRight aria-hidden="true" />}>Se connecter</Bouton>
+            <Bouton type="submit" className="login-submit" icon={<ArrowRight aria-hidden="true" />} disabled={connexionEnCours}>
+              {connexionEnCours ? 'Connexion…' : 'Se connecter'}
+            </Bouton>
           </form>
           <div className="login-security"><Info aria-hidden="true" /><span>Vos identifiants sont vérifiés par le serveur.</span></div>
         </div>

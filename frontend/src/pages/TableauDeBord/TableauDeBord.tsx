@@ -75,6 +75,8 @@ type LigneDetailTableauDeBord = {
   subtitle: string
   value?: string
   status?: string
+  module: string
+  record: object
 }
 
 type RecentActivite = {
@@ -180,13 +182,13 @@ function obtenirPeriodeGraphiqueDonnees(
   }))
 }
 
-function ListeDetailTableauDeBord({ rows, emptyMessage }: { rows: LigneDetailTableauDeBord[]; emptyMessage: string }) {
+function ListeDetailTableauDeBord({ rows, emptyMessage, onSelect }: { rows: LigneDetailTableauDeBord[]; emptyMessage: string; onSelect: (row: LigneDetailTableauDeBord) => void }) {
   if (rows.length === 0) return <p className="dashboard-detail-empty">{emptyMessage}</p>
 
   return (
     <div className="dashboard-detail-list">
       {rows.map((ligne) => (
-        <div className="dashboard-detail-row" key={ligne.id}>
+        <button type="button" className="dashboard-detail-row" key={ligne.id} onClick={() => onSelect(ligne)}>
           <span>
             <strong>{ligne.title}</strong>
             <small>{ligne.subtitle}</small>
@@ -195,7 +197,7 @@ function ListeDetailTableauDeBord({ rows, emptyMessage }: { rows: LigneDetailTab
             {ligne.value && <span>{ligne.value}</span>}
             {ligne.status && <BadgeStatut status={ligne.status} />}
           </span>
-        </div>
+        </button>
       ))}
     </div>
   )
@@ -434,6 +436,8 @@ export default function TableauDeBord() {
   const detailRows: Record<DetailTableauDeBord, LigneDetailTableauDeBord[]> = {
     sales: periodeVentes.map((vente) => ({
       id: vente.id,
+      module: 'sales',
+      record: vente,
       title: String(vente.id),
       subtitle: `${formaterDateEtHeure(String(vente.date))?.date ?? 'Date inconnue'}\n${formaterDateEtHeure(String(vente.date))?.heure ?? ''} · ${String(vente.customer)}${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? ` · ${String(vente.store)}` : ''}`,
       value: formaterArgent(Number(vente.total) || 0),
@@ -441,6 +445,8 @@ export default function TableauDeBord() {
     })),
     purchases: periodeAchats.map((achat) => ({
       id: achat.id,
+      module: 'purchases',
+      record: achat,
       title: `${String(achat.id)} · ${String(achat.supplier)}`,
       subtitle: `${String(achat.date)}${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? ` · ${String(achat.store)}` : ''}`,
       value: formaterArgent(Number(achat.amount) || 0),
@@ -448,6 +454,8 @@ export default function TableauDeBord() {
     })),
     customers: customers.map((client) => ({
       id: client.id,
+      module: 'customers',
+      record: client,
       title: String(client.name),
       subtitle: `${String(client.id)} · ${String(client.type)}${client.phone ? ` · ${String(client.phone)}` : ''}`,
       value: formaterArgent(Number(client.balance) || 0),
@@ -455,12 +463,16 @@ export default function TableauDeBord() {
     })),
     stock: stockDetailProducts.map((produit) => ({
       id: produit.id,
+      module: 'products',
+      record: produit,
       title: String(produit.name),
       subtitle: `${String(produit.category)} · ${isOwner && tableauDeBordMagasin === TOUS_MAGASINS ? `${String(produit.store)} · ` : ''}${formaterQuantite(Number(produit.stock) || 0)} ${String(produit.unit)} disponible(s)`,
       status: String(produit.stockStatus),
     })),
     receivables: duReceivables.map((creance) => ({
       id: creance.id,
+      module: 'receivables',
+      record: creance,
       title: String(creance.customer),
       subtitle: `${String(creance.id)} · Échéance : ${String(creance.dueDate)}`,
       value: formaterArgent(Math.max(0, (Number(creance.amount) || 0) - (Number(creance.paid) || 0))),
@@ -470,6 +482,8 @@ export default function TableauDeBord() {
       const estOuvrir = isOwner ? openCashStores.includes(String(magasin.name)) : cashSessionOpen
       return {
         id: magasin.id,
+        module: 'stores',
+        record: magasin,
         title: String(magasin.name),
         subtitle: `${String(magasin.location ?? '')}${magasin.manager ? ` · Responsable : ${String(magasin.manager)}` : ''}`,
         status: estOuvrir ? 'Ouverte' : 'Fermée',
@@ -764,7 +778,19 @@ export default function TableauDeBord() {
               <span>{detailSummary[detail].label}</span>
               <strong>{detailSummary[detail].value}</strong>
             </div>
-            <ListeDetailTableauDeBord rows={detailRows[detail]} emptyMessage={detailSummary[detail].empty} />
+            <ListeDetailTableauDeBord
+              rows={detailRows[detail]}
+              emptyMessage={detailSummary[detail].empty}
+              onSelect={(row) => navigate(`/details/${row.module}/${row.id}`, {
+                state: {
+                  record: row.record,
+                  title: row.title,
+                  description: row.subtitle,
+                  fields: Object.keys(row.record).filter((key) => key !== 'id').map((key) => ({ key, label: key.replace(/_/g, ' ') })),
+                  backTo: '/',
+                },
+              })}
+            />
             <div className="dashboard-detail-actions">
               <Bouton variant="secondary" type="button" onClick={() => setDetail(null)}>Fermer</Bouton>
               <Link className="button button--primary button--medium" to={detailRoute[detail]} onClick={() => setDetail(null)}>Ouvrir le module</Link>

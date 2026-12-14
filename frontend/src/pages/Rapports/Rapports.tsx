@@ -1,13 +1,15 @@
 import {
   CreditCard,
   Download,
+  Printer,
   RefreshCw,
   ShoppingCart,
   UsersRound,
   WalletCards,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -265,6 +267,7 @@ function CarteModesPaiement({ distribution }: { distribution: { name: string; to
 
 export default function Rapports() {
   const { resources, activeStore, setActiveStore, currentAccount, isOwner, notify, refreshSalesData, hasPermission, companyName } = useApp()
+  const navigate = useNavigate()
   const canViewSales = hasPermission('Rapports de ventes')
   const canViewStock = hasPermission('Rapports de stock')
   const canViewFinancial = hasPermission('Rapports financiers')
@@ -289,11 +292,13 @@ export default function Rapports() {
   const autoriseStores = resources.stores.filter((magasin) => (
     magasin.status === 'Actif' && (isOwner || attribueMagasinIds.includes(magasin.id))
   ))
-  const aujourdhui = new Date()
-  const debut = debutPeriode(period, aujourdhui)
-  const rapportFrom = debut.toISOString()
-  const rapportEndDate = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), aujourdhui.getDate(), 23, 59, 59, 999)
-  const rapportTo = rapportEndDate.toISOString()
+  const aujourdhui = useMemo(() => new Date(), [])
+  const debut = useMemo(() => debutPeriode(period, aujourdhui), [aujourdhui, period])
+  const rapportFrom = useMemo(() => debut.toISOString(), [debut])
+  const rapportTo = useMemo(() => {
+    const fin = new Date(aujourdhui.getFullYear(), aujourdhui.getMonth(), aujourdhui.getDate(), 23, 59, 59, 999)
+    return fin.toISOString()
+  }, [aujourdhui])
   const selectedStoreId = resources.stores.find((store) => store.name === activeStore)?.id
   const syntheseRequestKey = `${activeStore}|${selectedStoreId ?? ''}|${rapportFrom}|${rapportTo}`
   const syntheseMagasins = syntheseResult?.key === syntheseRequestKey ? syntheseResult.rows : []
@@ -378,6 +383,8 @@ export default function Rapports() {
     month: 'long',
     year: 'numeric',
   }).format(aujourdhui)
+  const periodeDetaillee = `${formaterDate(debut.toISOString())} au ${formaterDate(aujourdhui.toISOString())}`
+  const totalVentesPeriode = ventesPeriode.reduce((total, vente) => total + vente.total, 0)
 
   function exporterPdf() {
     const entete = ['Date', 'Heure', 'Numéro de vente', 'Magasin', 'Client', 'Mode de paiement', 'Statut', 'Montant']
@@ -435,6 +442,17 @@ export default function Rapports() {
     }
   }
 
+  function imprimerRapportA4() {
+    let stylePage = document.querySelector<HTMLStyleElement>('#report-page-size')
+    if (!stylePage) {
+      stylePage = document.createElement('style')
+      stylePage.id = 'report-page-size'
+      document.head.append(stylePage)
+    }
+    stylePage.textContent = '@page { size: A4 landscape; margin: 12mm; }'
+    window.print()
+  }
+
   return (
     <div className="reports-page">
       <TitrePage
@@ -448,6 +466,7 @@ export default function Rapports() {
             </Bouton>
             <Bouton variant="secondary" icon={<Download />} onClick={exporterPdf}>Exporter en PDF</Bouton>
             <Bouton icon={<Download />} onClick={exporterExcel}>Exporter Excel</Bouton>
+            <Bouton icon={<Printer />} onClick={imprimerRapportA4}>Imprimer le rapport A4</Bouton>
           </>
         )}
       />
@@ -556,6 +575,97 @@ export default function Rapports() {
             </table>
           </div>
         )}
+      </section>
+      <section className="report-print-document" aria-label="Document A4 du rapport">
+        <header className="report-print-header">
+          <div>
+            <span>Rapport personnalisé</span>
+            <h2>{companyName}</h2>
+            <p>Rapport des ventes</p>
+          </div>
+          <dl>
+            <div><dt>Période</dt><dd>{periodLabels[period]} · {periodeDetaillee}</dd></div>
+            <div><dt>Magasin</dt><dd>{activeStore || 'Non sélectionné'}</dd></div>
+            <div><dt>Préparé par</dt><dd>{String(currentAccount.name ?? 'Utilisateur')}</dd></div>
+            <div><dt>Édité le</dt><dd>{dateDuJour}</dd></div>
+          </dl>
+        </header>
+
+        <section className="report-print-summary" aria-label="Synthèse du rapport">
+          <article><span>Chiffre d’affaires</span><strong>{formaterArgent(chiffreAffaires)}</strong><small>Ventes validées</small></article>
+          <article><span>Ventes validées</span><strong>{ventesValidees.length.toLocaleString('fr-FR')}</strong><small>Tickets validés</small></article>
+          <article><span>Panier moyen</span><strong>{formaterArgent(ventesValidees.length > 0 ? chiffreAffaires / ventesValidees.length : 0)}</strong><small>Par vente validée</small></article>
+          <article><span>Clients servis</span><strong>{clientsServis.size.toLocaleString('fr-FR')}</strong><small>Clients identifiés</small></article>
+        </section>
+
+        <section className="report-print-modes" aria-label="Répartition des paiements">
+          <h3>Modes de paiement</h3>
+          {modesPaiement.length > 0 ? (
+            <table>
+              <thead><tr><th>Mode</th><th>Montant</th><th>Part</th></tr></thead>
+              <tbody>{modesPaiement.map((mode) => (
+                <tr key={mode.name}>
+                  <td>{mode.name}</td>
+                  <td>{formaterArgent(mode.total)}</td>
+                  <td>{chiffreAffaires > 0 ? `${Math.round((mode.total / chiffreAffaires) * 100)} %` : '0 %'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ) : <p>Aucun paiement enregistré pour cette période.</p>}
+        </section>
+
+        <section className="report-print-stores" aria-label="Synthèse par magasin">
+          <h3>Résultats par magasin</h3>
+          {syntheseMagasins.length > 0 ? (
+            <table>
+              <thead><tr><th>Magasin</th><th>Ventes</th><th>Chiffre d’affaires</th><th>Bénéfice</th><th>Dépenses</th><th>Achats</th></tr></thead>
+              <tbody>{syntheseMagasins.map((magasin) => (
+                <tr key={magasin.store_id}>
+                  <td>{magasin.store_name}</td>
+                  <td>{Number(magasin.sales_count ?? 0).toLocaleString('fr-FR')}</td>
+                  <td>{formaterArgent(Number(magasin.revenue ?? 0))}</td>
+                  <td>{canViewCosts ? formaterArgent(Number(magasin.profit ?? 0)) : '—'}</td>
+                  <td>{canViewFinancial ? formaterArgent(Number(magasin.expenses ?? 0)) : '—'}</td>
+                  <td>{canViewFinancial ? formaterArgent(Number(magasin.purchases ?? 0)) : '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ) : <p>Aucune synthèse disponible pour cette vue.</p>}
+        </section>
+
+        <section className="report-print-details" aria-label="Détail des ventes">
+          <div className="report-print-details-heading">
+            <div><h2>Détail des ventes</h2><p>Liste complète des ventes enregistrées pour la période sélectionnée.</p></div>
+            <strong>{ventesPeriode.length.toLocaleString('fr-FR')} vente(s)</strong>
+          </div>
+          {ventesPeriode.length > 0 ? (
+            <table className="report-print-details-table">
+              <thead><tr><th>Date</th><th>Heure</th><th>N° vente</th><th>Magasin</th><th>Client</th><th>Paiement</th><th>Statut</th><th>Montant</th><th>Action</th></tr></thead>
+              <tbody>{ventesPeriode.map((vente) => (
+                <tr key={vente.id}>
+                  <td>{formaterDate(vente.date)}</td>
+                  <td>{formaterDateEtHeure(vente.date)?.heure ?? '—'}</td>
+                  <td>{vente.id}</td>
+                  <td>{vente.store || '—'}</td>
+                  <td>{vente.customer || 'Client comptoir'}</td>
+                  <td>{vente.method || 'Non renseigné'}</td>
+                  <td>{traduireStatut(vente.status)}</td>
+                  <td>{formaterArgent(vente.total)}</td>
+                  <td><Bouton size="small" variant="secondary" onClick={() => navigate(`/details/sales/${vente.id}`, {
+                    state: {
+                      record: vente,
+                      title: `Vente ${vente.id}`,
+                      description: 'Détail de la vente depuis le rapport.',
+                      fields: Object.keys(vente).filter((key) => key !== 'id').map((key) => ({ key, label: key.replace(/_/g, ' ') })),
+                      backTo: '/reports',
+                    },
+                  })}>Détail</Bouton></td>
+                </tr>
+              ))}</tbody>
+              <tfoot><tr><th colSpan={7}>Total des ventes affichées</th><td>{formaterArgent(totalVentesPeriode)}</td><td /></tr></tfoot>
+            </table>
+          ) : <p className="report-print-details-empty">Aucune vente enregistrée pour cette période.</p>}
+        </section>
       </section>
     </div>
   )

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -63,6 +64,7 @@ export default function Caisse() {
     hasPermission,
     notify,
   } = useApp()
+  const navigate = useNavigate()
   const [dialogue, setDialogue] = useState<DialogueCaisse>(null)
   const [openingAmount, setOpeningAmount] = useState('')
   const [openingComment, setOpeningComment] = useState('')
@@ -311,7 +313,7 @@ export default function Caisse() {
           <div className="cash-heading-title"><span className="cash-heading-icon"><ArrowUpRight aria-hidden="true" /></span><span><h2>Mouvements de caisse</h2><p>Entrées, dépenses et retraits de la session consultée</p></span></div>
           {cashSession && cashSessionOpen && estCaissierResponsable && <Bouton variant="secondary" icon={<ArrowDownLeft />} onClick={() => setDialogue('mouvement')}>Nouveau mouvement</Bouton>}
         </div>
-        <div className="cash-movement-head"><span>DATE / HEURE</span><span>TYPE</span><span>MOTIF / RÉFÉRENCE</span><span>MONTANT</span><span>STATUT</span></div>
+        <div className="cash-movement-head"><span>DATE / HEURE</span><span>TYPE</span><span>MOTIF / RÉFÉRENCE</span><span>MONTANT</span><span>STATUT</span><span /></div>
         {rapport?.mouvements.length ? rapport.mouvements.map((mouvement) => (
           <div className="cash-movement-row" key={mouvement.id}>
             <span>{formaterDate(mouvement.occurredAt, true)}</span>
@@ -319,6 +321,18 @@ export default function Caisse() {
             <span>{mouvement.reason}<small className="cash-reference">{mouvement.reference}</small></span>
             <strong>{mouvement.type === 'Entrée' ? '+' : '−'}{formaterArgent(mouvement.amount)}</strong>
             <BadgeStatut status="Validé" />
+            <button type="button" className="cash-detail-button" onClick={() => navigate(`/details/cash-movement/${mouvement.id}`, {
+              state: {
+                record: mouvement,
+                title: `Mouvement de caisse ${mouvement.reference}`,
+                description: `${selectedSession?.store ?? ''} · ${selectedSession?.cashier ?? ''}`,
+                fields: [
+                  { key: 'occurredAt', label: 'Date' }, { key: 'type', label: 'Type' }, { key: 'reason', label: 'Motif' },
+                  { key: 'reference', label: 'Référence' }, { key: 'amount', label: 'Montant' },
+                ],
+                backTo: '/cash',
+              },
+            })}>Détail</button>
           </div>
         )) : <div className="cash-empty">Aucun mouvement enregistré pour cette session.</div>}
       </section>
@@ -352,7 +366,19 @@ export default function Caisse() {
                     <td>{session.difference === undefined ? '—' : formaterArgent(session.difference)}</td>
                     <td>{formaterDate(session.openedAt, true)}</td><td>{session.closedAt ? formaterDate(session.closedAt, true) : '—'}</td>
                     <td><BadgeStatut status={session.status === 'open' ? 'Ouverte' : 'Clôturée'} /></td>
-                    <td><button className="cash-detail-button" type="button" onClick={() => setSelectedSessionId(session.id)}>Consulter</button></td>
+                    <td><button className="cash-detail-button" type="button" onClick={() => navigate(`/details/cash/${session.id}`, {
+                      state: {
+                        record: session,
+                        title: `Caisse ${session.id}`,
+                        description: `${session.store} · ${session.cashier}`,
+                        fields: [
+                          { key: 'openedAt', label: 'Ouverture' }, { key: 'closedAt', label: 'Clôture' }, { key: 'cashier', label: 'Caissier' },
+                          { key: 'store', label: 'Magasin' }, { key: 'openingAmount', label: 'Fonds initial' }, { key: 'expectedAmount', label: 'Montant théorique' },
+                          { key: 'countedAmount', label: 'Montant compté' }, { key: 'difference', label: 'Écart' }, { key: 'status', label: 'Statut' },
+                        ],
+                        backTo: '/cash',
+                      },
+                    })}>Consulter</button></td>
                   </tr>
                 )
               })}

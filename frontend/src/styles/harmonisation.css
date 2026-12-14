@@ -336,6 +336,189 @@
   padding: 17px;
 }
 
+.app-content:not(:has(.dashboard-page)) :is(
+  .report-kpi-card,
+  .report-panel,
+  .report-store-summary,
+  .central-kpis article,
+  .central-panel,
+  .central-transfer-summary article,
+  .cash-panel,
+  .notification-card,
+  .product-card,
+  .sales-product-panel,
+  .sales-cart-panel,
+  .sales-recent,
+  .settings-form,
+  .settings-tabs,
+  .settings-reset,
+  .data-table-shell,
+  .availability-table-panel,
+  .transfer-form-panel,
+  .transfer-history-section,
+  .movement-entry-section,
+  .movement-history-section,
+  .receivable-table
+) {
+  --carte-accent: var(--couleur-accent);
+  --carte-fond: linear-gradient(145deg, #fff 34%, #edf6ff);
+  position: relative;
+  overflow: hidden;
+  border-color: #c8d8f6;
+  background: var(--carte-fond);
+}
+
+.app-content:not(:has(.dashboard-page)) :is(
+  .report-kpi-card,
+  .report-panel,
+  .report-store-summary,
+  .central-kpis article,
+  .central-panel,
+  .central-transfer-summary article,
+  .cash-panel,
+  .notification-card,
+  .product-card,
+  .sales-product-panel,
+  .sales-cart-panel,
+  .sales-recent,
+  .settings-form,
+  .settings-tabs,
+  .settings-reset,
+  .data-table-shell,
+  .availability-table-panel,
+  .transfer-form-panel,
+  .transfer-history-section,
+  .movement-entry-section,
+  .movement-history-section,
+  .receivable-table
+)::before {
+  position: absolute;
+  top: 0;
+  left: 16px;
+  width: 40px;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
+  background: var(--carte-accent);
+  content: "";
+  pointer-events: none;
+}
+
+.app-content:not(:has(.dashboard-page)) :is(
+  .report-kpi-card,
+  .report-panel,
+  .report-store-summary,
+  .central-kpis article,
+  .central-panel,
+  .central-transfer-summary article,
+  .cash-panel,
+  .notification-card,
+  .product-card,
+  .sales-product-panel,
+  .sales-cart-panel,
+  .sales-recent,
+  .settings-form,
+  .settings-tabs,
+  .settings-reset,
+  .data-table-shell,
+  .availability-table-panel,
+  .transfer-form-panel,
+  .transfer-history-section,
+  .movement-entry-section,
+  .movement-history-section,
+  .receivable-table
+):nth-child(5n+2) {
+  --carte-accent: var(--couleur-graphique-4);
+  --carte-fond: linear-gradient(145deg, #fff 34%, #e4f8fa);
+  border-color: #bde3e9;
+}
+
+.app-content:not(:has(.dashboard-page)) :is(
+  .report-kpi-card,
+  .report-panel,
+  .report-store-summary,
+  .central-kpis article,
+  .central-panel,
+  .central-transfer-summary article,
+  .cash-panel,
+  .notification-card,
+  .product-card,
+  .sales-product-panel,
+  .sales-cart-panel,
+  .sales-recent,
+  .settings-form,
+  .settings-tabs,
+  .settings-reset,
+  .data-table-shell,
+  .availability-table-panel,
+  .transfer-form-panel,
+  .transfer-history-section,
+  .movement-entry-section,
+  .movement-history-section,
+  .receivable-table
+):nth-child(5n+3) {
+  --carte-accent: var(--couleur-succes);
+  --carte-fond: linear-gradient(145deg, #fff 34%, #e7f8ef);
+  border-color: #bde3cf;
+}
+
+.app-content:not(:has(.dashboard-page)) :is(
+  .report-kpi-card,
+  .report-panel,
+  .report-store-summary,
+  .central-kpis article,
+  .central-panel,
+  .central-transfer-summary article,
+  .cash-panel,
+  .notification-card,
+  .product-card,
+  .sales-product-panel,
+  .sales-cart-panel,
+  .sales-recent,
+  .settings-form,
+  .settings-tabs,
+  .settings-reset,
+  .data-table-shell,
+  .availability-table-panel,
+  .transfer-form-panel,
+  .transfer-history-section,
+  .movement-entry-section,
+  .movement-history-section,
+  .receivable-table
+):nth-child(5n+4) {
+  --carte-accent: var(--couleur-violet);
+  --carte-fond: linear-gradient(145deg, #fff 34%, #f1edff);
+  border-color: #d3c7ef;
+}
+
+.app-content:not(:has(.dashboard-page)) :is(
+  .report-kpi-card,
+  .report-panel,
+  .report-store-summary,
+  .central-kpis article,
+  .central-panel,
+  .central-transfer-summary article,
+  .cash-panel,
+  .notification-card,
+  .product-card,
+  .sales-product-panel,
+  .sales-cart-panel,
+  .sales-recent,
+  .settings-form,
+  .settings-tabs,
+  .settings-reset,
+  .data-table-shell,
+  .availability-table-panel,
+  .transfer-form-panel,
+  .transfer-history-section,
+  .movement-entry-section,
+  .movement-history-section,
+  .receivable-table
+):nth-child(5n) {
+  --carte-accent: var(--couleur-graphique-5);
+  --carte-fond: linear-gradient(145deg, #fff 34%, #fff1d9);
+  border-color: #efd4aa;
+}
+
 .app-content :is(.data-table-shell, .receivable-table, .cash-movements) {
   border: 1px solid var(--couleur-bordure);
   background: #fff;

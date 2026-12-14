@@ -756,6 +756,81 @@
   font-size: 13px;
 }
 
+.receipt-paper--a4 {
+  width: 190mm;
+  max-width: none;
+  padding: 12mm;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.receipt-paper--a4 .receipt-brand {
+  justify-content: flex-start;
+  padding-bottom: 14px;
+  font-size: 24px;
+}
+
+.receipt-paper--a4 .receipt-brand-mark {
+  width: 34px;
+  height: 34px;
+  font-size: 19px;
+}
+
+.receipt-paper--a4 h3 {
+  margin-top: 18px;
+  font-size: 27px;
+  text-align: left;
+}
+
+.receipt-paper--a4 .receipt-number {
+  margin-bottom: 18px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.receipt-paper--a4 .receipt-meta {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 24px;
+  padding: 14px 0;
+}
+
+.receipt-paper--a4 .receipt-table {
+  padding: 16px 0;
+}
+
+.receipt-paper--a4 .receipt-table-head,
+.receipt-paper--a4 .receipt-table-row {
+  grid-template-columns: minmax(0, 1fr) 25mm 35mm 35mm;
+  gap: 3mm;
+}
+
+.receipt-paper--a4 .receipt-table-head {
+  padding-bottom: 8px;
+  font-size: 11px;
+}
+
+.receipt-paper--a4 .receipt-table-row {
+  padding-top: 8px;
+  font-size: 12px;
+}
+
+.receipt-paper--a4 .receipt-summary {
+  width: 78mm;
+  margin-left: auto;
+  gap: 5px;
+  padding: 16px 0;
+}
+
+.receipt-paper--a4 .receipt-grand-total {
+  padding: 12px 14px;
+  font-size: 15px;
+}
+
+.receipt-paper--a4 .receipt-thanks {
+  padding-top: 24px;
+  text-align: right;
+}
+
 @media (max-width: 900px) {
   .sales-workspace {
     grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
@@ -906,6 +981,28 @@
 
   .receipt-print .receipt-paper {
     overflow: visible;
+  }
+
+  html:has(.receipt-print--a4),
+  body:has(.receipt-print--a4) {
+    width: 210mm !important;
+    min-width: 210mm !important;
+  }
+
+  body:has(.receipt-print--a4) .modal-backdrop,
+  body:has(.receipt-print--a4) .receipt-modal,
+  body:has(.receipt-print--a4) .receipt-modal .modal-content {
+    width: 210mm !important;
+  }
+
+  body:has(.receipt-print--a4) .receipt-print--a4 {
+    width: 190mm !important;
+  }
+
+  body:has(.receipt-print--a4) .receipt-print--a4 .receipt-paper--a4 {
+    width: 190mm !important;
+    max-width: none;
+    padding: 12mm !important;
   }
 }
 

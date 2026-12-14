@@ -437,8 +437,8 @@
 .cash-movement-head,
 .cash-movement-row {
   display: grid;
-  min-width: 640px;
-  grid-template-columns: 0.7fr 0.9fr 1.6fr 1fr 0.8fr;
+  min-width: 720px;
+  grid-template-columns: 0.7fr 0.9fr 1.6fr 1fr 0.8fr auto;
   align-items: center;
   gap: 10px;
 }

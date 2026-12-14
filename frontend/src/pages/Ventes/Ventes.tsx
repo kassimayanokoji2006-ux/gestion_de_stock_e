@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowRight, Barcode, Check, Grid2X2, History, Minus, Package, Plus, Printer, RefreshCw, Search, ShoppingBag, ShoppingCart, Trash2, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, Barcode, Check, Grid2X2, History, Minus, Package, Plus, RefreshCw, Search, ShoppingBag, ShoppingCart, Trash2, X } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
-import FenetreModale from '../../composants/commun/FenetreModale'
 import BadgeStatut from '../../composants/commun/BadgeStatut'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
@@ -20,98 +19,6 @@ type ArticlePanier = {
   unit: string
   price: number
   quantity: number
-}
-
-type ArticleVendu = {
-  id: string
-  name: string
-  unit: string
-  price: number
-  quantity: number
-  total: number
-}
-
-function lireArticlesVendus(valeur: unknown): ArticleVendu[] {
-  let articles: unknown = valeur
-  try {
-    if (typeof valeur === 'string') articles = JSON.parse(valeur)
-  } catch {
-    return []
-  }
-  if (!Array.isArray(articles)) return []
-  return articles.flatMap((item: unknown, index: number) => {
-    if (typeof item !== 'object' || item === null) return []
-    const name = 'name' in item && typeof item.name === 'string'
-      ? item.name
-      : 'product_name_snapshot' in item && typeof item.product_name_snapshot === 'string'
-        ? item.product_name_snapshot
-        : ''
-    const unit = 'unit' in item && typeof item.unit === 'string'
-      ? item.unit
-      : 'unit_snapshot' in item && typeof item.unit_snapshot === 'string'
-        ? item.unit_snapshot
-        : ''
-    const price = Number('price' in item ? item.price : 'unit_price' in item ? item.unit_price : NaN)
-    const quantity = Number('quantity' in item ? item.quantity : NaN)
-    if (!name || !unit || !Number.isFinite(price) || !Number.isFinite(quantity)) return []
-    const lineTotal = Number('line_total' in item ? item.line_total : NaN)
-    return [{
-      id: String('id' in item ? item.id : index),
-      name,
-      unit,
-      price,
-      quantity,
-      total: Number.isFinite(lineTotal) ? lineTotal : price * quantity,
-    }]
-  })
-}
-
-function lireMontant(valeur: unknown, valeurParDefaut = 0) {
-  const montant = Number(valeur)
-  return Number.isFinite(montant) ? montant : valeurParDefaut
-}
-
-function ContenuRecu({ vente, articles, caissier, companyName }: { vente: EnregistrementDemo; articles: ArticleVendu[]; caissier: string; companyName: string }) {
-  const sousTotalArticles = articles.reduce((somme, article) => somme + article.total, 0)
-  const sousTotal = lireMontant(vente.subtotal, sousTotalArticles)
-  const remise = lireMontant(vente.discount_amount)
-  const tva = lireMontant(vente.tax_amount)
-  const total = lireMontant(vente.total_amount ?? vente.total, sousTotal - remise + tva)
-  const dateLisible = formaterDateEtHeure(String(vente.date ?? ''))
-
-  return (
-    <div className="receipt-paper">
-      <header className="receipt-brand"><span className="receipt-brand-mark" aria-hidden="true">{companyName.charAt(0).toUpperCase()}</span><strong>{companyName}</strong></header>
-      <h3>REÇU DE VENTE</h3>
-      <p className="receipt-number">N° Reçu : <strong>#{String(vente.id)}</strong></p>
-      <div className="receipt-meta">
-        <div><strong>{dateLisible?.date ?? '—'}</strong></div>
-        {dateLisible && <div><strong>{dateLisible.heure}</strong></div>}
-        <div><span>Magasin</span><strong>{String(vente.store ?? 'Non renseigné')}</strong></div>
-        <div><span>Caissier</span><strong>{String(vente.seller || caissier || 'Non renseigné')}</strong></div>
-        <div><span>Client</span><strong>{String(vente.customer ?? 'Client comptoir')}</strong></div>
-        <div><span>Paiement</span><strong>{String(vente.method || 'Non renseigné')}</strong></div>
-      </div>
-      <div className="receipt-table">
-        <div className="receipt-table-head"><span>Produit</span><span>Qté</span><span>P.U.</span><span>Total</span></div>
-        {articles.length > 0 ? articles.map((article) => (
-          <div className="receipt-table-row" key={article.id}>
-            <span className="receipt-product-name">{article.name}</span>
-            <span>{formaterQuantite(article.quantity)} {article.unit}</span>
-            <span>{formaterArgent(article.price)}</span>
-            <strong>{formaterArgent(article.total)}</strong>
-          </div>
-        )) : <p className="receipt-items-unavailable">Détail des articles non disponible.</p>}
-      </div>
-      <div className="receipt-summary">
-        <div><span>Sous-total</span><strong>{formaterArgent(sousTotal)}</strong></div>
-        <div><span>Remise</span><strong>{formaterArgent(remise)}</strong></div>
-        <div><span>TVA</span><strong>{formaterArgent(tva)}</strong></div>
-      </div>
-      <div className="receipt-grand-total"><strong>TOTAL À PAYER</strong><strong>{formaterArgent(total)}</strong></div>
-      <footer className="receipt-thanks"><strong>Merci pour votre achat !</strong><span>À bientôt chez {companyName} !</span></footer>
-    </div>
-  )
 }
 
 function mapPaymentMethod(method: string) {
@@ -158,7 +65,8 @@ function lireSavedCart(magasin: string) {
 }
 
 export default function Ventes() {
-  const { resources, activeStore, currentAccount, cashSessionOpen, cashSessionNeedsClosing, notify, refreshData, refreshSalesData, hasPermission, companyName } = useApp()
+  const { resources, activeStore, currentAccount, cashSessionOpen, cashSessionNeedsClosing, notify, refreshData, refreshSalesData, hasPermission } = useApp()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [catalogView, setCatalogView] = useState<'search' | 'categories'>('search')
   const [selectedCategory, setSelectedCategory] = useState('Toutes les catégories')
@@ -175,36 +83,13 @@ export default function Ventes() {
   const [saleType, setSaleType] = useState<'Détail' | 'Gros'>('Détail')
   const [paymentMethod, setPaymentMethod] = useState('Espèces')
   const [amountReceived, setAmountReceived] = useState<string | undefined>()
-  const [receipt, setReceipt] = useState<EnregistrementDemo | null>(null)
   const [afficherToutesVentes, setAfficherToutesVentes] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [refreshingSales, setRefreshingSales] = useState(false)
   const [salesLoadState, setSalesLoadState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const receiptPrintRef = useRef<HTMLDivElement>(null)
   const encaisserVerrou = useRef(false)
   const storageAvertissementShown = useRef(false)
   const cartStorageCle = `stockmanager-cart:${encodeURIComponent(activeStore)}`
-
-  function imprimerRecu() {
-    const elementRecu = receiptPrintRef.current
-    const hauteurEnMm = elementRecu
-      ? elementRecu.getBoundingClientRect().height * 25.4 / 96
-      : 0
-    if (!Number.isFinite(hauteurEnMm) || hauteurEnMm <= 0) {
-      notify('Impression impossible', 'La hauteur du reçu n’a pas pu être déterminée. Fermez puis rouvrez le détail de la vente.', 'error')
-      return
-    }
-
-    let stylePage = document.querySelector<HTMLStyleElement>('#receipt-page-size')
-    if (!stylePage) {
-      stylePage = document.createElement('style')
-      stylePage.id = 'receipt-page-size'
-      document.head.append(stylePage)
-    }
-    const hauteurPage = Math.ceil(hauteurEnMm * 10) / 10
-    stylePage.textContent = `@page receipt { size: 80mm ${hauteurPage}mm; margin: 0; }`
-    window.print()
-  }
 
   function validerCart(suivantCart: ArticlePanier[]) {
     setCart(suivantCart)
@@ -285,7 +170,6 @@ export default function Ventes() {
   }, [refreshSalesData])
   const total = cart.reduce((sum, article) => sum + article.price * article.quantity, 0)
   const receivedAmount = Number(amountReceived ?? total)
-  const receiptArticles = receipt ? lireArticlesVendus(receipt.items) : []
   const nomClientComptoir = !customer.trim() || ['comptoir', 'client comptoir'].includes(customer.trim().toLocaleLowerCase('fr'))
   const selectionneClient = nomClientComptoir ? undefined : selectedCustomer ?? customers.find((article) => (
     String(article.name).trim().toLocaleLowerCase('fr') === customer.trim().toLocaleLowerCase('fr')
@@ -422,7 +306,27 @@ export default function Ventes() {
       }
       const [, salesUpdated] = await Promise.all([refreshData(), refreshSalesData(true)])
       setSalesLoadState(salesUpdated ? 'ready' : 'error')
-      setReceipt(vente)
+      navigate(`/details/sales/${vente.id}`, {
+        state: {
+          record: vente,
+          title: `Vente ${vente.id}`,
+          description: 'Détail complet de la vente.',
+          fields: [
+            { key: 'date', label: 'Date' },
+            { key: 'customer', label: 'Client' },
+            { key: 'store', label: 'Magasin' },
+            { key: 'seller', label: 'Caissier' },
+            { key: 'method', label: 'Paiement' },
+            { key: 'subtotal', label: 'Sous-total' },
+            { key: 'discount_amount', label: 'Remise' },
+            { key: 'tax_amount', label: 'TVA' },
+            { key: 'total', label: 'Total' },
+            { key: 'status', label: 'Statut' },
+            { key: 'items', label: 'Articles' },
+          ],
+          backTo: '/sales',
+        },
+      })
       validerCart([])
       setAmountReceived(undefined)
       setCustomer('')
@@ -619,7 +523,19 @@ export default function Ventes() {
           {(afficherToutesVentes ? salesRecentes : salesRecentes.slice(0, 10)).map((vente) => {
             const dateLabel = formaterDateEtHeure(String(vente.date ?? ''))
             return <div className="sales-recent-item" key={String(vente.databaseId ?? vente.id)}>
-              <button type="button" className="sales-recent-item-main" aria-label={`Afficher le d\u00e9tail de la vente ${String(vente.id)}`} disabled={!hasPermission('D\u00e9tails d\u2019une vente')} onClick={() => setReceipt(vente)}>
+              <button type="button" className="sales-recent-item-main" aria-label={`Afficher le d\u00e9tail de la vente ${String(vente.id)}`} disabled={!hasPermission('D\u00e9tails d\u2019une vente')} onClick={() => navigate(`/details/sales/${vente.id}`, {
+                state: {
+                  record: vente,
+                  title: `Vente ${String(vente.id)}`,
+                  description: 'Détail complet de la vente.',
+                  fields: [
+                    { key: 'date', label: 'Date' }, { key: 'customer', label: 'Client' }, { key: 'store', label: 'Magasin' },
+                    { key: 'seller', label: 'Caissier' }, { key: 'method', label: 'Paiement' }, { key: 'total', label: 'Total' },
+                    { key: 'status', label: 'Statut' }, { key: 'items', label: 'Articles' },
+                  ],
+                  backTo: '/sales',
+                },
+              })}>
                 <strong>{String(vente.id)}</strong><span>{String(vente.customer)}</span><span className="sales-recent-date">{dateLabel ? <><span>{dateLabel.date}</span><small>{dateLabel.heure}</small></> : 'Date non renseignée'}</span><span>{String(vente.method || 'Mode non renseign\u00e9')}</span><span>{formaterArgent(Number(vente.total))}</span><BadgeStatut status={String(vente.status)} />
               </button>
               {hasPermission('Annuler une vente') && vente.status !== 'Annul\u00e9e' && <button type="button" className="sales-cancel-action" onClick={() => void annulerVente(vente)}>Annuler</button>}
@@ -628,13 +544,6 @@ export default function Ventes() {
           {salesLoadState === 'ready' && salesRecentes.length === 0 && <p className="sales-history-empty">{'Aucune vente r\u00e9cente.'}</p>}
         </div>
       </section>}
-      {receipt && (
-        <FenetreModale title="Détail de la vente" description={`${String(receipt.id)} · Reçu de vente au format 80 mm.`} onClose={() => setReceipt(null)} className="receipt-modal">
-          <div className="receipt-preview"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} companyName={companyName} /></div>
-          <div className="receipt-print" ref={receiptPrintRef} aria-hidden="true"><ContenuRecu vente={receipt} articles={receiptArticles} caissier={String(currentAccount.name ?? '')} companyName={companyName} /></div>
-          <div className="form-actions"><Bouton variant="secondary" onClick={() => setReceipt(null)}>Fermer</Bouton><Bouton icon={<Printer />} onClick={imprimerRecu}>Imprimer le reçu (80 mm)</Bouton></div>
-        </FenetreModale>
-      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { Archive, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Pencil, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Eye, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EnregistrementDemo, ColonneRessource } from '../../types'
 import { estColonneTelephone, formaterTelephone } from '../../utilitaires/telephone'
@@ -11,9 +11,12 @@ type Proprietes = {
   emptyTitle?: string
   emptyDescription?: string
   onEdit?: (ligne: EnregistrementDemo) => void
+  onView?: (ligne: EnregistrementDemo) => void
   onArchive?: (ligne: EnregistrementDemo) => void
+  onDelete?: (ligne: EnregistrementDemo) => void
   canEditRow?: (ligne: EnregistrementDemo) => boolean
   canArchiveRow?: (ligne: EnregistrementDemo) => boolean
+  canDeleteRow?: (ligne: EnregistrementDemo) => boolean
 }
 
 function formaterCellule(cle: string, valeur: string | number | boolean | File | undefined) {
@@ -41,7 +44,7 @@ function formaterCellule(cle: string, valeur: string | number | boolean | File |
   return String(valeur)
 }
 
-export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun résultat', emptyDescription = 'Modifiez les filtres ou créez une nouvelle entrée.', onEdit, onArchive, canEditRow, canArchiveRow }: Proprietes) {
+export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun résultat', emptyDescription = 'Modifiez les filtres ou créez une nouvelle entrée.', onEdit, onView, onArchive, onDelete, canEditRow, canArchiveRow, canDeleteRow }: Proprietes) {
   const rowsCle = rows.map((ligne) => ligne.id).join('|')
   const [sortKey, setSortKey] = useState('')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
@@ -140,7 +143,7 @@ export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun rés
                   </button>
                 </th>
               ))}
-              {(onEdit || onArchive) && <th className="table-actions-heading" scope="col">Actions</th>}
+              {(onEdit || onView || onArchive || onDelete) && <th className="table-actions-heading" scope="col">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -152,14 +155,16 @@ export default function TableauDonnees({ columns, rows, emptyTitle = 'Aucun rés
                     {formaterCellule(colonne.key, ligne[colonne.key])}
                   </td>
                 ))}
-                {(onEdit || onArchive) && <td className="table-actions-cell">
+                {(onEdit || onView || onArchive || onDelete) && <td className="table-actions-cell">
                   {onEdit && (canEditRow?.(ligne) ?? true) && <button type="button" className="table-row-action" aria-label={`Modifier ${String(ligne.name ?? ligne.id)}`} onClick={() => onEdit(ligne)}><Pencil /></button>}
+                  {onView && <button type="button" className="table-row-action" aria-label={`Voir le détail de ${String(ligne.name ?? ligne.id)}`} onClick={() => onView(ligne)}><Eye /></button>}
                   {onArchive && (canArchiveRow?.(ligne) ?? true) && <button type="button" className="table-row-action" aria-label={`${ligne.status === 'Inactif' ? 'Réactiver' : 'Désactiver'} ${String(ligne.name ?? ligne.id)}`} onClick={() => onArchive(ligne)}><Archive /></button>}
+                  {onDelete && (canDeleteRow?.(ligne) ?? true) && <button type="button" className="table-row-action" aria-label={`Supprimer ${String(ligne.name ?? ligne.id)}`} onClick={() => onDelete(ligne)}><Trash2 /></button>}
                 </td>}
               </tr>
             ))}
             {visibleRows.length === 0 && (
-              <tr><td className="table-empty-cell" colSpan={columns.length + 1 + (onEdit || onArchive ? 1 : 0)}>
+              <tr><td className="table-empty-cell" colSpan={columns.length + 1 + (onEdit || onView || onArchive || onDelete ? 1 : 0)}>
                 <strong>{emptyTitle}</strong>
                 <span>{emptyDescription}</span>
               </td></tr>

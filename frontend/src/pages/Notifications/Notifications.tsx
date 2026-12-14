@@ -1,5 +1,6 @@
-import { AlertTriangle, Bell, Check, CheckCheck, Clock3, Package, RefreshCw, WalletCards } from 'lucide-react'
+import { AlertTriangle, Bell, Check, CheckCheck, Clock3, Eye, Package, RefreshCw, WalletCards } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Bouton from '../../composants/commun/Bouton'
 import TitrePage from '../../composants/commun/TitrePage'
 import { useApp } from '../../contextes/utiliserApplication'
@@ -29,6 +30,7 @@ function dateNotification(value: unknown) {
 
 export default function Notifications() {
   const { resources, notificationsError, notificationsLoading, updateRecord, refreshData, notify } = useApp()
+  const navigate = useNavigate()
   const [filter, setFilter] = useState<FiltreNotifications>('Toutes')
   const [actualisation, setActualisation] = useState(false)
   const [erreurAction, setErreurAction] = useState('')
@@ -148,6 +150,22 @@ export default function Notifications() {
                     onClick={() => marquerCommeLu(notification)}
                   ><Check aria-hidden="true" /><span>Marquer comme lue</span></button>
                 )}
+                <button
+                  type="button"
+                  className="notification-read-button"
+                  onClick={() => navigate(`/details/notifications/${notification.id}`, {
+                    state: {
+                      record: notification,
+                      title: String(notification.title ?? 'Alerte'),
+                      description: 'Détail de la notification.',
+                      fields: [
+                        { key: 'title', label: 'Titre' }, { key: 'detail', label: 'Détail' }, { key: 'store', label: 'Magasin' },
+                        { key: 'alertType', label: 'Type' }, { key: 'date', label: 'Date' }, { key: 'status', label: 'Statut' },
+                      ],
+                      backTo: '/notifications',
+                    },
+                  })}
+                ><Eye aria-hidden="true" /><span>Détail</span></button>
               </article>
             )
           })}

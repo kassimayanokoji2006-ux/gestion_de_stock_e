@@ -425,6 +425,7 @@ class SaleLineSerializer(serializers.ModelSerializer):
 
 class SaleSerializer(SimpleModelSerializer):
     items = SaleLineSerializer(many=True, read_only=True)
+    cashier_name = serializers.CharField(source="cashier.full_name", read_only=True)
 
     class Meta(SimpleModelSerializer.Meta):
         model = Sale
@@ -654,6 +655,8 @@ class InventoryCountLineSerializer(serializers.ModelSerializer):
 
 class InventoryCountSerializer(serializers.ModelSerializer):
     store_name = serializers.CharField(source="store.name", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    validated_by_name = serializers.CharField(source="validated_by.full_name", read_only=True, allow_null=True)
     lines = InventoryCountLineSerializer(many=True, read_only=True)
 
     class Meta:
@@ -667,7 +670,9 @@ class InventoryCountSerializer(serializers.ModelSerializer):
             "started_at",
             "completed_at",
             "created_by",
+            "created_by_name",
             "validated_by",
+            "validated_by_name",
             "validated_at",
             "notes",
             "lines",
@@ -681,6 +686,13 @@ class ExpenseCategorySerializer(SimpleModelSerializer):
 
 
 class ExpenseSerializer(SimpleModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)
+    payment_method = serializers.SerializerMethodField()
+
+    def get_payment_method(self, instance):
+        payment = instance.payments.order_by("-id").first()
+        return payment.method if payment else None
+
     class Meta(SimpleModelSerializer.Meta):
         model = Expense
 
@@ -703,6 +715,8 @@ class CashMovementSerializer(SimpleModelSerializer):
 
 
 class ActivityLogSerializer(SimpleModelSerializer):
+    actor_name = serializers.CharField(source="created_by.full_name", read_only=True)
+
     class Meta(SimpleModelSerializer.Meta):
         model = ActivityLog
 

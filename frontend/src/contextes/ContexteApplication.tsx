@@ -13,6 +13,7 @@ import {
 } from '../services/caisse'
 import { permissionCodes } from '../services/permissions'
 import { TOUS_MAGASINS } from '../donnees/donneesDemo'
+import { messageErreurApi } from '../utilitaires/messageErreurApi'
 
 const resourceEndpoints: Partial<Record<CleRessource, string>> = {
   products: '/products/',
@@ -190,8 +191,16 @@ function formaterEnregistrement(cle: CleRessource, record: Record<string, unknow
     base.date = String(record.occurred_at ?? '')
     base.type = String(record.movement_type ?? '')
   } else if (cle === 'expenses') {
+    base.id = String(record.expense_number ?? record.id)
     base.amount = Number(record.amount ?? 0)
     base.date = String(record.occurred_at ?? '')
+    base.category = String(record.category_name ?? record.category ?? '')
+    base.method = paymentMethodLabel(record.payment_method)
+    base.status = record.status === 'pending'
+      ? 'En attente'
+      : record.status === 'paid' || record.status === 'approved'
+        ? 'Validée'
+        : String(record.status ?? '')
   } else if (cle === 'payments') {
     base.amount = Number(record.amount ?? 0)
     base.date = String(record.paid_at ?? '')
@@ -237,6 +246,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [signedIn, setSignedIn] = useState(hasToken)
   const [notices, setNotices] = useState<Notification[]>([])
+  const nextNoticeId = useRef(0)
   const [notificationsError, setNotificationsError] = useState(false)
   const [notificationsLoading, setNotificationsLoading] = useState(false)
   const [cashData, setCashData] = useState<{ sessions: SessionCaisse[]; movements: MouvementCaissePersistant[] }>({
@@ -249,7 +259,11 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
   const cashSessionNeedsClosing = Boolean(cashSession && !estSessionDuJour(cashSession))
 
   const notify = useCallback<ValeurContexteApplication['notify']>((title, message, tone = 'info') => {
-    setNotices((current) => [...current, { id: Date.now(), title, message, tone }])
+    nextNoticeId.current += 1
+    setNotices((current) => [
+      ...current.slice(-4),
+      { id: nextNoticeId.current, title, message, tone },
+    ])
   }, [])
   const setCompanyName = useCallback((name: string) => {
     setCompanyNameState(name.trim() || 'StockManager')
@@ -705,15 +719,33 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     void callRefresh(apiClient.patch(`${endpoint}${record.id}/`, withProductImage(payload)))
   }, [activeStore, callRefresh, currentUser, notify, resources.sales, stores])
 
+  const deleteRecord = useCallback<ValeurContexteApplication['deleteRecord']>(async (key, record) => {
+    const endpoint = resourceEndpoints[key]
+    if (!endpoint) {
+      notify('Suppression impossible', 'Cette ressource ne peut pas être supprimée depuis le serveur.', 'error')
+      return
+    }
+    try {
+      await apiClient.delete(`${endpoint}${record.id}/`)
+      await refresh()
+      notify('Élément supprimé', `« ${String(record.name ?? record.id)} » a été supprimé.`, 'success')
+    } catch (error) {
+      notify('Suppression impossible', messageErreurApi(error, 'Cet élément ne peut pas être supprimé.'), 'error')
+    }
+  }, [notify, refresh])
+
   const signIn = useCallback(async (email: string, password: string) => {
     try {
       const user = await connecter(email, password)
       setCurrentUser(user)
       setCompanyName(user.company_name)
       setSignedIn(true)
+      setNotices((current) => current.filter((notice) => notice.title !== 'Connexion impossible'))
       notify('Connexion réussie', `Bienvenue ${user.full_name}.`, 'success')
+      return true
     } catch {
       notify('Connexion impossible', 'Vérifiez votre adresse e-mail et votre mot de passe.', 'error')
+      return false
     }
   }, [notify, setCompanyName])
 
@@ -858,6 +890,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     addRecord,
     addReceivedPurchase,
     updateRecord,
+    deleteRecord,
     adjustStoreProductStock,
     cashSessionOpen: cashSession !== null && !cashSessionNeedsClosing,
     cashSessionNeedsClosing,
@@ -872,7 +905,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     refreshSalesData,
   }), [
     resources, notificationsError, notificationsLoading, cashSession, cashSessionNeedsClosing, cashSessions, activeStore, setActiveStore, companyName, setCompanyName, currentAccount, isOwner, hasPermission,
-    notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, addReceivedPurchase, updateRecord,
+    notify, sidebarOpen, signedIn, signIn, signOut, notices, dismissNotice, addRecord, addReceivedPurchase, updateRecord, deleteRecord,
     adjustStoreProductStock, cashMovements, startCashSession, closeCashSession, addCashMovement, refresh,
     refreshSalesData,
   ])

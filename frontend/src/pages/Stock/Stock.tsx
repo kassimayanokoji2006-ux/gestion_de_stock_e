@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowDownLeft, ArrowLeftRight, Boxes, CircleAlert, ClipboardCheck, History, Package, Plus, RefreshCw, Search } from 'lucide-react'
 import Bouton from '../../composants/commun/Bouton'
 import TableauDonnees from '../../composants/commun/TableauDonnees'
@@ -40,10 +41,34 @@ const inventoryColumns = [
   { key: 'status', label: 'Statut' },
 ]
 
-type VueStock = 'all' | 'low' | 'out' | 'history'
+type VueStock = 'all' | 'low' | 'out' | 'history' | 'inventories'
+
+type InventaireApi = {
+  id: number
+  count_number: string
+  store_name: string
+  status: string
+  started_at: string
+  completed_at: string | null
+  validated_at: string | null
+  created_by_name: string
+  validated_by_name: string | null
+  notes: string | null
+  lines: Array<{
+    id: number
+    product_code: string
+    product_name: string
+    expected_quantity: number | string
+    counted_quantity: number | string
+    difference_quantity: number | string
+    reason: string | null
+  }>
+}
 
 export default function Stock() {
   const { resources, activeStore, currentAccount, isOwner, hasPermission, notify, refreshData } = useApp()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [dialog, setDialog] = useState<ModeDialogue | null>(null)
   const [productId, setProductId] = useState(() => String(resources.products[0]?.id ?? ''))
   const [movementType, setMovementType] = useState('Entrée')
@@ -51,10 +76,20 @@ export default function Stock() {
   const [reason, setReason] = useState('')
   const [destination, setDestination] = useState('')
   const [countedQuantity, setCountedQuantity] = useState('')
-  const [search, setSearch] = useState('')
-  const [inventoryFilter, setInventoryFilter] = useState<VueStock>('all')
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '')
+  const [inventoryFilter, setInventoryFilter] = useState<VueStock>(() => {
+    const filter = searchParams.get('filter')
+    return ['all', 'low', 'out', 'history', 'inventories'].includes(filter ?? '') ? filter as VueStock : 'all'
+  })
+  const [inventories, setInventories] = useState<InventaireApi[]>([])
+  const [inventoriesLoading, setInventoriesLoading] = useState(false)
+  const [inventoriesError, setInventoriesError] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState('Toutes les catégories')
-  const [stockSection, setStockSection] = useState<'inventaire' | 'affectations' | 'transferts' | 'mouvements'>('inventaire')
+  const [stockSection, setStockSection] = useState<'inventaire' | 'affectations' | 'transferts' | 'mouvements'>(
+    () => ['inventaire', 'affectations', 'transferts', 'mouvements'].includes(searchParams.get('section') ?? '')
+      ? searchParams.get('section') as 'inventaire' | 'affectations' | 'transferts' | 'mouvements'
+      : 'inventaire',
+  )
   const [actualisationEnCours, setActualisationEnCours] = useState(false)
   const produit = resources.products.find((article) => article.id === productId)
   const compteDifference = Number(countedQuantity) - Number(produit?.stock ?? 0)
@@ -71,6 +106,31 @@ export default function Stock() {
     : String(transfertDestinations[0]?.name ?? '')
   const magasinActif = resources.stores.find((magasin) => magasin.name === activeStore)
   const peutRecevoirTransfertDepot = isOwner || hasPermission('Réceptionner un transfert du dépôt')
+  const peutVoirInventaires = isOwner || hasPermission('Consulter les stocks') || hasPermission('Effectuer un inventaire') || hasPermission('Valider un inventaire')
+
+  useEffect(() => {
+    if (!peutVoirInventaires) return
+    let active = true
+    void Promise.resolve().then(() => {
+      if (!active) return null
+      setInventoriesLoading(true)
+      setInventoriesError(false)
+      return apiClient.get<InventaireApi[]>('/inventory-counts/', {
+        params: activeStore === TOUS_MAGASINS ? undefined : { store: String(resources.stores.find((store) => store.name === activeStore)?.id ?? '') },
+      })
+    }).then((response) => {
+      if (active && response) setInventories(response.data)
+    }).catch(() => {
+      if (active) {
+        setInventories([])
+        setInventoriesError(true)
+        notify('Inventaires indisponibles', 'Impossible de charger la liste des inventaires depuis le serveur.', 'error')
+      }
+    }).finally(() => {
+      if (active) setInventoriesLoading(false)
+    })
+    return () => { active = false }
+  }, [activeStore, notify, peutVoirInventaires, resources.stores])
 
   const visibleMovements = useMemo(() => resources.stock.filter((article) => {
     const matchesMagasin = activeStore === TOUS_MAGASINS || article.store === activeStore || article.source === activeStore || article.destination === activeStore
@@ -116,6 +176,22 @@ export default function Stock() {
     'Toutes les catégories',
     ...new Set(resources.products.map((article) => String(article.category ?? 'Non classé'))),
   ], [resources.products])
+  const inventoryHistoryRows = useMemo(() => (peutVoirInventaires ? inventories : [])
+    .map((inventory) => ({
+      id: String(inventory.id),
+      reference: inventory.count_number,
+      date: inventory.completed_at ?? inventory.started_at,
+      store: inventory.store_name,
+      responsible: inventory.created_by_name,
+      validatedBy: inventory.validated_by_name ?? '—',
+      productCount: inventory.lines.length,
+      reason: inventory.notes ?? '—',
+      status: inventory.status === 'completed' ? 'Terminé' : inventory.status === 'cancelled' ? 'Annulé' : 'Brouillon',
+    }))
+    .filter((row) => {
+      const query = search.toLocaleLowerCase('fr')
+      return !query || Object.values(row).some((value) => String(value).toLocaleLowerCase('fr').includes(query))
+    }), [inventories, peutVoirInventaires, search])
   const categorieStockBas = resources.products.filter((article) => Number(article.stock) > 0 && Number(article.stock) <= 12).length
   const ruptureStock = resources.products.filter((article) => Number(article.stock) <= 0).length
 
@@ -364,17 +440,78 @@ export default function Stock() {
             {inventoryCategories.map((category) => <option key={category}>{category}</option>)}
           </select>
         </label>
-        <span className="stock-results-count">{inventoryFilter === 'history' ? visibleMovements.length : inventoryRows.length} résultat(s)</span>
+        <span className="stock-results-count">{inventoryFilter === 'history' ? visibleMovements.length : inventoryFilter === 'inventories' ? inventoryHistoryRows.length : inventoryRows.length} résultat(s)</span>
       </div>
       <div className="stock-view-tabs" role="group" aria-label="Filtrer les stocks">
         <button type="button" className={inventoryFilter === 'all' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'all'} onClick={() => setInventoryFilter('all')}><Package aria-hidden="true" /> Tous les stocks</button>
         <button type="button" className={inventoryFilter === 'low' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'low'} onClick={() => setInventoryFilter('low')}><CircleAlert aria-hidden="true" /> Stock faible <span>{categorieStockBas}</span></button>
         <button type="button" className={inventoryFilter === 'out' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'out'} onClick={() => setInventoryFilter('out')}><CircleAlert aria-hidden="true" /> Ruptures de stock <span>{ruptureStock}</span></button>
         <button type="button" className={inventoryFilter === 'history' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'history'} onClick={() => setInventoryFilter('history')}><History aria-hidden="true" /> Mouvements & historique</button>
+        <button type="button" className={inventoryFilter === 'inventories' ? 'stock-view-tab stock-view-tab--active' : 'stock-view-tab'} aria-pressed={inventoryFilter === 'inventories'} onClick={() => setInventoryFilter('inventories')}><ClipboardCheck aria-hidden="true" /> Inventaires réalisés</button>
       </div>
-      {inventoryFilter === 'history'
-        ? <TableauDonnees columns={columns} rows={visibleMovements} />
-        : <TableauDonnees columns={inventoryColumns} rows={inventoryRows} emptyTitle="Aucun produit trouvé" emptyDescription="Modifiez la recherche ou les filtres de stock." />}
+      {inventoryFilter === 'history' ? (
+        <TableauDonnees columns={columns} rows={visibleMovements} onView={(record) => navigate(`/details/stock-movement/${record.id}`, {
+          state: {
+            record,
+            title: `Mouvement ${String(record.id)}`,
+            description: 'Historique complet du mouvement de stock.',
+            fields: columns,
+            backTo: `/stock?section=inventaire&filter=history&q=${encodeURIComponent(search)}`,
+          },
+        })} />
+      ) : inventoryFilter === 'inventories' ? (
+        <TableauDonnees
+          columns={[
+            { key: 'reference', label: 'Référence' },
+            { key: 'date', label: 'Date' },
+            { key: 'store', label: 'Magasin' },
+            { key: 'responsible', label: 'Responsable' },
+            { key: 'validatedBy', label: 'Validé par' },
+            { key: 'productCount', label: 'Produits comptés' },
+            { key: 'reason', label: 'Motif' },
+            { key: 'status', label: 'Statut' },
+          ]}
+          rows={inventoryHistoryRows}
+          onView={(row) => {
+            const inventory = inventories.find((item) => String(item.id) === row.id)
+            if (!inventory) return
+            navigate(`/details/inventory/${inventory.id}`, {
+              state: {
+                record: inventory,
+                title: `Inventaire ${inventory.count_number}`,
+                description: `${inventory.store_name} · ${inventory.lines.length} produit(s) compté(s)`,
+                fields: [
+                  { key: 'status', label: 'Statut' },
+                  { key: 'created_by_name', label: 'Responsable' },
+                  { key: 'validated_by_name', label: 'Validé par' },
+                  { key: 'started_at', label: 'Commencé le' },
+                  { key: 'completed_at', label: 'Terminé le' },
+                  { key: 'validated_at', label: 'Validé le' },
+                  { key: 'notes', label: 'Motif' },
+                  { key: 'lines', label: 'Produits comptés' },
+                ],
+                backTo: `/stock?section=inventaire&filter=inventories&q=${encodeURIComponent(search)}`,
+              },
+            })
+          }}
+          emptyTitle={inventoriesLoading ? 'Chargement des inventaires…' : inventoriesError ? 'Inventaires indisponibles' : 'Aucun inventaire réalisé'}
+          emptyDescription={inventoriesError ? 'Réessayez après avoir vérifié la connexion au serveur.' : 'Les inventaires validés apparaîtront ici avec leur responsable.'}
+        />
+      ) : <TableauDonnees
+        columns={inventoryColumns}
+        rows={inventoryRows}
+        onView={(record) => navigate(`/details/stock-item/${record.id}`, {
+          state: {
+            record,
+            title: String(record.name ?? record.id),
+            description: 'Détail du produit et de son stock.',
+            fields: inventoryColumns,
+            backTo: `/stock?section=inventaire&filter=${inventoryFilter}&q=${encodeURIComponent(search)}`,
+          },
+        })}
+        emptyTitle="Aucun produit trouvé"
+        emptyDescription="Modifiez la recherche ou les filtres de stock."
+      />}
       {dialog === 'movement' && <FenetreModale title="Enregistrer un mouvement" description="Chaque entrée ou sortie locale exige un motif et ne peut pas créer de stock négatif." onClose={() => setDialog(null)}>
         <form className="form-grid" onSubmit={enregistrementMouvement}>
           <label className="form-field form-field--full"><span>Produit *</span><select value={productId} onChange={(evenement) => setProductId(evenement.target.value)}>{resources.products.map((article) => <option value={article.id} key={article.id}>{String(article.name)} · {formaterQuantite(String(article.stock))} {String(article.unit)}</option>)}</select></label>
