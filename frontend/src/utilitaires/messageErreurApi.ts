@@ -1,9 +1,11 @@
 import axios from 'axios'
 
 export function messageErreurApi(erreur: unknown, messageParDefaut: string) {
-  if (axios.isAxiosError<Record<string, unknown>>(erreur)) {
+  if (axios.isAxiosError<unknown>(erreur)) {
     const data = erreur.response?.data
-    const detail = data?.detail
+    const detail = typeof data === 'object' && data !== null && !Array.isArray(data)
+      ? (data as Record<string, unknown>).detail
+      : undefined
     if (typeof detail === 'string' && detail.trim()) return detail
     const messages: string[] = []
     const collectMessages = (value: unknown) => {
@@ -20,9 +22,7 @@ export function messageErreurApi(erreur: unknown, messageParDefaut: string) {
         const page = new DOMParser().parseFromString(data, 'text/html')
         const title = page.querySelector('title')?.textContent?.trim()
         const exception = page.querySelector('.exception_value')?.textContent?.trim()
-        const lastFrame = [...page.querySelectorAll('#traceback .frame .context-line')]
-          .at(-1)?.textContent?.trim()
-        const summary = [title, exception, lastFrame].filter(Boolean).join('\n')
+        const summary = [title, exception].filter(Boolean).join('\n')
         if (summary) return summary.slice(0, 700)
         return title || 'Le serveur a renvoyé une page d’erreur HTML.'
       }

@@ -14,7 +14,8 @@ function Alerte({ notice, dismiss }: { notice: Notification; dismiss: (identifia
   const [copie, setCopie] = useState(false)
 
   useEffect(() => {
-    const delai = window.setTimeout(() => dismiss(notice.id), notice.tone === 'error' ? 30000 : 5000)
+    if (notice.tone === 'error') return
+    const delai = window.setTimeout(() => dismiss(notice.id), 5000)
     return () => window.clearTimeout(delai)
   }, [notice.id, notice.tone, dismiss])
 

@@ -711,6 +711,22 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
         }
       : mapPayload(key, record, stores, activeStore)
     if (key === 'products') {
+      const existing = resources.products.find((product) => product.id === record.id)
+      if (existing) {
+        const valuesExistants: Record<string, unknown> = {
+          code: existing.code,
+          barcode: existing.barcode || null,
+          name: existing.name,
+          category_label: existing.category ?? '',
+          unit: existing.unit,
+          retail_price: existing.price,
+          wholesale_price: existing.wholesalePrice ?? 0,
+          status: statutApi(existing.status),
+        }
+        for (const [field, precedent] of Object.entries(valuesExistants)) {
+          if (String(payload[field] ?? '') === String(precedent ?? '')) delete payload[field]
+        }
+      }
       delete payload.initial_stock
       delete payload.reorder_level
       delete payload.average_cost
@@ -721,7 +737,7 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       // Product images can take longer to upload over a slower connection.
       timeout: requestBody instanceof FormData ? 60000 : undefined,
     }))
-  }, [activeStore, callRefresh, currentUser, notify, resources.sales, stores])
+  }, [activeStore, callRefresh, currentUser, notify, resources.products, resources.sales, stores])
 
   const deleteRecord = useCallback<ValeurContexteApplication['deleteRecord']>(async (key, record) => {
     const endpoint = resourceEndpoints[key]
