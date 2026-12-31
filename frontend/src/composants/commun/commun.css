@@ -398,12 +398,27 @@ form :is(input, select, textarea):user-invalid:focus {
 .toast span {
   color: var(--couleur-estompee);
   font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .toast button {
-  padding: 0;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 5px;
+  border: 0;
+  border-radius: 7px;
   color: var(--couleur-estompee);
   background: transparent;
+  cursor: pointer;
+}
+
+.toast button:hover {
+  color: var(--couleur-encre);
+  background: #edf4fc;
 }
 
 .toast button svg {

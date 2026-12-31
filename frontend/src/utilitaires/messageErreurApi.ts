@@ -16,9 +16,19 @@ export function messageErreurApi(erreur: unknown, messageParDefaut: string) {
       }
     }
     if (typeof data === 'string' && data.trim()) {
+      if (/<(?:!doctype\s+html|html\b)/i.test(data)) {
+        const page = new DOMParser().parseFromString(data, 'text/html')
+        const title = page.querySelector('title')?.textContent?.trim()
+        const exception = page.querySelector('.exception_value')?.textContent?.trim()
+        const lastFrame = [...page.querySelectorAll('#traceback .frame .context-line')]
+          .at(-1)?.textContent?.trim()
+        const summary = [title, exception, lastFrame].filter(Boolean).join('\n')
+        if (summary) return summary.slice(0, 700)
+        return title || 'Le serveur a renvoyé une page d’erreur HTML.'
+      }
       // Servers sometimes return a plain text response instead of JSON.
-      const plainText = data.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-      if (plainText && !plainText.toLowerCase().startsWith('<!doctype')) return plainText.slice(0, 240)
+      const plainText = data.replace(/\s+/g, ' ').trim()
+      if (plainText) return plainText.slice(0, 240)
     }
     collectMessages(data)
     if (messages.length > 0) return messages.join(' ')
