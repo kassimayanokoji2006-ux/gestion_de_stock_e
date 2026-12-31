@@ -186,8 +186,8 @@ export default function Produits() {
       extraActions={
         <>
           <div className="product-visibility-tabs" role="group" aria-label="Afficher les produits">
-            <button type="button" aria-pressed={vueProduits === 'Actif'} onClick={() => setVueProduits('Actif')}>Produits visibles</button>
-            <button type="button" aria-pressed={vueProduits === 'Inactif'} onClick={() => setVueProduits('Inactif')}>Produits masqués</button>
+            <button type="button" aria-pressed={vueProduits === 'Actif'} onClick={() => setVueProduits('Actif')}>Produits actifs</button>
+            <button type="button" aria-pressed={vueProduits === 'Inactif'} onClick={() => setVueProduits('Inactif')}>Produits désactivés</button>
           </div>
           <input ref={entreeRef} className="sr-only" type="file" accept=".csv,.xlsx" onChange={importerFichier} aria-label="Importer des produits depuis un fichier CSV ou Excel" />
           <Bouton variant="secondary" icon={<FileUp />} onClick={() => entreeRef.current?.click()}>Importer CSV / Excel</Bouton>
