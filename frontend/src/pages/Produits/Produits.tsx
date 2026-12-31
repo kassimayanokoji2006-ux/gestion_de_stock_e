@@ -86,11 +86,11 @@ function CartesProduits({ lignes, onEdit, onView, onArchive }: ProprietesCartesP
                       <button
                         type="button"
                         className={`product-card-archive ${status === 'Inactif' ? 'product-card-archive--restore' : ''}`}
-                        aria-label={`${status === 'Inactif' ? 'Démasquer' : 'Masquer'} ${nom}`}
+                        aria-label={`${status === 'Inactif' ? 'Activer' : 'Désactiver'} ${nom}`}
                         onClick={() => onArchive(produit)}
                       >
                         <Archive aria-hidden="true" />
-                        {status === 'Inactif' ? 'Démasquer' : 'Masquer'}
+                        {status === 'Inactif' ? 'Activer' : 'Désactiver'}
                       </button>
                     )}
                   </div>

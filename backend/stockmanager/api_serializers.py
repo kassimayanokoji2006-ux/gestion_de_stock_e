@@ -254,6 +254,11 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        name = attrs.get("name")
+        if name and Product.objects.filter(name__iexact=name.strip()).exclude(
+            pk=self.instance.pk if self.instance else None,
+        ).exists():
+            raise serializers.ValidationError({"name": "Un produit portant ce nom existe déjà dans le catalogue."})
         user = getattr(self.context.get("request"), "user", None)
         store = attrs.get("store")
         if user and user.role != User.Role.OWNER:

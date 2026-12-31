@@ -164,6 +164,17 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
           }
         : {}),
     } as Omit<EnregistrementDemo, 'id'>
+    if (config.key === 'products') {
+      const nom = String(enregistrement.name ?? '').trim().toLocaleLowerCase('fr')
+      const existeDeja = companyResources.products.some((produit) => (
+        String(produit.name ?? '').trim().toLocaleLowerCase('fr') === nom
+        && produit.id !== editingRecord?.id
+      ))
+      if (existeDeja) {
+        notify('Nom de produit déjà utilisé', 'Un produit portant ce nom existe déjà dans le catalogue.', 'error')
+        return
+      }
+    }
     if (config.key === 'stores') {
       const nom = String(enregistrement.name ?? '').trim().toLocaleLowerCase('fr')
       if (resources.stores.some((magasin) => String(magasin.name).trim().toLocaleLowerCase('fr') === nom && magasin.id !== editingRecord?.id)) {
