@@ -28,6 +28,7 @@ type Proprietes = {
   filterRows?: (ligne: EnregistrementDemo) => boolean
   selectedStatus?: string
   onStatusChange?: (statut: string) => void
+  hideStatusFilter?: boolean
   extraActions?: ReactNode
 }
 
@@ -65,7 +66,7 @@ function champsDetail(enregistrement: EnregistrementDemo, config: ConfigurationR
     }))
 }
 
-export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, renderCards, filterRows, selectedStatus, onStatusChange, extraActions }: Proprietes) {
+export default function PageRessource({ config, pageClass = '', canAdd = true, canEdit = true, renderCards, filterRows, selectedStatus, onStatusChange, hideStatusFilter = false, extraActions }: Proprietes) {
   const { resources, companyResources, addRecord, updateRecord, deleteRecord, notify, activeStore, companyName, hasPermission } = useApp()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
@@ -135,7 +136,13 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
     const champsEnregistrement = Object.fromEntries(champsFormulaire.map((champ) => {
       const valeur = formulaireDonnees.get(champ.name)
       if (champ.type === 'file') {
-        return [champ.name, valeur instanceof File && valeur.size > 0 ? valeur : '']
+        // A file input is empty unless the user picks a new file. Keep the
+        // current image when editing instead of overwriting it with an empty value.
+        return [champ.name, valeur instanceof File && valeur.size > 0
+          ? valeur
+          : champ.name === 'image' && editingRecord
+            ? editingRecord.image ?? ''
+            : '']
       }
       const valeurTexte = String(valeur ?? '').trim()
       return [champ.name, champ.type === 'number' && valeurTexte !== '' ? Number(valeurTexte) : valeurTexte]
@@ -241,13 +248,13 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
           <input value={query} onChange={(evenement) => setQuery(evenement.target.value)} placeholder={config.searchPlaceholder} />
           {query && <button type="button" onClick={() => setQuery('')} aria-label="Effacer la recherche">×</button>}
         </label>
-        <label className="filter-field">
+        {!hideStatusFilter && <label className="filter-field">
           <SlidersHorizontal aria-hidden="true" />
           <span className="sr-only">Filtrer par statut</span>
           <select value={actifStatut} onChange={(evenement) => definirStatutFiltrerEtPage(evenement.target.value)}>
             {statutOptions.map((option) => <option key={option}>{option}</option>)}
           </select>
-        </label>
+        </label>}
         <span className="results-count">{filteredRows.length} résultat{filteredRows.length > 1 ? 's' : ''}</span>
       </div>
       {renderCards ? renderCards(filteredRows, {
@@ -294,11 +301,11 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
                     <span>{champ.label}{champ.required && <em> *</em>}</span>
                     {champ.type === 'file' ? (
                       <>
-                        <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" />
+                        <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" aria-label={editingRecord ? 'Choisir une nouvelle image du produit' : champ.label} />
                         {typeof editingRecord?.image === 'string' && editingRecord.image && (
                           <img className="product-image-preview" src={editingRecord.image} alt={`Image actuelle de ${String(editingRecord.name ?? 'ce produit')}`} />
                         )}
-                        <small>JPG, PNG ou WebP · 5 Mo maximum. L’image est facultative.</small>
+                        <small>{editingRecord ? 'Choisissez un nouveau fichier pour remplacer l’image actuelle. ' : ''}JPG, PNG ou WebP · 5 Mo maximum. L’image est facultative.</small>
                       </>
                     ) : champ.type === 'select' ? (
                       <select name={champ.name} required={champ.required} defaultValue={String(editingRecord?.[champ.name] ?? '')}>

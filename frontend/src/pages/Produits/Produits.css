@@ -2,6 +2,38 @@
   color: var(--couleur-accent-deep);
 }
 
+.product-visibility-tabs {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #c9daed;
+  border-radius: 10px;
+  background: #edf4fc;
+}
+
+.product-visibility-tabs button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: #355572;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.product-visibility-tabs button[aria-pressed="true"] {
+  color: #fff;
+  background: #245486;
+}
+
+.product-visibility-tabs button:focus-visible {
+  outline: 3px solid rgba(84, 131, 179, 0.3);
+  outline-offset: 2px;
+}
+
 .product-card-list {
   display: grid;
   gap: 16px;

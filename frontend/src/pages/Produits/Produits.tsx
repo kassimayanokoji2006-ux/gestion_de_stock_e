@@ -86,11 +86,11 @@ function CartesProduits({ lignes, onEdit, onView, onArchive }: ProprietesCartesP
                       <button
                         type="button"
                         className={`product-card-archive ${status === 'Inactif' ? 'product-card-archive--restore' : ''}`}
-                        aria-label={`${status === 'Inactif' ? 'Réactiver' : 'Désactiver'} ${nom}`}
+                        aria-label={`${status === 'Inactif' ? 'Démasquer' : 'Masquer'} ${nom}`}
                         onClick={() => onArchive(produit)}
                       >
                         <Archive aria-hidden="true" />
-                        {status === 'Inactif' ? 'Réactiver' : 'Désactiver'}
+                        {status === 'Inactif' ? 'Démasquer' : 'Masquer'}
                       </button>
                     )}
                   </div>
@@ -118,6 +118,7 @@ function CartesProduits({ lignes, onEdit, onView, onArchive }: ProprietesCartesP
 export default function Produits() {
   const entreeRef = useRef<HTMLInputElement>(null)
   const { resources, addRecord, notify } = useApp()
+  const [vueProduits, setVueProduits] = useState<'Actif' | 'Inactif'>('Actif')
 
   async function importerFichier(evenement: ChangeEvent<HTMLInputElement>) {
     const fichier = evenement.currentTarget.files?.[0]
@@ -177,11 +178,17 @@ export default function Produits() {
     <PageRessource
       config={ressourceConfigs.products}
       pageClass="products-page"
+      hideStatusFilter
+      filterRows={(produit) => vueProduits === 'Inactif' ? produit.status === 'Inactif' : produit.status !== 'Inactif'}
       renderCards={(lignes, actions) => (
         <CartesProduits lignes={lignes} onEdit={actions.onEdit} onView={actions.onView} onArchive={actions.onArchive} />
       )}
       extraActions={
         <>
+          <div className="product-visibility-tabs" role="group" aria-label="Afficher les produits">
+            <button type="button" aria-pressed={vueProduits === 'Actif'} onClick={() => setVueProduits('Actif')}>Produits visibles</button>
+            <button type="button" aria-pressed={vueProduits === 'Inactif'} onClick={() => setVueProduits('Inactif')}>Produits masqués</button>
+          </div>
           <input ref={entreeRef} className="sr-only" type="file" accept=".csv,.xlsx" onChange={importerFichier} aria-label="Importer des produits depuis un fichier CSV ou Excel" />
           <Bouton variant="secondary" icon={<FileUp />} onClick={() => entreeRef.current?.click()}>Importer CSV / Excel</Bouton>
         </>
