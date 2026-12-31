@@ -801,7 +801,9 @@ class ProductViewSet(ScopedModelViewSet):
     }
 
     def create(self, request, *args, **kwargs):
-        data = request.data.copy()
+        # QueryDict.copy() deep-copies values and raises TypeError for uploaded
+        # files backed by a BufferedRandom. Build a shallow dict for multipart data.
+        data = {key: request.data.get(key) for key in request.data}
         auto_generate_code = data.get("auto_generate_code", False)
         if str(auto_generate_code).lower() in ("true", "1", "yes", "on"):
             data["code"] = ""
@@ -817,7 +819,8 @@ class ProductViewSet(ScopedModelViewSet):
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
-        data = request.data.copy()
+        # Preserve uploaded image objects without deep-copying their file handles.
+        data = {key: request.data.get(key) for key in request.data}
         if "category" in data and isinstance(data["category"], str):
             data["category_label"] = data.pop("category")
         if "price" in data and "retail_price" not in data:
