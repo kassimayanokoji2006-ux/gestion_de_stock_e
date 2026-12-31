@@ -570,8 +570,8 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
     try {
       await promise
       await refresh()
-    } catch {
-      notify('Enregistrement impossible', 'Le serveur a refusé cette opération. Vérifiez les champs et vos droits.', 'error')
+    } catch (error) {
+      notify('Enregistrement impossible', messageErreurApi(error, 'Le serveur a refusé cette opération. Vérifiez les champs et vos droits.'), 'error')
     }
   }, [notify, refresh])
 

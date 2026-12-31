@@ -1,5 +1,5 @@
 import { Download, Plus, Search, SlidersHorizontal } from 'lucide-react'
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useApp } from '../../contextes/utiliserApplication'
 import { TOUS_MAGASINS } from '../../donnees/donneesDemo'
 import type { EnregistrementDemo, ConfigurationRessource } from '../../types'
@@ -75,7 +75,14 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   const [editingRecord, setEditingRecord] = useState<EnregistrementDemo | null>(null)
   const [categoryDraft, setCategoryDraft] = useState('')
   const [telephoneDraft, setTelephoneDraft] = useState('')
+  const [imageDraft, setImageDraft] = useState<File | null>(null)
+  const imageDraftUrl = useMemo(() => imageDraft ? URL.createObjectURL(imageDraft) : '', [imageDraft])
   const rows = resources[config.key]
+  useEffect(() => {
+    return () => {
+      if (imageDraftUrl) URL.revokeObjectURL(imageDraftUrl)
+    }
+  }, [imageDraftUrl])
   const champsFormulaire = config.fields.filter((champ) => !(config.key === 'products' && champ.name === 'code'))
   const peutModifierInScope = (
     (Boolean(activeStore) && activeStore !== TOUS_MAGASINS)
@@ -177,6 +184,7 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
   }
 
   function ouvrirEditor(enregistrement?: EnregistrementDemo) {
+    setImageDraft(null)
     setEditingRecord(enregistrement ?? null)
     setCategoryDraft(String(enregistrement?.category ?? ''))
     const champTelephone = config.fields.find((champ) => champ.type === 'tel')
@@ -301,10 +309,12 @@ export default function PageRessource({ config, pageClass = '', canAdd = true, c
                     <span>{champ.label}{champ.required && <em> *</em>}</span>
                     {champ.type === 'file' ? (
                       <>
-                        <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" aria-label={editingRecord ? 'Choisir une nouvelle image du produit' : champ.label} />
-                        {typeof editingRecord?.image === 'string' && editingRecord.image && (
+                        <input name={champ.name} type="file" accept="image/jpeg,image/png,image/webp" aria-label={editingRecord ? 'Choisir une nouvelle image du produit' : champ.label} onChange={(event) => setImageDraft(event.currentTarget.files?.[0] ?? null)} />
+                        {imageDraftUrl ? (
+                          <img className="product-image-preview" src={imageDraftUrl} alt={`Aperçu de la nouvelle image${editingRecord ? ` de ${String(editingRecord.name ?? 'ce produit')}` : ''}`} />
+                        ) : typeof editingRecord?.image === 'string' && editingRecord.image ? (
                           <img className="product-image-preview" src={editingRecord.image} alt={`Image actuelle de ${String(editingRecord.name ?? 'ce produit')}`} />
-                        )}
+                        ) : null}
                         <small>{editingRecord ? 'Choisissez un nouveau fichier pour remplacer l’image actuelle. ' : ''}JPG, PNG ou WebP · 5 Mo maximum. L’image est facultative.</small>
                       </>
                     ) : champ.type === 'select' ? (
