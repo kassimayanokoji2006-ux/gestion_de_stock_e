@@ -716,7 +716,11 @@ export function FournisseurApplication({ children }: { children: ReactNode }) {
       delete payload.average_cost
       delete payload.store
     }
-    void callRefresh(apiClient.patch(`${endpoint}${record.id}/`, withProductImage(payload)))
+    const requestBody = withProductImage(payload)
+    void callRefresh(apiClient.patch(`${endpoint}${record.id}/`, requestBody, {
+      // Product images can take longer to upload over a slower connection.
+      timeout: requestBody instanceof FormData ? 60000 : undefined,
+    }))
   }, [activeStore, callRefresh, currentUser, notify, resources.sales, stores])
 
   const deleteRecord = useCallback<ValeurContexteApplication['deleteRecord']>(async (key, record) => {
